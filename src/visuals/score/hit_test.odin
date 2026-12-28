@@ -13,9 +13,20 @@ locate_measure_at_world :: proc(
 	staff_y: f32,
 	ok: bool,
 ) {
+	best_dist_y := max(f32)
+	best_sys := -1
+	best_p := 0
+	best_st := 0
+	best_flat := 0
+	best_m := 0
+	best_y: f32 = 0.0
+
 	for s_i in 0 ..< layout.system_count {
 		sys := layout.systems[s_i]
 		if world_pos.x < sys.music_x0 || world_pos.x > sys.x + sys.staff_w {
+			continue
+		}
+		if world_pos.y < sys.y - pad_y || world_pos.y > sys.y + layout.system_h + pad_y {
 			continue
 		}
 		m_hit := -1
@@ -36,15 +47,31 @@ locate_measure_at_world :: proc(
 		for p_idx in p_lo ..< p_hi {
 			part := &s.parts[p_idx]
 			for &staff, st_idx in part.staves {
-				if m_hit < len(staff.measures) &&
-				   world_pos.y >= cur_y - pad_y &&
-				   world_pos.y <= cur_y + layout.staff_h + pad_y {
-					return s_i, p_idx, st_idx, flat_s, m_hit, cur_y, true
+				if m_hit < len(staff.measures) {
+					dist_y: f32 = 0.0
+					if world_pos.y < cur_y {
+						dist_y = cur_y - world_pos.y
+					}
+					else if world_pos.y > cur_y + layout.staff_h {
+						dist_y = world_pos.y - (cur_y + layout.staff_h)
+					}
+					if dist_y <= pad_y && dist_y < best_dist_y {
+						best_dist_y = dist_y
+						best_sys = s_i
+						best_p = p_idx
+						best_st = st_idx
+						best_flat = flat_s
+						best_m = m_hit
+						best_y = cur_y
+					}
 				}
 				cur_y += layout.staff_step_y
 				flat_s += 1
 			}
 		}
+	}
+	if best_sys >= 0 {
+		return best_sys, best_p, best_st, best_flat, best_m, best_y, true
 	}
 	return -1, 0, 0, 0, 0, 0.0, false
 }
@@ -134,13 +161,13 @@ hit_test_measure :: proc(
 		}
 	}
 	return Selection {
-		active        = true,
-		start_staff   = hit_flat_staff,
-		end_staff     = hit_flat_staff,
+		active = true,
+		start_staff = hit_flat_staff,
+		end_staff = hit_flat_staff,
 		start_measure = hit_measure,
-		end_measure   = hit_measure,
-		start_beat    = beats[chosen],
-		end_beat      = beats[chosen + 1],
+		end_measure = hit_measure,
+		start_beat = beats[chosen],
+		end_beat = beats[chosen + 1],
 	}
 }
 
@@ -244,7 +271,8 @@ select_measures_in_rect :: proc(
 						min_m = m_idx
 						min_beat = beats[d]
 					}
-					if !found_div || compare_dynamic_pos(m_idx, beats[d + 1], max_m, max_beat) > 0 {
+					if !found_div ||
+					   compare_dynamic_pos(m_idx, beats[d + 1], max_m, max_beat) > 0 {
 						max_m = m_idx
 						max_beat = beats[d + 1]
 					}
@@ -257,13 +285,13 @@ select_measures_in_rect :: proc(
 		return {}
 	}
 	return Selection {
-		active        = true,
-		start_staff   = min_s,
-		end_staff     = max_s,
+		active = true,
+		start_staff = min_s,
+		end_staff = max_s,
 		start_measure = min_m,
-		end_measure   = max_m,
-		start_beat    = min_beat,
-		end_beat      = max_beat,
+		end_measure = max_m,
+		start_beat = min_beat,
+		end_beat = max_beat,
 	}
 }
 
@@ -290,10 +318,12 @@ resolve_note_target :: proc(
 	if world_pos.x > sys.x + sys.staff_w {
 		return {}
 	}
+	space := layout.space
+	em_size := space * 4.0
 	staff := &s.parts[part_idx].staves[staff_idx]
 	sm := &staff.measures[measure_idx]
 	top_center_y := staff_y + layout.line_thick * 0.5
-	half_space := layout.space * 0.5
+	half_space := space * 0.5
 	rel := (world_pos.y - top_center_y) / half_space
 	staff_step := clamp(int(rel >= 0.0 ? rel + 0.5 : rel - 0.5), -10, 18)
 	mf := compute_staff_measure_frame(s, layout, atlas, part_idx, staff_idx, sys_idx, measure_idx)
@@ -309,7 +339,7 @@ resolve_note_target :: proc(
 		entries,
 		notes_x0,
 		usable_w,
-		layout.space,
+		space,
 		cap,
 		staff.clef,
 		written_key,
@@ -322,18 +352,108 @@ resolve_note_target :: proc(
 	effective_cap := theory.rational_cmp(used, cap) > 0 ? used : cap
 	rem := theory.rational_sub(cap, used)
 	has_room := theory.rational_cmp(rem, {0, 1}) > 0
-	best_idx := -1
-	best_cx: f32 = 0.0
-	best_dist := max(f32)
-	for e_idx in 0 ..< span_n {
+
+	append_cx := beat_to_x(notes_x0, usable_w, space, used, effective_cap)
+	if span_n > 0 {
+		append_cx = max(append_cx, spans[span_n - 1].cx + space * 1.2)
+		append_cx = min(append_cx, notes_x0 + usable_w - space * 0.8)
+	}
+
+	entry_neighbor_limit :: proc(
+		spans: []Entry_Span,
+		span_n, e_idx: int,
+		has_room: bool,
+		append_cx: f32,
+	) -> f32 {
 		ecx := spans[e_idx].cx
-		d := abs(world_pos.x - ecx)
-		if d < best_dist {
-			best_dist = d
-			best_idx = e_idx
-			best_cx = ecx
+		lim := max(f32)
+		if e_idx > 0 {
+			lim = min(lim, abs(ecx - spans[e_idx - 1].cx) * 0.45)
+		}
+		if e_idx + 1 < span_n {
+			lim = min(lim, abs(spans[e_idx + 1].cx - ecx) * 0.45)
+		}
+		if e_idx == span_n - 1 && has_room && append_cx > ecx {
+			lim = min(lim, (append_cx - ecx) * 0.45)
+		}
+		return lim
+	}
+
+	hit_idx := -1
+	hit_cx: f32 = 0.0
+	locked_note_idx := -1
+	locked_note_step := staff_step
+
+	// 1. Tight 2D lock-on around already-placed noteheads: smaller horizontal grab radius,
+	//    but decisive vertical lock across the notehead body so it highlights without coaxing.
+	if !is_rest {
+		best_note_dist_sq := max(f32)
+		note_ry := space * 0.54
+		for e_idx in 0 ..< span_n {
+			if len(entries[e_idx].notes) == 0 {
+				continue
+			}
+			ecx := spans[e_idx].cx
+			dx := abs(world_pos.x - ecx)
+			nlim := entry_neighbor_limit(spans[:], span_n, e_idx, has_room, append_cx)
+			ekind, _ := theory.classify_duration(entries[e_idx].duration)
+			head_w := layer.glyph_advance(atlas, theory.notehead_glyph(ekind), em_size)
+			note_rx := min(max(space * 0.56, head_w * 0.52), nlim)
+			if dx > note_rx {
+				continue
+			}
+			for note, n_idx in entries[e_idx].notes {
+				wp := theory.transpose_pitch(note.pitch, d_to_written, c_to_written)
+				nst := theory.pitch_to_staff_step(wp, staff.clef)
+				ncy := top_center_y + f32(nst) * half_space
+				dy := abs(world_pos.y - ncy)
+				if dy <= note_ry {
+					dist_sq := dx * dx + dy * dy
+					if dist_sq < best_note_dist_sq {
+						best_note_dist_sq = dist_sq
+						hit_idx = e_idx
+						hit_cx = ecx
+						locked_note_idx = n_idx
+						locked_note_step = nst
+					}
+				}
+			}
 		}
 	}
+
+	if locked_note_idx >= 0 {
+		staff_step = locked_note_step
+	}
+	else {
+		// 2. Tight horizontal column hit for existing rests or chord-tone stacking above/below a note.
+		in_col_y :=
+			world_pos.y >= staff_y - space * 3.4 &&
+			world_pos.y <= staff_y + layout.staff_h + space * 3.4
+		if in_col_y {
+			best_col_dx := max(f32)
+			for e_idx in 0 ..< span_n {
+				ecx := spans[e_idx].cx
+				dx := abs(world_pos.x - ecx)
+				nlim := entry_neighbor_limit(spans[:], span_n, e_idx, has_room, append_cx)
+				col_rx: f32
+				if len(entries[e_idx].notes) == 0 {
+					col_rx = min(space * 0.78, nlim)
+				}
+				else {
+					ekind, _ := theory.classify_duration(entries[e_idx].duration)
+					head_w := layer.glyph_advance(atlas, theory.notehead_glyph(ekind), em_size)
+					col_rx =
+						is_rest ? min(max(space * 0.56, head_w * 0.52), nlim) : min(max(space * 0.45, head_w * 0.43), nlim)
+				}
+				if dx <= col_rx && dx < best_col_dx {
+					best_col_dx = dx
+					hit_idx = e_idx
+					hit_cx = ecx
+				}
+			}
+		}
+	}
+
 	target := Note_Target {
 		part_idx       = part_idx,
 		staff_idx      = staff_idx,
@@ -345,15 +465,15 @@ resolve_note_target :: proc(
 	}
 	req_dur := theory.note_kind_to_rational(tool_dur, is_dotted)
 	stop_idx := len(entries)
-	if best_idx >= 0 && (!has_room || best_dist <= layout.space * 1.35) {
+	if hit_idx >= 0 {
 		target.kind = .Existing_Entry
-		target.entry_idx = best_idx
-		target.cx = best_cx
-		entry_dur := entries[best_idx].duration
-		if len(entries[best_idx].notes) == 0 {
+		target.entry_idx = hit_idx
+		target.cx = hit_cx
+		entry_dur := entries[hit_idx].duration
+		if len(entries[hit_idx].notes) == 0 {
 			if is_rest {
 				if theory.rational_cmp(req_dur, entry_dur) != 0 &&
-				   can_resize_entry_duration(entries, cap, best_idx, req_dur) {
+				   can_resize_entry_duration(entries, cap, hit_idx, req_dur) {
 					target.effective_dur = req_dur
 				}
 				else {
@@ -361,11 +481,12 @@ resolve_note_target :: proc(
 				}
 			}
 			else {
-				max_avail := entry_max_resizable_duration(entries, cap, best_idx)
+				max_avail := entry_max_resizable_duration(entries, cap, hit_idx)
 				if theory.rational_cmp(req_dur, max_avail) <= 0 {
 					target.effective_dur = req_dur
 				}
-				else if fit_dur, fit_ok := theory.largest_standard_dur_le(max_avail, is_dotted); fit_ok {
+				else if fit_dur, fit_ok := theory.largest_standard_dur_le(max_avail, is_dotted);
+				   fit_ok {
 					target.effective_dur = fit_dur
 				}
 				else {
@@ -376,9 +497,40 @@ resolve_note_target :: proc(
 		else {
 			target.effective_dur = entry_dur
 		}
-		stop_idx = best_idx
+		stop_idx = hit_idx
 	}
 	else if has_room {
+		in_append_y :=
+			world_pos.y >= staff_y - space * 3.2 &&
+			world_pos.y <= staff_y + layout.staff_h + space * 3.2
+		if !in_append_y {
+			return {}
+		}
+		append_min_x := max(notes_x0 - space * 0.25, append_cx - space * 2.2)
+		append_max_x := min(notes_x0 + usable_w, append_cx + space * 10.0)
+		if span_n > 0 {
+			last_idx := span_n - 1
+			last_cx := spans[last_idx].cx
+			last_nlim := entry_neighbor_limit(spans[:], span_n, last_idx, has_room, append_cx)
+			last_rx: f32
+			if len(entries[last_idx].notes) == 0 {
+				last_rx = min(space * 0.78, last_nlim)
+			}
+			else {
+				lkind, _ := theory.classify_duration(entries[last_idx].duration)
+				lhead_w := layer.glyph_advance(atlas, theory.notehead_glyph(lkind), em_size)
+				last_rx = min(max(space * 0.56, lhead_w * 0.52), last_nlim)
+			}
+			cushion := min(
+				space * 0.42,
+				max(space * 0.14, (append_cx - last_cx - last_rx) * 0.35),
+			)
+			append_min_x = max(last_cx + last_rx + cushion, append_cx - space * 2.4)
+			append_max_x = min(notes_x0 + usable_w, append_cx + space * 8.5)
+		}
+		if world_pos.x < append_min_x || world_pos.x > append_max_x {
+			return {}
+		}
 		fit_dur, fit_ok := req_dur, true
 		if theory.rational_cmp(req_dur, rem) > 0 {
 			fit_dur, fit_ok = theory.largest_standard_dur_le(rem, is_dotted)
@@ -388,11 +540,6 @@ resolve_note_target :: proc(
 		}
 		target.kind = .Append_Entry
 		target.entry_idx = len(entries)
-		append_cx := beat_to_x(notes_x0, usable_w, layout.space, used, effective_cap)
-		if span_n > 0 {
-			append_cx = max(append_cx, spans[span_n - 1].cx + layout.space * 1.2)
-			append_cx = min(append_cx, notes_x0 + usable_w - layout.space * 0.8)
-		}
 		target.cx = append_cx
 		target.effective_dur = fit_dur
 		stop_idx = len(entries)
@@ -492,7 +639,15 @@ resolve_erase_target :: proc(
 							continue
 						}
 						sm := &staff.measures[m_idx]
-						mf := compute_staff_measure_frame(s, layout, atlas, p_idx, s_idx, sys_idx, m_idx)
+						mf := compute_staff_measure_frame(
+							s,
+							layout,
+							atlas,
+							p_idx,
+							s_idx,
+							sys_idx,
+							m_idx,
+						)
 						for &voice, v_idx in sm.voices {
 							n := compute_voice_entry_spans(
 								voice.entries[:],
@@ -713,15 +868,15 @@ resolve_dynamic_target :: proc(
 	}
 
 	return Dynamic_Target {
-		valid        = true,
-		part_idx     = part_idx,
-		staff_idx    = staff_idx,
-		flat_staff   = flat_staff,
-		measure_idx  = measure_idx,
-		beat         = best_beat,
-		measure_cap  = cap,
-		world_x      = best_x,
-		dyn_y        = dyn_y,
+		valid = true,
+		part_idx = part_idx,
+		staff_idx = staff_idx,
+		flat_staff = flat_staff,
+		measure_idx = measure_idx,
+		beat = best_beat,
+		measure_cap = cap,
+		world_x = best_x,
+		dyn_y = dyn_y,
 		existing_idx = existing_idx,
 	}
 }
@@ -769,9 +924,11 @@ resolve_dynamic_at_world :: proc(
 		if theory.dynamic_is_spanner(dm.kind) {
 			sys := layout.systems[sys_idx]
 			em := min(dm.end_measure, sys.end_measure - 1)
-			eb := dm.end_measure < sys.end_measure ? dm.end_beat : theory.measure_capacity(staff.measures[em].meta)
+			eb :=
+				dm.end_measure < sys.end_measure ? dm.end_beat : theory.measure_capacity(staff.measures[em].meta)
 			x1 := staff_beat_to_world_x(s, layout, atlas, p_idx, st_idx, sys_idx, em, eb, true)
-			if world_pos.x >= min(x0, x1) - layout.space && world_pos.x <= max(x0, x1) + layout.space {
+			if world_pos.x >= min(x0, x1) - layout.space &&
+			   world_pos.x <= max(x0, x1) + layout.space {
 				d = min(d, layout.space * 0.5)
 			}
 		}
@@ -802,15 +959,15 @@ resolve_phrase_target :: proc(
 	}
 	staff_y := layout.systems[sys_idx].y + f32(dt.flat_staff) * layout.staff_step_y
 	return Phrase_Target {
-		valid       = true,
-		part_idx    = dt.part_idx,
-		staff_idx   = dt.staff_idx,
-		flat_staff  = dt.flat_staff,
+		valid = true,
+		part_idx = dt.part_idx,
+		staff_idx = dt.staff_idx,
+		flat_staff = dt.flat_staff,
 		measure_idx = dt.measure_idx,
-		beat        = dt.beat,
+		beat = dt.beat,
 		measure_cap = dt.measure_cap,
-		world_x     = dt.world_x,
-		staff_y     = staff_y,
+		world_x = dt.world_x,
+		staff_y = staff_y,
 	}
 }
 
@@ -846,7 +1003,8 @@ resolve_phrase_at_world :: proc(
 		sm := max(pm.start_measure, sys.start_measure)
 		sb := pm.start_measure >= sys.start_measure ? pm.start_beat : theory.Rational{0, 1}
 		em := min(pm.end_measure, sys.end_measure - 1)
-		eb := pm.end_measure < sys.end_measure ? pm.end_beat : theory.measure_capacity(staff.measures[em].meta)
+		eb :=
+			pm.end_measure < sys.end_measure ? pm.end_beat : theory.measure_capacity(staff.measures[em].meta)
 		x0 := staff_beat_to_world_x(s, layout, atlas, p_idx, st_idx, sys_idx, sm, sb, false)
 		x1 := staff_beat_to_world_x(s, layout, atlas, p_idx, st_idx, sys_idx, em, eb, true)
 		d := min(abs(world_pos.x - x0), abs(world_pos.x - x1))

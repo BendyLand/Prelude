@@ -15,7 +15,12 @@ draw_overlay :: proc(
 		locked_sys: [MAX_SYSTEMS]bool
 		for sys_idx in 0 ..< layout.system_count {
 			sys := layout.systems[sys_idx]
-			if is_system_range_locked(breaks, sys.start_measure, sys.end_measure, layout.total_measures) {
+			if is_system_range_locked(
+				breaks,
+				sys.start_measure,
+				sys.end_measure,
+				layout.total_measures,
+			) {
 				locked_sys[sys_idx] = true
 				lx := sys.x + sys.staff_w + 8.0
 				ly := sys.y + 2.0
@@ -174,11 +179,19 @@ draw_playhead :: proc(
 						if len(entry.notes) > 0 && ph.beat_frac >= f0 && ph.beat_frac < f1 {
 							cx := spans[e_idx].cx
 							kind, _ := theory.classify_duration(entry.duration)
-							head_w := layer.glyph_advance(atlas, theory.notehead_glyph(kind), em_size)
+							head_w := layer.glyph_advance(
+								atlas,
+								theory.notehead_glyph(kind),
+								em_size,
+							)
 							pad_x := head_w * 0.72
 							pad_y := space * 0.72
 							for note in entry.notes {
-								wp := theory.transpose_pitch(note.pitch, d_to_written, c_to_written)
+								wp := theory.transpose_pitch(
+									note.pitch,
+									d_to_written,
+									c_to_written,
+								)
 								step := theory.pitch_to_staff_step(wp, staff.clef)
 								cy := top_center_y + f32(step) * half_space
 								layer.draw_rect(
@@ -303,6 +316,18 @@ draw_note_cursor :: proc(
 	head_cp := theory.notehead_glyph(preview_kind)
 	head_w := layer.glyph_advance(atlas, head_cp, em_size)
 	head_x := target.cx - head_w * 0.5
+	if target.match_note_idx >= 0 {
+		pad_x := max(space * 0.48, head_w * 0.35)
+		pad_y := space * 0.68
+		box := layer.Rect {
+			x = target.cx - head_w * 0.5 - pad_x,
+			y = cy - pad_y,
+			w = head_w + pad_x * 2.0,
+			h = pad_y * 2.0,
+		}
+		layer.draw_rect(l, box, {0.18, 0.52, 0.96, 0.16})
+		layer.draw_rect_outline(l, box, max(1.1, space * 0.18), {0.18, 0.52, 0.96, 0.88})
+	}
 	layer.draw_ledger_lines(
 		l,
 		target.cx,
@@ -640,7 +665,12 @@ draw_dynamic_cursor :: proc(
 	}
 
 	idle_col := [4]f32{0.18, 0.48, 0.92, 0.45}
-	box := layer.Rect{world_pos.x - space * 2.2, world_pos.y - space * 1.4, space * 4.4, space * 2.8}
+	box := layer.Rect {
+		world_pos.x - space * 2.2,
+		world_pos.y - space * 1.4,
+		space * 4.4,
+		space * 2.8,
+	}
 	layer.draw_dynamic_icon(l, &fonts.music, &fonts.italic, kind, box, idle_col)
 }
 
@@ -711,7 +741,12 @@ draw_phrase_cursor :: proc(
 	}
 
 	idle_col := [4]f32{0.18, 0.48, 0.92, 0.45}
-	box := layer.Rect{world_pos.x - space * 2.4, world_pos.y - space * 1.4, space * 4.8, space * 2.8}
+	box := layer.Rect {
+		world_pos.x - space * 2.4,
+		world_pos.y - space * 1.4,
+		space * 4.8,
+		space * 2.8,
+	}
 	layer.draw_phrase_icon(l, &fonts.music, &fonts.italic, kind, box, idle_col, false)
 }
 
@@ -731,8 +766,7 @@ draw_articulation_cursor :: proc(
 	if target.valid {
 		lane_w := space * 2.2
 		will_remove := target.existing == kind
-		lane_col :=
-			will_remove ? [4]f32{0.92, 0.34, 0.24, 0.12} : [4]f32{0.18, 0.52, 0.96, 0.10}
+		lane_col := will_remove ? [4]f32{0.92, 0.34, 0.24, 0.12} : [4]f32{0.18, 0.52, 0.96, 0.10}
 		layer.draw_rect(
 			l,
 			target.cx - lane_w * 0.5,
@@ -741,8 +775,7 @@ draw_articulation_cursor :: proc(
 			layout.staff_h + space * 1.6,
 			lane_col,
 		)
-		ghost_col :=
-			will_remove ? [4]f32{0.92, 0.28, 0.22, 0.88} : [4]f32{0.16, 0.50, 0.94, 0.86}
+		ghost_col := will_remove ? [4]f32{0.92, 0.28, 0.22, 0.88} : [4]f32{0.16, 0.50, 0.94, 0.86}
 		layer.draw_articulation(
 			l,
 			atlas,

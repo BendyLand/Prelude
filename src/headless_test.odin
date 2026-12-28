@@ -48,7 +48,8 @@ test_all_sample_scores_roundtrip_and_tie_engraving :: proc(t: ^testing.T) {
 		testing.expect(t, demo_err == nil, "Saved demo TOML should be readable")
 		testing.expect(
 			t,
-			!strings.contains(string(demo_bytes), "tempo:") && !strings.contains(string(demo_bytes), "slurs ="),
+			!strings.contains(string(demo_bytes), "tempo:") &&
+			!strings.contains(string(demo_bytes), "slurs ="),
 			"Default score must omit tempo: and slurs = on save",
 		)
 	}
@@ -85,12 +86,14 @@ test_all_sample_scores_roundtrip_and_tie_engraving :: proc(t: ^testing.T) {
 			"Round-trip TOML serialization not idempotent for %s",
 			path,
 		)
-		orig_has_tempo := strings.contains(string(orig_bytes), "tempo:") || strings.contains(string(orig_bytes), "bpm")
+		orig_has_tempo :=
+			strings.contains(string(orig_bytes), "tempo:") ||
+			strings.contains(string(orig_bytes), "bpm")
 		orig_has_slurs := strings.contains(string(orig_bytes), "slurs")
 		testing.expectf(
 			t,
 			strings.contains(string(bytes_a), "tempo:") == orig_has_tempo &&
-				strings.contains(string(bytes_a), "slurs =") == orig_has_slurs,
+			strings.contains(string(bytes_a), "slurs =") == orig_has_slurs,
 			"Sample %s should preserve sparse default omission for tempo and slurs",
 			path,
 		)
@@ -143,12 +146,23 @@ test_tie_toggling_and_edit_hygiene :: proc(t: ^testing.T) {
 	s := score.make_demo()
 	defer score.destroy(&s)
 
-	c4 := theory.Pitch{step = .C, octave = 4, alter = 0}
+	c4 := theory.Pitch {
+		step   = .C,
+		octave = 4,
+		alter  = 0,
+	}
 
 	// Append C4 quarter, then append another C4 quarter with `is_tied = true`
 	mut1, _ := score.apply_note_target(
 		&s,
-		score.Note_Target{kind = .Append_Entry, part_idx = 0, staff_idx = 0, measure_idx = 0, pitch = c4, effective_dur = {1, 4}},
+		score.Note_Target {
+			kind = .Append_Entry,
+			part_idx = 0,
+			staff_idx = 0,
+			measure_idx = 0,
+			pitch = c4,
+			effective_dur = {1, 4},
+		},
 		.Quarter,
 		false,
 		false,
@@ -158,7 +172,14 @@ test_tie_toggling_and_edit_hygiene :: proc(t: ^testing.T) {
 	)
 	mut2, _ := score.apply_note_target(
 		&s,
-		score.Note_Target{kind = .Append_Entry, part_idx = 0, staff_idx = 0, measure_idx = 0, pitch = c4, effective_dur = {1, 4}},
+		score.Note_Target {
+			kind = .Append_Entry,
+			part_idx = 0,
+			staff_idx = 0,
+			measure_idx = 0,
+			pitch = c4,
+			effective_dur = {1, 4},
+		},
 		.Quarter,
 		false,
 		false,
@@ -169,7 +190,13 @@ test_tie_toggling_and_edit_hygiene :: proc(t: ^testing.T) {
 	// Append a quarter rest at entry 2
 	mut3, _ := score.apply_note_target(
 		&s,
-		score.Note_Target{kind = .Append_Entry, part_idx = 0, staff_idx = 0, measure_idx = 0, effective_dur = {1, 4}},
+		score.Note_Target {
+			kind = .Append_Entry,
+			part_idx = 0,
+			staff_idx = 0,
+			measure_idx = 0,
+			effective_dur = {1, 4},
+		},
 		.Quarter,
 		false,
 		true,
@@ -182,16 +209,40 @@ test_tie_toggling_and_edit_hygiene :: proc(t: ^testing.T) {
 	testing.expect(t, v.entries[1].notes[0].tie_end, "Second C4 should have tie_end set")
 
 	// Toggling tie on entry 1 (followed by a rest at entry 2) should populate entry 2 with tied C4
-	sn1 := score.Selected_Note{active = true, part_idx = 0, staff_idx = 0, measure_idx = 0, voice_idx = 0, entry_idx = 1, note_idx = 0}
+	sn1 := score.Selected_Note {
+		active      = true,
+		part_idx    = 0,
+		staff_idx   = 0,
+		measure_idx = 0,
+		voice_idx   = 0,
+		entry_idx   = 1,
+		note_idx    = 0,
+	}
 	testing.expect(t, score.toggle_selected_note_tie(&s, sn1), "Tying into rest should succeed")
 	testing.expect(t, v.entries[1].notes[0].tie_start, "Entry 1 should now tie forward")
-	testing.expect(t, len(v.entries[2].notes) == 1 && v.entries[2].notes[0].tie_end, "Rest at entry 2 should become tied C4")
+	testing.expect(
+		t,
+		len(v.entries[2].notes) == 1 && v.entries[2].notes[0].tie_end,
+		"Rest at entry 2 should become tied C4",
+	)
 
 	// Stepping entry 1's pitch up/down must cleanly unlink both entry 0's tie_start and entry 2's tie_end
 	testing.expect(t, score.step_selected_note_pitch(&s, &sn1, -1), "Pitch step should succeed")
-	testing.expect(t, !v.entries[0].notes[0].tie_start, "Orphaned tie_start on entry 0 should be cleaned")
-	testing.expect(t, !v.entries[1].notes[0].tie_start && !v.entries[1].notes[0].tie_end, "Stepped note ties should be cleared")
-	testing.expect(t, !v.entries[2].notes[0].tie_end, "Orphaned tie_end on entry 2 should be cleaned")
+	testing.expect(
+		t,
+		!v.entries[0].notes[0].tie_start,
+		"Orphaned tie_start on entry 0 should be cleaned",
+	)
+	testing.expect(
+		t,
+		!v.entries[1].notes[0].tie_start && !v.entries[1].notes[0].tie_end,
+		"Stepped note ties should be cleared",
+	)
+	testing.expect(
+		t,
+		!v.entries[2].notes[0].tie_end,
+		"Orphaned tie_end on entry 2 should be cleaned",
+	)
 }
 
 @(test)
@@ -209,7 +260,14 @@ test_slurs_portamento_toml_and_legato_dsp_retargeting :: proc(t: ^testing.T) {
 	for p in pitches {
 		score.apply_note_target(
 			&s,
-			score.Note_Target{kind = .Append_Entry, part_idx = 0, staff_idx = 0, measure_idx = 0, pitch = p, effective_dur = {1, 4}},
+			score.Note_Target {
+				kind = .Append_Entry,
+				part_idx = 0,
+				staff_idx = 0,
+				measure_idx = 0,
+				pitch = p,
+				effective_dur = {1, 4},
+			},
 			.Quarter,
 			false,
 			false,
@@ -236,8 +294,16 @@ test_slurs_portamento_toml_and_legato_dsp_retargeting :: proc(t: ^testing.T) {
 		start_beat    = {1, 2},
 		end_beat      = {1, 1},
 	}
-	testing.expect(t, score.apply_selection_phrase(&s, sel_slur, .Slur), "Applying slur should succeed")
-	testing.expect(t, score.apply_selection_phrase(&s, sel_port, .Portamento), "Applying portamento should succeed")
+	testing.expect(
+		t,
+		score.apply_selection_phrase(&s, sel_slur, .Slur),
+		"Applying slur should succeed",
+	)
+	testing.expect(
+		t,
+		score.apply_selection_phrase(&s, sel_port, .Portamento),
+		"Applying portamento should succeed",
+	)
 	s.parts[0].staves[0].phrases[0].dy = -0.35
 
 	// Round-trip via TOML
@@ -248,10 +314,26 @@ test_slurs_portamento_toml_and_legato_dsp_retargeting :: proc(t: ^testing.T) {
 	testing.expect(t, l_ok, "Loading score with slurs should succeed")
 	defer score.destroy(&loaded)
 
-	testing.expect(t, len(loaded.parts[0].staves[0].phrases) == 2, "Expected 2 phrase marks after reload")
-	testing.expect(t, loaded.parts[0].staves[0].phrases[0].kind == .Slur, "First mark should be Slur")
-	testing.expect(t, abs(loaded.parts[0].staves[0].phrases[0].dy - (-0.35)) < 0.001, "Custom slur dy offset should round-trip")
-	testing.expect(t, loaded.parts[0].staves[0].phrases[1].kind == .Portamento, "Second mark should be Portamento")
+	testing.expect(
+		t,
+		len(loaded.parts[0].staves[0].phrases) == 2,
+		"Expected 2 phrase marks after reload",
+	)
+	testing.expect(
+		t,
+		loaded.parts[0].staves[0].phrases[0].kind == .Slur,
+		"First mark should be Slur",
+	)
+	testing.expect(
+		t,
+		abs(loaded.parts[0].staves[0].phrases[0].dy - (-0.35)) < 0.001,
+		"Custom slur dy offset should round-trip",
+	)
+	testing.expect(
+		t,
+		loaded.parts[0].staves[0].phrases[1].kind == .Portamento,
+		"Second mark should be Portamento",
+	)
 
 	// Verify playback baking emits overlapping outgoing note + .Legato and .Portamento flags
 	evs, exs := bake_score_playback(&loaded, 0, audio.SAMPLE_RATE)
@@ -259,10 +341,22 @@ test_slurs_portamento_toml_and_legato_dsp_retargeting :: proc(t: ^testing.T) {
 	defer delete(exs)
 	testing.expect(t, len(evs) == 4, "Expected 4 note events")
 	if len(evs) == 4 {
-		testing.expect(t, evs[0].start_frame + evs[0].dur_frames > evs[1].start_frame, "Slurred note 0 must overlap note 1 onset")
+		testing.expect(
+			t,
+			evs[0].start_frame + evs[0].dur_frames > evs[1].start_frame,
+			"Slurred note 0 must overlap note 1 onset",
+		)
 		testing.expect(t, .Legato in evs[1].articulation, "Note 1 must carry .Legato")
-		testing.expect(t, !(.Legato in evs[2].articulation), "Note 2 starts new phrase without .Legato")
-		testing.expect(t, evs[2].start_frame + evs[2].dur_frames > evs[3].start_frame, "Portamento note 2 must overlap note 3 onset")
+		testing.expect(
+			t,
+			!(.Legato in evs[2].articulation),
+			"Note 2 starts new phrase without .Legato",
+		)
+		testing.expect(
+			t,
+			evs[2].start_frame + evs[2].dur_frames > evs[3].start_frame,
+			"Portamento note 2 must overlap note 3 onset",
+		)
 		testing.expect(t, .Portamento in evs[3].articulation, "Note 3 must carry .Portamento")
 
 		// Headless DSP Mixer verification: ensure legato retargets the single active voice rather than spawning a 2nd voice
@@ -298,7 +392,11 @@ test_slurs_portamento_toml_and_legato_dsp_retargeting :: proc(t: ^testing.T) {
 			}
 		}
 		testing.expect(t, all_finite && non_silent, "Mixer output must be finite and non-silent")
-		testing.expect(t, active_cnt == 1 && gliding_cnt == 1, "Legato transition must retarget the existing single voice with pitch glide")
+		testing.expect(
+			t,
+			active_cnt == 1 && gliding_cnt == 1,
+			"Legato transition must retarget the existing single voice with pitch glide",
+		)
 	}
 }
 
@@ -316,7 +414,11 @@ test_tempo_and_repeat_unrolling_timeline :: proc(t: ^testing.T) {
 		start_measure = 2,
 		end_measure   = 3,
 	}
-	testing.expect(t, score.apply_score_tempo(&s, sel_tail, 100.0), "Setting mid-score tempo should succeed")
+	testing.expect(
+		t,
+		score.apply_score_tempo(&s, sel_tail, 100.0),
+		"Setting mid-score tempo should succeed",
+	)
 
 	// Forward repeat at bar 1 (right barline of bar 0 = Repeat_Start), end repeat at bar 2 (right barline of bar 2 = Repeat_End)
 	score.set_measure_barline(&s, 0, .Repeat_Start)
@@ -330,10 +432,26 @@ test_tempo_and_repeat_unrolling_timeline :: proc(t: ^testing.T) {
 	testing.expect(t, ok, "Reloading tempo/repeat score should succeed")
 	defer score.destroy(&loaded)
 
-	testing.expect(t, abs(score.measure_effective_bpm(&loaded, 0) - 150.0) < 0.05, "Bar 0 BPM should be 150")
-	testing.expect(t, abs(score.measure_effective_bpm(&loaded, 1) - 150.0) < 0.05, "Bar 1 BPM should be 150")
-	testing.expect(t, abs(score.measure_effective_bpm(&loaded, 2) - 100.0) < 0.05, "Bar 2 BPM should be 100")
-	testing.expect(t, abs(score.measure_effective_bpm(&loaded, 3) - 100.0) < 0.05, "Bar 3 BPM should be 100")
+	testing.expect(
+		t,
+		abs(score.measure_effective_bpm(&loaded, 0) - 150.0) < 0.05,
+		"Bar 0 BPM should be 150",
+	)
+	testing.expect(
+		t,
+		abs(score.measure_effective_bpm(&loaded, 1) - 150.0) < 0.05,
+		"Bar 1 BPM should be 150",
+	)
+	testing.expect(
+		t,
+		abs(score.measure_effective_bpm(&loaded, 2) - 100.0) < 0.05,
+		"Bar 2 BPM should be 100",
+	)
+	testing.expect(
+		t,
+		abs(score.measure_effective_bpm(&loaded, 3) - 100.0) < 0.05,
+		"Bar 3 BPM should be 100",
+	)
 
 	// Schedule must unroll [0, 1, 2, 1, 2, 3]
 	sched := build_playback_schedule(&loaded, 0, 48000)
@@ -342,7 +460,14 @@ test_tempo_and_repeat_unrolling_timeline :: proc(t: ^testing.T) {
 	testing.expect(t, len(sched) == len(expected_bars), "Repeat schedule should unroll to 6 bars")
 	if len(sched) == len(expected_bars) {
 		for exp_m, idx in expected_bars {
-			testing.expectf(t, sched[idx].measure_idx == exp_m, "Sched[%d] expected bar %d, got %d", idx, exp_m, sched[idx].measure_idx)
+			testing.expectf(
+				t,
+				sched[idx].measure_idx == exp_m,
+				"Sched[%d] expected bar %d, got %d",
+				idx,
+				exp_m,
+				sched[idx].measure_idx,
+			)
 		}
 		// At 48 kHz in 4/4: 150 BPM -> 4 * (60/150) * 48000 = 76800 frames; 100 BPM -> 4 * (60/100) * 48000 = 115200 frames
 		testing.expect(t, sched[0].dur_frames == 76800, "150 BPM 4/4 bar should be 76800 frames")
@@ -365,13 +490,31 @@ test_measure_limit_256_and_history_phrases :: proc(t: ^testing.T) {
 	score.history_record_pre(&hist, pre)
 
 	testing.expect(t, len(s.parts[0].staves[0].phrases) == 1, "Phrase should exist before undo")
-	tool := score.Editor_Tool{mode = .Select}
+	tool := score.Editor_Tool {
+		mode = .Select,
+	}
 	testing.expect(t, score.history_undo(&hist, &s, &sel, &tool), "Undo should succeed")
-	testing.expect(t, len(s.parts[0].staves[0].phrases) == 0, "Phrase should be removed after undo")
-	testing.expect(t, abs(score.measure_effective_bpm(&s, 0) - 120.0) < 0.05, "Tempo should revert to 120 after undo")
+	testing.expect(
+		t,
+		len(s.parts[0].staves[0].phrases) == 0,
+		"Phrase should be removed after undo",
+	)
+	testing.expect(
+		t,
+		abs(score.measure_effective_bpm(&s, 0) - 120.0) < 0.05,
+		"Tempo should revert to 120 after undo",
+	)
 	testing.expect(t, score.history_redo(&hist, &s, &sel, &tool), "Redo should succeed")
-	testing.expect(t, len(s.parts[0].staves[0].phrases) == 1, "Phrase should be restored after redo")
-	testing.expect(t, abs(score.measure_effective_bpm(&s, 0) - 136.0) < 0.05, "Tempo should restore to 136 after redo")
+	testing.expect(
+		t,
+		len(s.parts[0].staves[0].phrases) == 1,
+		"Phrase should be restored after redo",
+	)
+	testing.expect(
+		t,
+		abs(score.measure_effective_bpm(&s, 0) - 136.0) < 0.05,
+		"Tempo should restore to 136 after redo",
+	)
 
 	// Verify insert_measure scales beyond the old 64-bar ceiling
 	for score.measure_count(&s) < 80 {
@@ -398,19 +541,31 @@ test_note_duration_update_and_selection :: proc(t: ^testing.T) {
 		fonts.music.font_bytes = nil
 	}
 
-	c4 := theory.Pitch{step = .C, octave = 4, alter = 0}
-	d4 := theory.Pitch{step = .D, octave = 4, alter = 0}
-	fs4 := theory.Pitch{step = .F, octave = 4, alter = 1}
+	c4 := theory.Pitch {
+		step   = .C,
+		octave = 4,
+		alter  = 0,
+	}
+	d4 := theory.Pitch {
+		step   = .D,
+		octave = 4,
+		alter  = 0,
+	}
+	fs4 := theory.Pitch {
+		step   = .F,
+		octave = 4,
+		alter  = 1,
+	}
 
 	// 1. Place a single quarter note C4 in an empty 4/4 measure (implicit trailing capacity = 3/4)
 	mut0, sel0 := score.apply_note_target(
 		&s,
-		score.Note_Target{
-			kind          = .Append_Entry,
-			part_idx      = 0,
-			staff_idx     = 0,
-			measure_idx   = 0,
-			pitch         = c4,
+		score.Note_Target {
+			kind = .Append_Entry,
+			part_idx = 0,
+			staff_idx = 0,
+			measure_idx = 0,
+			pitch = c4,
 			written_pitch = c4,
 			effective_dur = {1, 4},
 		},
@@ -433,41 +588,80 @@ test_note_duration_update_and_selection :: proc(t: ^testing.T) {
 
 	// 2. Clicking C4 with matching duration (Quarter, not dotted) selects it without mutating
 	mut_same, sel_same := score.apply_note_target(&s, existing_c4, .Quarter, false, false, .None)
-	testing.expect(t, !mut_same && sel_same.active && sel_same.entry_idx == 0 && sel_same.note_idx == 0, "Matching duration click must select note")
+	testing.expect(
+		t,
+		!mut_same && sel_same.active && sel_same.entry_idx == 0 && sel_same.note_idx == 0,
+		"Matching duration click must select note",
+	)
 
 	// 3. Adding a dot (Quarter + dotted -> 3/8) updates C4 into implicit trailing measure capacity without selecting
 	mut_dot, sel_dot := score.apply_note_target(&s, existing_c4, .Quarter, true, false, .None)
 	v0 := &s.parts[0].staves[0].measures[0].voices[0]
 	testing.expect(t, mut_dot && !sel_dot.active, "Adding dot should mutate without selecting")
-	testing.expect(t, len(v0.entries) == 1 && len(v0.entries[0].notes) == 1, "C4 must remain a single note entry")
-	testing.expect(t, theory.rational_cmp(v0.entries[0].duration, {3, 8}) == 0, "C4 duration should become 3/8")
+	testing.expect(
+		t,
+		len(v0.entries) == 1 && len(v0.entries[0].notes) == 1,
+		"C4 must remain a single note entry",
+	)
+	testing.expect(
+		t,
+		theory.rational_cmp(v0.entries[0].duration, {3, 8}) == 0,
+		"C4 duration should become 3/8",
+	)
 
 	// Clicking again with Dotted Quarter (now matching 3/8) selects it
-	mut_dot_sel, sel_dot_sel := score.apply_note_target(&s, existing_c4, .Quarter, true, false, .None)
-	testing.expect(t, !mut_dot_sel && sel_dot_sel.active, "Matching dotted duration click must select note")
+	mut_dot_sel, sel_dot_sel := score.apply_note_target(
+		&s,
+		existing_c4,
+		.Quarter,
+		true,
+		false,
+		.None,
+	)
+	testing.expect(
+		t,
+		!mut_dot_sel && sel_dot_sel.active,
+		"Matching dotted duration click must select note",
+	)
 
 	// 4. Removing the dot (Quarter, not dotted -> 1/4) shortens C4 and injects 1/8 remainder rest
 	mut_undot, sel_undot := score.apply_note_target(&s, existing_c4, .Quarter, false, false, .None)
-	testing.expect(t, mut_undot && !sel_undot.active, "Removing dot should mutate without selecting")
+	testing.expect(
+		t,
+		mut_undot && !sel_undot.active,
+		"Removing dot should mutate without selecting",
+	)
 	testing.expect(t, len(v0.entries) == 2, "Expected C4 (1/4) followed by 1/8 rest")
 	testing.expect(
 		t,
 		theory.rational_cmp(v0.entries[0].duration, {1, 4}) == 0 &&
-			len(v0.entries[1].notes) == 0 &&
-			theory.rational_cmp(v0.entries[1].duration, {1, 8}) == 0,
+		len(v0.entries[1].notes) == 0 &&
+		theory.rational_cmp(v0.entries[1].duration, {1, 8}) == 0,
 		"Shortening 3/8 -> 1/4 should inject 1/8 rest",
 	)
 
 	// 5. Lengthening C4 to Half (1/2) consumes the 1/8 rest plus 1/8 implicit capacity
 	mut_half, sel_half := score.apply_note_target(&s, existing_c4, .Half, false, false, .None)
 	testing.expect(t, mut_half && !sel_half.active, "Lengthening to 1/2 should succeed")
-	testing.expect(t, len(v0.entries) == 1 && theory.rational_cmp(v0.entries[0].duration, {1, 2}) == 0, "C4 should now be 1/2 with rest consumed")
+	testing.expect(
+		t,
+		len(v0.entries) == 1 && theory.rational_cmp(v0.entries[0].duration, {1, 2}) == 0,
+		"C4 should now be 1/2 with rest consumed",
+	)
 
 	// 6. Test explicit rest consumption, rest coalescing, and blocking by a subsequent note in measure 1
 	// Populate measure 1 with: F#4 (1/4), r (1/4), D4 (1/2)
 	score.apply_note_target(
 		&s,
-		score.Note_Target{kind = .Append_Entry, part_idx = 0, staff_idx = 0, measure_idx = 1, pitch = fs4, written_pitch = fs4, effective_dur = {1, 4}},
+		score.Note_Target {
+			kind = .Append_Entry,
+			part_idx = 0,
+			staff_idx = 0,
+			measure_idx = 1,
+			pitch = fs4,
+			written_pitch = fs4,
+			effective_dur = {1, 4},
+		},
 		.Quarter,
 		false,
 		false,
@@ -475,7 +669,13 @@ test_note_duration_update_and_selection :: proc(t: ^testing.T) {
 	)
 	score.apply_note_target(
 		&s,
-		score.Note_Target{kind = .Append_Entry, part_idx = 0, staff_idx = 0, measure_idx = 1, effective_dur = {1, 4}},
+		score.Note_Target {
+			kind = .Append_Entry,
+			part_idx = 0,
+			staff_idx = 0,
+			measure_idx = 1,
+			effective_dur = {1, 4},
+		},
 		.Quarter,
 		false,
 		true,
@@ -483,7 +683,15 @@ test_note_duration_update_and_selection :: proc(t: ^testing.T) {
 	)
 	score.apply_note_target(
 		&s,
-		score.Note_Target{kind = .Append_Entry, part_idx = 0, staff_idx = 0, measure_idx = 1, pitch = d4, written_pitch = d4, effective_dur = {1, 2}},
+		score.Note_Target {
+			kind = .Append_Entry,
+			part_idx = 0,
+			staff_idx = 0,
+			measure_idx = 1,
+			pitch = d4,
+			written_pitch = d4,
+			effective_dur = {1, 2},
+		},
 		.Half,
 		false,
 		false,
@@ -492,19 +700,23 @@ test_note_duration_update_and_selection :: proc(t: ^testing.T) {
 
 	v1 := &s.parts[0].staves[0].measures[1].voices[0]
 	existing_fs4 := score.Note_Target {
-		kind          = .Existing_Entry,
-		part_idx      = 0,
-		staff_idx     = 0,
-		measure_idx   = 1,
-		entry_idx     = 0,
-		pitch         = theory.Pitch{step = .F, octave = 4, alter = 0},
+		kind = .Existing_Entry,
+		part_idx = 0,
+		staff_idx = 0,
+		measure_idx = 1,
+		entry_idx = 0,
+		pitch = theory.Pitch{step = .F, octave = 4, alter = 0},
 		written_pitch = theory.Pitch{step = .F, octave = 4, alter = 0},
 	}
 
 	// Dotted Half (3/4) on F#4 is blocked by D4 at beat 3 (only 1/2 available before D4)
 	mut_blk, sel_blk := score.apply_note_target(&s, existing_fs4, .Half, true, false, .None)
 	testing.expect(t, !mut_blk && !sel_blk.active, "Blocked duration update must be a no-op")
-	testing.expect(t, len(v1.entries[0].notes) == 1 && theory.rational_cmp(v1.entries[0].duration, {1, 4}) == 0, "Blocked click must not duplicate note or alter duration")
+	testing.expect(
+		t,
+		len(v1.entries[0].notes) == 1 && theory.rational_cmp(v1.entries[0].duration, {1, 4}) == 0,
+		"Blocked click must not duplicate note or alter duration",
+	)
 
 	// Dotted Quarter (3/8) on F#4 consumes 1/8 of the 1/4 rest, leaving 1/8 rest before D4 (1/2)
 	mut_dq, _ := score.apply_note_target(&s, existing_fs4, .Quarter, true, false, .None)
@@ -512,11 +724,11 @@ test_note_duration_update_and_selection :: proc(t: ^testing.T) {
 	testing.expect(
 		t,
 		len(v1.entries) == 3 &&
-			theory.rational_cmp(v1.entries[0].duration, {3, 8}) == 0 &&
-			v1.entries[0].notes[0].pitch == fs4 &&
-			len(v1.entries[1].notes) == 0 &&
-			theory.rational_cmp(v1.entries[1].duration, {1, 8}) == 0 &&
-			theory.rational_cmp(v1.entries[2].duration, {1, 2}) == 0,
+		theory.rational_cmp(v1.entries[0].duration, {3, 8}) == 0 &&
+		v1.entries[0].notes[0].pitch == fs4 &&
+		len(v1.entries[1].notes) == 0 &&
+		theory.rational_cmp(v1.entries[1].duration, {1, 8}) == 0 &&
+		theory.rational_cmp(v1.entries[2].duration, {1, 2}) == 0,
 		"Measure 1 should be [F#4:3/8, r:1/8, D4:1/2]",
 	)
 
@@ -526,10 +738,10 @@ test_note_duration_update_and_selection :: proc(t: ^testing.T) {
 	testing.expect(
 		t,
 		len(v1.entries) == 3 &&
-			theory.rational_cmp(v1.entries[0].duration, {1, 4}) == 0 &&
-			len(v1.entries[1].notes) == 0 &&
-			theory.rational_cmp(v1.entries[1].duration, {1, 4}) == 0 &&
-			theory.rational_cmp(v1.entries[2].duration, {1, 2}) == 0,
+		theory.rational_cmp(v1.entries[0].duration, {1, 4}) == 0 &&
+		len(v1.entries[1].notes) == 0 &&
+		theory.rational_cmp(v1.entries[1].duration, {1, 4}) == 0 &&
+		theory.rational_cmp(v1.entries[2].duration, {1, 2}) == 0,
 		"Coalesced remainder rest should be a single 1/4 rest before D4:1/2",
 	)
 
@@ -557,24 +769,160 @@ test_note_duration_update_and_selection :: proc(t: ^testing.T) {
 	top_cy := layout.systems[0].y + layout.line_thick * 0.5
 	fs4_world := [2]f32{spans[0].cx, top_cy + f32(fs4_step) * (layout.space * 0.5)}
 
-	t_match := score.resolve_note_target(&s, &layout, &fonts.music, .Quarter, false, false, .None, fs4_world)
-	testing.expect(t, t_match.kind == .Existing_Entry && t_match.will_select && t_match.pitch == fs4, "Hover with matching duration must set will_select and preserve F#4")
+	t_match := score.resolve_note_target(
+		&s,
+		&layout,
+		&fonts.music,
+		.Quarter,
+		false,
+		false,
+		.None,
+		fs4_world,
+	)
+	testing.expect(
+		t,
+		t_match.kind == .Existing_Entry && t_match.will_select && t_match.pitch == fs4,
+		"Hover with matching duration must set will_select and preserve F#4",
+	)
 
-	t_grow := score.resolve_note_target(&s, &layout, &fonts.music, .Half, false, false, .None, fs4_world)
+	t_grow := score.resolve_note_target(
+		&s,
+		&layout,
+		&fonts.music,
+		.Half,
+		false,
+		false,
+		.None,
+		fs4_world,
+	)
 	testing.expect(
 		t,
 		t_grow.kind == .Existing_Entry &&
-			!t_grow.will_select &&
-			theory.rational_cmp(t_grow.effective_dur, {1, 2}) == 0 &&
-			t_grow.pitch == fs4,
+		!t_grow.will_select &&
+		theory.rational_cmp(t_grow.effective_dur, {1, 2}) == 0 &&
+		t_grow.pitch == fs4,
 		"Hover with valid new duration must preview new duration and preserve F#4",
 	)
 
-	t_blocked := score.resolve_note_target(&s, &layout, &fonts.music, .Whole, false, false, .None, fs4_world)
-	testing.expect(t, t_blocked.kind == .None, "Hover with blocked duration must return .None target")
+	t_blocked := score.resolve_note_target(
+		&s,
+		&layout,
+		&fonts.music,
+		.Whole,
+		false,
+		false,
+		.None,
+		fs4_world,
+	)
+	testing.expect(
+		t,
+		t_blocked.kind == .None,
+		"Hover with blocked duration must return .None target",
+	)
+
+	// Hovering near the upper/lower edge of the F#4 notehead (+/-0.45 * space, outside raw +/-0.25 step rounding)
+	// must decisively lock onto F#4 rather than jumping to the adjacent pitch step.
+	fs4_upper_rim := [2]f32{spans[0].cx + layout.space * 0.35, fs4_world.y - layout.space * 0.45}
+	t_rim := score.resolve_note_target(
+		&s,
+		&layout,
+		&fonts.music,
+		.Quarter,
+		false,
+		false,
+		.None,
+		fs4_upper_rim,
+	)
+	testing.expect(
+		t,
+		t_rim.kind == .Existing_Entry &&
+		t_rim.will_select &&
+		t_rim.staff_step == fs4_step &&
+		t_rim.pitch == fs4,
+		"Off-center hover inside notehead hitbox must decisively lock onto F#4",
+	)
+
+	// Hovering outside the shrunk horizontal hitbox in a full measure or left of C4 in measure 0
+	// must float smoothly (.None) rather than yanking onto the note or jumping ahead to append_cx.
+	fs4_outside_x := [2]f32{spans[0].cx + layout.space * 0.95, fs4_world.y}
+	if abs(fs4_outside_x.x - spans[1].cx) > layout.space * 0.85 {
+		t_gap := score.resolve_note_target(
+			&s,
+			&layout,
+			&fonts.music,
+			.Quarter,
+			false,
+			false,
+			.None,
+			fs4_outside_x,
+		)
+		testing.expect(
+			t,
+			t_gap.kind == .None,
+			"Hover in inter-entry gap of full measure should float smoothly (.None)",
+		)
+	}
+
+	mf0 := score.compute_staff_measure_frame(&s, &layout, &fonts.music, 0, 0, 0, 0)
+	spans0: [score.MAX_VOICE_ENTRIES]score.Entry_Span
+	score.compute_voice_entry_spans(
+		v0.entries[:],
+		mf0.notes_x0,
+		mf0.usable_w,
+		layout.space,
+		mf0.cap,
+		.Treble,
+		mf0.written_key,
+		mf0.d_to_written,
+		mf0.c_to_written,
+		&fonts.music,
+		spans0[:],
+	)
+	c4_step := theory.pitch_to_staff_step(c4, .Treble)
+	c4_y := top_cy + f32(c4_step) * (layout.space * 0.5)
+	t_left_of_c4 := score.resolve_note_target(
+		&s,
+		&layout,
+		&fonts.music,
+		.Quarter,
+		false,
+		false,
+		.None,
+		{spans0[0].cx - layout.space * 0.85, c4_y},
+	)
+	testing.expect(
+		t,
+		t_left_of_c4.kind == .None,
+		"Approaching C4 from the left outside hitbox must not jump ahead to append_cx",
+	)
+
+	append0_x := score.beat_to_x(mf0.notes_x0, mf0.usable_w, layout.space, {1, 2}, mf0.cap)
+	t_append := score.resolve_note_target(
+		&s,
+		&layout,
+		&fonts.music,
+		.Quarter,
+		false,
+		false,
+		.None,
+		{append0_x, c4_y},
+	)
+	testing.expect(
+		t,
+		t_append.kind == .Append_Entry,
+		"Hovering at usable append slot should resolve .Append_Entry",
+	)
 
 	// Also verify toggle_dot from .Note_Select toggles off when tool.is_dotted was already true
-	tool := score.Editor_Tool{mode = .Note_Select, duration = .Quarter, is_dotted = true}
+	tool := score.Editor_Tool {
+		mode      = .Note_Select,
+		duration  = .Quarter,
+		is_dotted = true,
+	}
 	score.toggle_dot(&tool)
-	testing.expect(t, tool.mode == .Note_Entry && !tool.is_dotted, "toggle_dot from .Note_Select should toggle is_dotted off")
+	testing.expect(
+		t,
+		tool.mode == .Note_Entry && !tool.is_dotted,
+		"toggle_dot from .Note_Select should toggle is_dotted off",
+	)
 }
