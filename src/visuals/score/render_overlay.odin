@@ -75,9 +75,8 @@ draw_overlay :: proc(
 		if !ok {
 			continue
 		}
-		sys := layout.systems[sys_idx]
-		y0 := sys.y + f32(s_lo) * layout.staff_step_y - 4.0
-		y1 := sys.y + f32(s_hi) * layout.staff_step_y + layout.staff_h + 4.0
+		y0 := staff_y_in_system(layout, sys_idx, s_lo) - 4.0
+		y1 := staff_y_in_system(layout, sys_idx, s_hi) + layout.staff_h + 4.0
 		layer.draw_rect(l, x0, y0, max(1.0, x1 - x0), y1 - y0, {0.20, 0.50, 0.95, 0.22})
 	}
 }
@@ -115,11 +114,12 @@ draw_playhead :: proc(
 
 	note_glow := [4]f32{0.14, 0.78, 0.46, 0.28}
 	spans: [MAX_VOICE_ENTRIES]Entry_Span
-	staff_y := sys.y
+	flat_s := 0
 	p_lo, p_hi := visible_part_range(s)
 	for p_idx in p_lo ..< p_hi {
 		part := &s.parts[p_idx]
 		for &staff in part.staves {
+			staff_y := staff_y_in_system(layout, sys_idx, flat_s)
 			if ph.measure_idx < len(staff.measures) {
 				sm := &staff.measures[ph.measure_idx]
 				cap := theory.measure_capacity(sm.meta)
@@ -208,7 +208,7 @@ draw_playhead :: proc(
 					}
 				}
 			}
-			staff_y += layout.staff_step_y
+			flat_s += 1
 		}
 	}
 
@@ -421,8 +421,7 @@ draw_selected_note_overlay :: proc(
 
 	space := layout.space
 	em_size := space * 4.0
-	sys := layout.systems[sys_idx]
-	staff_y := sys.y + f32(flat_s) * layout.staff_step_y
+	staff_y := staff_y_in_system(layout, sys_idx, flat_s)
 	top_center_y := staff_y + layout.line_thick * 0.5
 	staff := &s.parts[sn.part_idx].staves[sn.staff_idx]
 	voice := &staff.measures[sn.measure_idx].voices[sn.voice_idx]
@@ -618,7 +617,7 @@ draw_dynamic_cursor :: proc(
 			st_idx := drag.start.staff_idx
 			flat_s := drag.start.flat_staff
 			for sys_i in 0 ..< layout.system_count {
-				staff_y := layout.systems[sys_i].y + f32(flat_s) * layout.staff_step_y
+				staff_y := staff_y_in_system(layout, sys_i, flat_s)
 				draw_dynamic_mark_on_system(
 					l,
 					s,
@@ -645,7 +644,7 @@ draw_dynamic_cursor :: proc(
 		}
 		if dm, ok := resolve_dynamic_drag_mark(preview_dd, kind); ok {
 			for sys_i in 0 ..< layout.system_count {
-				staff_y := layout.systems[sys_i].y + f32(target.flat_staff) * layout.staff_step_y
+				staff_y := staff_y_in_system(layout, sys_i, target.flat_staff)
 				draw_dynamic_mark_on_system(
 					l,
 					s,
@@ -696,7 +695,7 @@ draw_phrase_cursor :: proc(
 			st_idx := drag.start.staff_idx
 			flat_s := drag.start.flat_staff
 			for sys_i in 0 ..< layout.system_count {
-				staff_y := layout.systems[sys_i].y + f32(flat_s) * layout.staff_step_y
+				staff_y := staff_y_in_system(layout, sys_i, flat_s)
 				draw_phrase_mark_on_system(
 					l,
 					s,
@@ -722,7 +721,7 @@ draw_phrase_cursor :: proc(
 		}
 		if pm, ok := resolve_phrase_drag_mark(s, preview_pd, kind); ok {
 			for sys_i in 0 ..< layout.system_count {
-				staff_y := layout.systems[sys_i].y + f32(target.flat_staff) * layout.staff_step_y
+				staff_y := staff_y_in_system(layout, sys_i, target.flat_staff)
 				draw_phrase_mark_on_system(
 					l,
 					s,

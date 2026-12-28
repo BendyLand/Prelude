@@ -92,6 +92,8 @@ destroy_part :: proc(part: ^Part) {
 	delete(part.sys_widths)
 	delete(part.label_offsets)
 	delete(part.tempo_offsets)
+	delete(part.staff_gaps)
+	delete(part.sys_y_offsets)
 	part^ = {}
 }
 
@@ -109,6 +111,8 @@ destroy_score :: proc(s: ^Score) {
 	delete(s.measure_weights)
 	delete(s.sys_widths)
 	delete(s.tempo_offsets)
+	delete(s.staff_gaps)
+	delete(s.sys_y_offsets)
 }
 
 destroy :: proc {
@@ -599,6 +603,21 @@ remove_part :: proc(s: ^Score, part_idx: int) -> bool {
 	if len(s.parts) <= 1 || part_idx < 0 || part_idx >= len(s.parts) {
 		return false
 	}
+	if len(s.staff_gaps) > 0 {
+		flat_start := 0
+		for i in 0 ..< part_idx {
+			flat_start += len(s.parts[i].staves)
+		}
+		removed_staves := len(s.parts[part_idx].staves)
+		for _ in 0 ..< removed_staves {
+			if flat_start < len(s.staff_gaps) {
+				ordered_remove(&s.staff_gaps, flat_start)
+			}
+		}
+		if len(s.staff_gaps) > 0 {
+			s.staff_gaps[0] = 0.0
+		}
+	}
 	destroy_part(&s.parts[part_idx])
 	ordered_remove(&s.parts, part_idx)
 	if len(s.parts) <= 1 {
@@ -625,6 +644,21 @@ move_part :: proc(s: ^Score, src_idx, dst_idx: int) -> bool {
 	   src_idx == dst_idx {
 		return false
 	}
+	part_first_flat: [MAX_PARTS]int
+	old_gaps: [MAX_STAVES]f32
+	has_gaps := len(s.staff_gaps) > 0
+	if has_gaps {
+		cur_flat := 0
+		for p_i in 0 ..< min(len(s.parts), MAX_PARTS) {
+			part_first_flat[p_i] = cur_flat
+			for _ in 0 ..< len(s.parts[p_i].staves) {
+				if cur_flat > 0 && cur_flat < len(s.staff_gaps) && cur_flat < MAX_STAVES {
+					old_gaps[cur_flat] = s.staff_gaps[cur_flat]
+				}
+				cur_flat += 1
+			}
+		}
+	}
 	moved := s.parts[src_idx]
 	if src_idx < dst_idx {
 		for i in src_idx ..< dst_idx {
@@ -637,6 +671,32 @@ move_part :: proc(s: ^Score, src_idx, dst_idx: int) -> bool {
 		}
 	}
 	s.parts[dst_idx] = moved
+	if has_gaps {
+		clear(&s.staff_gaps)
+		new_flat := 0
+		for p_i in 0 ..< min(len(s.parts), MAX_PARTS) {
+			orig_p := p_i
+			if p_i == dst_idx {
+				orig_p = src_idx
+			}
+			else if src_idx < dst_idx && p_i >= src_idx && p_i < dst_idx {
+				orig_p = p_i + 1
+			}
+			else if dst_idx < src_idx && p_i > dst_idx && p_i <= src_idx {
+				orig_p = p_i - 1
+			}
+			old_base := part_first_flat[orig_p]
+			for st_i in 0 ..< len(s.parts[p_i].staves) {
+				old_f := old_base + st_i
+				g: f32 = (new_flat > 0 && old_f > 0 && old_f < MAX_STAVES) ? old_gaps[old_f] : 0.0
+				if has_f32_offset(g) {
+					ensure_zero_f32_slice_len(&s.staff_gaps, new_flat + 1)
+					s.staff_gaps[new_flat] = g
+				}
+				new_flat += 1
+			}
+		}
+	}
 	if s.isolate_part {
 		s.active_part = remap_moved_part_index(s.active_part, src_idx, dst_idx)
 	}

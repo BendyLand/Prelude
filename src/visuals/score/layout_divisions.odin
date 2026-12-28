@@ -76,10 +76,10 @@ compute_measure_division_xs :: proc(
 		start_min_left := bar_x + bar_w
 
 		cur_flat := 0
-		staff_y := sys.y
 		for p_idx in p_lo ..< p_hi {
 			part := &s.parts[p_idx]
 			for &staff, st_idx in part.staves {
+				staff_y := staff_y_in_system(layout, sys_idx, cur_flat)
 				if cur_flat >= lo_s && cur_flat <= hi_s {
 					mf := compute_staff_measure_frame(
 						s,
@@ -174,7 +174,6 @@ compute_measure_division_xs :: proc(
 						}
 					}
 				}
-				staff_y += layout.staff_step_y
 				cur_flat += 1
 			}
 		}
@@ -338,6 +337,268 @@ selection_system_x_span :: proc(
 	return x0, x1, true
 }
 
+page_margin_bounds_pt :: proc(s: ^Score, layout: ^Score_Layout, kind: Layout_Target_Kind) -> (
+	cur_pt, def_pt, min_pt, max_pt: f32,
+	ok: bool,
+) {
+	def_page := layer.default_page_setup()
+	space := layout.space
+	min_content_w := max(space * 20.0, 140.0)
+	min_content_h := min(
+		max(layout.system_h + space * 4.0, 160.0),
+		s.page.height_pt * 0.65,
+	)
+	#partial switch kind {
+	case .Margin_Left:
+		max_ml :=
+			layout.view_mode == .Scroll ? max(MIN_PAGE_MARGIN_PT, s.page.width_pt * 0.45) : clamp(
+				s.page.width_pt - s.page.margin_right - min_content_w,
+				MIN_PAGE_MARGIN_PT,
+				s.page.width_pt * 0.45,
+			)
+		return s.page.margin_left, def_page.margin_left, MIN_PAGE_MARGIN_PT, max_ml, true
+	case .Margin_Right:
+		if layout.view_mode == .Scroll {
+			return 0, 0, 0, 0, false
+		}
+		max_mr := clamp(
+			s.page.width_pt - s.page.margin_left - min_content_w,
+			MIN_PAGE_MARGIN_PT,
+			s.page.width_pt * 0.45,
+		)
+		return s.page.margin_right, def_page.margin_right, MIN_PAGE_MARGIN_PT, max_mr, true
+	case .Margin_Top:
+		max_mt :=
+			layout.view_mode == .Scroll ? max(MIN_PAGE_MARGIN_PT, s.page.height_pt * 0.40) : clamp(
+				s.page.height_pt - s.page.margin_bottom - min_content_h,
+				MIN_PAGE_MARGIN_PT,
+				s.page.height_pt * 0.40,
+			)
+		return s.page.margin_top, def_page.margin_top, MIN_PAGE_MARGIN_PT, max_mt, true
+	case .Margin_Bottom:
+		if layout.view_mode == .Scroll {
+			return 0, 0, 0, 0, false
+		}
+		max_mb := clamp(
+			s.page.height_pt - s.page.margin_top - min_content_h,
+			MIN_PAGE_MARGIN_PT,
+			s.page.height_pt * 0.40,
+		)
+		return s.page.margin_bottom, def_page.margin_bottom, MIN_PAGE_MARGIN_PT, max_mb, true
+	}
+	return 0, 0, 0, 0, false
+}
+
+page_margin_is_custom :: proc(s: ^Score, layout: ^Score_Layout, kind: Layout_Target_Kind) -> bool {
+	cur_pt, def_pt, _, _, ok := page_margin_bounds_pt(s, layout, kind)
+	return ok && abs(cur_pt - def_pt) >= 0.05
+}
+
+compute_page_margin_target :: proc(
+	s: ^Score,
+	layout: ^Score_Layout,
+	kind: Layout_Target_Kind,
+	page_idx: int,
+) -> (
+	target: Layout_Target,
+	ok: bool,
+) {
+	page_cnt := max(1, layout.page_count)
+	if page_idx < 0 || page_idx >= page_cnt {
+		return {}, false
+	}
+	cur_pt, _, min_pt, max_pt, b_ok := page_margin_bounds_pt(s, layout, kind)
+	if !b_ok {
+		return {}, false
+	}
+	px := f32(page_idx) * layout.page_step_x
+	py := f32(page_idx) * layout.page_step_y
+	pw := layout.view_mode == .Scroll ? layout.sheet_w : s.page.width_pt
+	ph := layout.view_mode == .Scroll ? layout.sheet_h : s.page.height_pt
+	corner_y := py + clamp(s.page.margin_top * 0.5, 10.0, 44.0)
+
+	#partial switch kind {
+	case .Margin_Left:
+		hx := px + cur_pt
+		return Layout_Target {
+				kind     = .Margin_Left,
+				page_idx = page_idx,
+				x        = hx,
+				y        = corner_y,
+				min_x    = px + min_pt,
+				max_x    = px + max(min_pt, max_pt),
+				min_y    = corner_y,
+				max_y    = corner_y,
+			},
+			true
+	case .Margin_Right:
+		hx := px + pw - cur_pt
+		return Layout_Target {
+				kind     = .Margin_Right,
+				page_idx = page_idx,
+				x        = hx,
+				y        = corner_y,
+				min_x    = px + pw - max(min_pt, max_pt),
+				max_x    = px + pw - min_pt,
+				min_y    = corner_y,
+				max_y    = corner_y,
+			},
+			true
+	case .Margin_Top:
+		hx := px + s.page.margin_left + layout.space * 4.5
+		hy := py + cur_pt
+		return Layout_Target {
+				kind     = .Margin_Top,
+				page_idx = page_idx,
+				x        = hx,
+				y        = hy,
+				min_x    = hx,
+				max_x    = hx,
+				min_y    = py + min_pt,
+				max_y    = py + max(min_pt, max_pt),
+			},
+			true
+	case .Margin_Bottom:
+		hx := px + pw * 0.5
+		hy := py + ph - cur_pt
+		return Layout_Target {
+				kind     = .Margin_Bottom,
+				page_idx = page_idx,
+				x        = hx,
+				y        = hy,
+				min_x    = hx,
+				max_x    = hx,
+				min_y    = py + ph - max(min_pt, max_pt),
+				max_y    = py + ph - min_pt,
+			},
+			true
+	}
+	return {}, false
+}
+
+compute_system_base_and_bounds_y :: proc(
+	s: ^Score,
+	layout: ^Score_Layout,
+	sys_idx: int,
+) -> (
+	base_y, min_sys_y, max_sys_y: f32,
+	ok: bool,
+) {
+	if sys_idx < 0 || sys_idx >= layout.system_count {
+		return 0, 0, 0, false
+	}
+	sys := layout.systems[sys_idx]
+	space := layout.space
+	if layout.view_mode == .Scroll {
+		base_y = layout.first_staff_y
+		min_sys_y = 8.0
+		max_sys_y = max(sys.y, layout.first_staff_y + space * 48.0)
+		return base_y, min_sys_y, max_sys_y, true
+	}
+	page_y := f32(sys.page_idx) * layout.page_step_y
+	page_bottom := page_y + s.page.height_pt - s.page.margin_bottom
+	is_first_on_page := sys_idx == 0 || layout.systems[sys_idx - 1].page_idx != sys.page_idx
+	if is_first_on_page {
+		base_y = (sys.page_idx == 0) ? layout.first_staff_y : (page_y + s.page.margin_top)
+		min_sys_y = page_y + 8.0
+		max_sys_y = max(
+			sys.y,
+			page_y + s.page.height_pt - max(MIN_PAGE_MARGIN_PT, s.page.margin_bottom * 0.25) - layout.system_h,
+		)
+	}
+	else {
+		prev_sys_y := layout.systems[sys_idx - 1].y
+		base_y = prev_sys_y + layout.system_step_y
+		min_sys_y = prev_sys_y + layout.system_h + MIN_SYSTEM_CLEARANCE_SPACES * space
+		max_sys_y = max(sys.y, max(min_sys_y, page_bottom - layout.system_h))
+	}
+	return base_y, min_sys_y, max_sys_y, true
+}
+
+compute_staff_position_target :: proc(
+	s: ^Score,
+	layout: ^Score_Layout,
+	sys_idx, flat_staff: int,
+) -> (
+	target: Layout_Target,
+	ok: bool,
+) {
+	if sys_idx < 0 ||
+	   sys_idx >= layout.system_count ||
+	   flat_staff < 0 ||
+	   flat_staff >= min(layout.total_staves, MAX_STAVES) {
+		return {}, false
+	}
+	part_idx, staff_idx, p_ok := staff_at_flat_index(s, flat_staff)
+	if !p_ok {
+		return {}, false
+	}
+	sys := layout.systems[sys_idx]
+	space := layout.space
+	staff_y := staff_y_in_system(layout, sys_idx, flat_staff)
+	hx := sys.x
+	hy := staff_y + space * 2.0
+
+	if flat_staff == 0 {
+		_, min_sys_y, max_sys_y, b_ok := compute_system_base_and_bounds_y(s, layout, sys_idx)
+		if !b_ok {
+			return {}, false
+		}
+		return Layout_Target {
+				kind       = .System_Pos,
+				page_idx   = sys.page_idx,
+				sys_idx    = sys_idx,
+				flat_staff = 0,
+				part_idx   = part_idx,
+				staff_idx  = staff_idx,
+				x          = hx,
+				y          = hy,
+				min_x      = hx,
+				max_x      = hx,
+				min_y      = hy + (min_sys_y - sys.y),
+				max_y      = hy + (max_sys_y - sys.y),
+			},
+			true
+	}
+
+	same_page_before := 0
+	for k := sys_idx - 1; k >= 0; k -= 1 {
+		if layout.systems[k].page_idx == sys.page_idx {
+			same_page_before += 1
+		}
+		else {
+			break
+		}
+	}
+	mult := f32(same_page_before + 1)
+	cur_raw_sp := active_staff_gap_at(s, flat_staff)
+	cur_eff_sp :=
+		clamp(
+			DEFAULT_STAFF_GAP_SPACES + cur_raw_sp,
+			MIN_STAFF_GAP_SPACES,
+			MAX_STAFF_GAP_SPACES,
+		) -
+		DEFAULT_STAFF_GAP_SPACES
+	min_delta_sp := MIN_STAFF_GAP_SPACES - DEFAULT_STAFF_GAP_SPACES
+	max_delta_sp := MAX_STAFF_GAP_SPACES - DEFAULT_STAFF_GAP_SPACES
+	return Layout_Target {
+			kind       = .Staff_Spacing,
+			page_idx   = sys.page_idx,
+			sys_idx    = sys_idx,
+			flat_staff = flat_staff,
+			part_idx   = part_idx,
+			staff_idx  = staff_idx,
+			x          = hx,
+			y          = hy,
+			min_x      = hx,
+			max_x      = hx,
+			min_y      = hy + (min_delta_sp - cur_eff_sp) * space * mult,
+			max_y      = hy + (max_delta_sp - cur_eff_sp) * space * mult,
+			norm_y     = mult,
+		},
+		true
+}
+
 layout_target_metrics :: proc(
 	s: ^Score,
 	layout: ^Score_Layout,
@@ -416,8 +677,7 @@ layout_target_metrics :: proc(
 		if !flat_ok {
 			return {}, false
 		}
-		sys := layout.systems[sys_idx]
-		staff_y := sys.y + f32(flat_s) * layout.staff_step_y
+		staff_y := staff_y_in_system(layout, sys_idx, flat_s)
 		staff := &s.parts[target.part_idx].staves[target.staff_idx]
 		sm := &staff.measures[target.measure_idx]
 		voice := &sm.voices[target.voice_idx]
@@ -506,7 +766,7 @@ layout_target_metrics :: proc(
 			return {}, false
 		}
 		sys := layout.systems[target.sys_idx]
-		staff_y := sys.y + f32(flat_s) * layout.staff_step_y
+		staff_y := staff_y_in_system(layout, target.sys_idx, flat_s)
 		staff := &s.parts[target.part_idx].staves[target.staff_idx]
 		dg := compute_dynamic_system_geometry(
 			s,
@@ -558,8 +818,7 @@ layout_target_metrics :: proc(
 		if !flat_ok {
 			return {}, false
 		}
-		sys := layout.systems[target.sys_idx]
-		staff_y := sys.y + f32(flat_s) * layout.staff_step_y
+		staff_y := staff_y_in_system(layout, target.sys_idx, flat_s)
 		pg := compute_phrase_system_geometry(
 			s,
 			layout,
@@ -608,7 +867,7 @@ layout_target_metrics :: proc(
 			sys_idx = found_sys
 		}
 		sys := layout.systems[sys_idx]
-		staff_y := sys.y + f32(flat_s) * layout.staff_step_y
+		staff_y := staff_y_in_system(layout, sys_idx, flat_s)
 		top_center_y := staff_y + layout.line_thick * 0.5
 		staff := &s.parts[target.part_idx].staves[target.staff_idx]
 		spans: [MAX_VOICE_ENTRIES]Entry_Span
@@ -707,7 +966,7 @@ layout_target_metrics :: proc(
 			return {}, false
 		}
 		sys := layout.systems[target.sys_idx]
-		staff_y := sys.y + f32(flat_s) * layout.staff_step_y
+		staff_y := staff_y_in_system(layout, target.sys_idx, flat_s)
 		pg := compute_phrase_system_geometry(
 			s,
 			layout,
@@ -775,6 +1034,65 @@ layout_target_metrics :: proc(
 				min_val_y = tg.min_dy,
 				max_val_y = tg.max_dy,
 				world_pos = {tg.handle_x, tg.handle_y},
+			},
+			true
+	case .Margin_Left, .Margin_Right, .Margin_Top, .Margin_Bottom:
+		cur_pt, def_pt, min_pt, max_pt, b_ok := page_margin_bounds_pt(s, layout, target.kind)
+		mt, t_ok := compute_page_margin_target(s, layout, target.kind, target.page_idx)
+		if !b_ok || !t_ok {
+			return {}, false
+		}
+		return Layout_Target_Metrics {
+				cur_val = cur_pt,
+				default_val = def_pt,
+				min_val = min_pt,
+				max_val = max(min_pt, max_pt),
+				has_y = false,
+				world_pos = {mt.x, mt.y},
+			},
+			true
+	case .System_Pos:
+		base_y, min_sys_y, max_sys_y, b_ok := compute_system_base_and_bounds_y(
+			s,
+			layout,
+			target.sys_idx,
+		)
+		st, t_ok := compute_staff_position_target(s, layout, target.sys_idx, 0)
+		if !b_ok || !t_ok {
+			return {}, false
+		}
+		cur_off_pt := layout.systems[target.sys_idx].y - base_y
+		return Layout_Target_Metrics {
+				cur_val = cur_off_pt,
+				default_val = 0.0,
+				min_val = min_sys_y - base_y,
+				max_val = max(min_sys_y - base_y, max_sys_y - base_y),
+				has_y = false,
+				world_pos = {st.x, st.y},
+			},
+			true
+	case .Staff_Spacing:
+		st, t_ok := compute_staff_position_target(s, layout, target.sys_idx, target.flat_staff)
+		if !t_ok || target.flat_staff <= 0 {
+			return {}, false
+		}
+		cur_raw_sp := active_staff_gap_at(s, target.flat_staff)
+		cur_eff_sp :=
+			clamp(
+				DEFAULT_STAFF_GAP_SPACES + cur_raw_sp,
+				MIN_STAFF_GAP_SPACES,
+				MAX_STAFF_GAP_SPACES,
+			) -
+			DEFAULT_STAFF_GAP_SPACES
+		min_pt := (MIN_STAFF_GAP_SPACES - DEFAULT_STAFF_GAP_SPACES) * space
+		max_pt := (MAX_STAFF_GAP_SPACES - DEFAULT_STAFF_GAP_SPACES) * space
+		return Layout_Target_Metrics {
+				cur_val = cur_eff_sp * space,
+				default_val = 0.0,
+				min_val = min_pt,
+				max_val = max_pt,
+				has_y = false,
+				world_pos = {st.x, st.y},
 			},
 			true
 	}

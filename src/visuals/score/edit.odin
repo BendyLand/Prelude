@@ -516,6 +516,34 @@ begin_layout_drag :: proc(s: ^Score, target: Layout_Target) -> Layout_Drag {
 			ld.orig_dy = off.y
 		}
 	}
+	else if is_page_margin_layout_kind(target.kind) {
+		#partial switch target.kind {
+		case .Margin_Left:
+			ld.orig_x_offset = s.page.margin_left
+		case .Margin_Right:
+			ld.orig_x_offset = s.page.margin_right
+		case .Margin_Top:
+			ld.orig_dy = s.page.margin_top
+		case .Margin_Bottom:
+			ld.orig_dy = s.page.margin_bottom
+		}
+	}
+	else if target.kind == .System_Pos {
+		raw_sp := active_sys_y_offset_at(s, target.sys_idx)
+		ld.orig_x_offset = raw_sp
+		ld.orig_dy = raw_sp
+	}
+	else if target.kind == .Staff_Spacing {
+		raw_sp := active_staff_gap_at(s, target.flat_staff)
+		ld.orig_x_offset = raw_sp
+		ld.orig_dy =
+			clamp(
+				DEFAULT_STAFF_GAP_SPACES + raw_sp,
+				MIN_STAFF_GAP_SPACES,
+				MAX_STAFF_GAP_SPACES,
+			) -
+			DEFAULT_STAFF_GAP_SPACES
+	}
 	return ld
 }
 
@@ -649,6 +677,67 @@ update_layout_drag :: proc(
 		return true
 	}
 
+	if is_page_margin_layout_kind(t.kind) {
+		clamped_y := clamp(world_pos.y, t.min_y, t.max_y)
+		if abs(clamped_y - t.y) > 0.05 {
+			ld.moved = true
+		}
+		ld.cur_y = clamped_y
+		#partial switch t.kind {
+		case .Margin_Left:
+			s.page.margin_left = max(MIN_PAGE_MARGIN_PT, ld.orig_x_offset + (clamped_x - t.x))
+		case .Margin_Right:
+			s.page.margin_right = max(MIN_PAGE_MARGIN_PT, ld.orig_x_offset - (clamped_x - t.x))
+		case .Margin_Top:
+			s.page.margin_top = max(MIN_PAGE_MARGIN_PT, ld.orig_dy + (clamped_y - t.y))
+		case .Margin_Bottom:
+			s.page.margin_bottom = max(MIN_PAGE_MARGIN_PT, ld.orig_dy - (clamped_y - t.y))
+		}
+		return true
+	}
+
+	if t.kind == .System_Pos {
+		if t.sys_idx < 0 || t.sys_idx >= MAX_SYSTEMS {
+			return false
+		}
+		clamped_y := clamp(world_pos.y, t.min_y, t.max_y)
+		if abs(clamped_y - t.y) > 0.05 {
+			ld.moved = true
+		}
+		ld.cur_y = clamped_y
+		offs := active_sys_y_offsets_ptr(s)
+		ensure_zero_f32_slice_len(offs, t.sys_idx + 1)
+		base_sp := ld.orig_dy
+		if base_y, _, _, b_ok := compute_system_base_and_bounds_y(s, layout, t.sys_idx); b_ok {
+			// Match the pre-drag effective offset at t.y so clamped values never have a deadzone
+			orig_sys_y := t.y - layout.space * 2.0
+			base_sp = (orig_sys_y - base_y) / max(1.0, layout.space)
+		}
+		offs[t.sys_idx] = base_sp + (clamped_y - t.y) / max(1.0, layout.space)
+		return true
+	}
+
+	if t.kind == .Staff_Spacing {
+		if t.flat_staff <= 0 || t.flat_staff >= MAX_STAVES {
+			return false
+		}
+		clamped_y := clamp(world_pos.y, t.min_y, t.max_y)
+		if abs(clamped_y - t.y) > 0.05 {
+			ld.moved = true
+		}
+		ld.cur_y = clamped_y
+		gaps := active_staff_gaps_ptr(s)
+		ensure_zero_f32_slice_len(gaps, t.flat_staff + 1)
+		mult := max(1.0, t.norm_y)
+		delta_sp := (clamped_y - t.y) / (max(1.0, layout.space) * mult)
+		gaps[t.flat_staff] = clamp(
+			ld.orig_dy + delta_sp,
+			MIN_STAFF_GAP_SPACES - DEFAULT_STAFF_GAP_SPACES,
+			MAX_STAFF_GAP_SPACES - DEFAULT_STAFF_GAP_SPACES,
+		)
+		return true
+	}
+
 	if t.kind == .Note_Handle {
 		return set_entry_world_x(
 			s,
@@ -694,7 +783,13 @@ finish_layout_drag :: proc(s: ^Score, layout: ^Score_Layout, ld: ^Layout_Drag) -
 	     .Composer_Text,
 	     .Part_Header_Text,
 	     .Part_Label_Text,
-	     .Tempo_Mark:
+	     .Tempo_Mark,
+	     .Margin_Left,
+	     .Margin_Right,
+	     .Margin_Top,
+	     .Margin_Bottom,
+	     .System_Pos,
+	     .Staff_Spacing:
 		return true
 	case .Barline:
 		return apply_barline_drag(s, layout, target.sys_idx, target.measure_idx, cur_x)
@@ -757,6 +852,36 @@ cancel_layout_drag :: proc(s: ^Score, ld: ^Layout_Drag) -> bool {
 			off_ptr.y = ld.orig_dy
 		}
 	}
+	else if is_page_margin_layout_kind(t.kind) {
+		#partial switch t.kind {
+		case .Margin_Left:
+			s.page.margin_left = ld.orig_x_offset
+		case .Margin_Right:
+			s.page.margin_right = ld.orig_x_offset
+		case .Margin_Top:
+			s.page.margin_top = ld.orig_dy
+		case .Margin_Bottom:
+			s.page.margin_bottom = ld.orig_dy
+		}
+	}
+	else if t.kind == .System_Pos {
+		if t.sys_idx >= 0 && t.sys_idx < MAX_SYSTEMS {
+			offs := active_sys_y_offsets_ptr(s)
+			if t.sys_idx < len(offs^) || has_f32_offset(ld.orig_x_offset) {
+				ensure_zero_f32_slice_len(offs, t.sys_idx + 1)
+				offs[t.sys_idx] = ld.orig_x_offset
+			}
+		}
+	}
+	else if t.kind == .Staff_Spacing {
+		if t.flat_staff > 0 && t.flat_staff < MAX_STAVES {
+			gaps := active_staff_gaps_ptr(s)
+			if t.flat_staff < len(gaps^) || has_f32_offset(ld.orig_x_offset) {
+				ensure_zero_f32_slice_len(gaps, t.flat_staff + 1)
+				gaps[t.flat_staff] = ld.orig_x_offset
+			}
+		}
+	}
 	ld^ = {}
 	return true
 }
@@ -808,6 +933,41 @@ apply_layout_target_value :: proc(
 		clamped_y := clamp(local_val_y, metrics.min_val_y, metrics.max_val_y)
 		off_ptr.x = clamped_local * inv_space
 		off_ptr.y = clamped_y * inv_space
+		return true
+	}
+	if is_page_margin_layout_kind(target.kind) {
+		#partial switch target.kind {
+		case .Margin_Left:
+			s.page.margin_left = clamped_local
+		case .Margin_Right:
+			s.page.margin_right = clamped_local
+		case .Margin_Top:
+			s.page.margin_top = clamped_local
+		case .Margin_Bottom:
+			s.page.margin_bottom = clamped_local
+		}
+		return true
+	}
+	if target.kind == .System_Pos {
+		if target.sys_idx < 0 || target.sys_idx >= MAX_SYSTEMS {
+			return false
+		}
+		offs := active_sys_y_offsets_ptr(s)
+		ensure_zero_f32_slice_len(offs, target.sys_idx + 1)
+		offs[target.sys_idx] = clamped_local / max(1.0, layout.space)
+		return true
+	}
+	if target.kind == .Staff_Spacing {
+		if target.flat_staff <= 0 || target.flat_staff >= MAX_STAVES {
+			return false
+		}
+		gaps := active_staff_gaps_ptr(s)
+		ensure_zero_f32_slice_len(gaps, target.flat_staff + 1)
+		gaps[target.flat_staff] = clamp(
+			clamped_local / max(1.0, layout.space),
+			MIN_STAFF_GAP_SPACES - DEFAULT_STAFF_GAP_SPACES,
+			MAX_STAFF_GAP_SPACES - DEFAULT_STAFF_GAP_SPACES,
+		)
 		return true
 	}
 	if is_dynamic_layout_kind(target.kind) {
@@ -935,6 +1095,52 @@ reset_layout_target :: proc(s: ^Score, layout: ^Score_Layout, target: Layout_Tar
 			return true
 		}
 		return false
+	case .Margin_Left:
+		def := layer.default_page_setup().margin_left
+		if abs(s.page.margin_left - def) < 0.01 {
+			return false
+		}
+		s.page.margin_left = def
+		return true
+	case .Margin_Right:
+		def := layer.default_page_setup().margin_right
+		if abs(s.page.margin_right - def) < 0.01 {
+			return false
+		}
+		s.page.margin_right = def
+		return true
+	case .Margin_Top:
+		def := layer.default_page_setup().margin_top
+		if abs(s.page.margin_top - def) < 0.01 {
+			return false
+		}
+		s.page.margin_top = def
+		return true
+	case .Margin_Bottom:
+		def := layer.default_page_setup().margin_bottom
+		if abs(s.page.margin_bottom - def) < 0.01 {
+			return false
+		}
+		s.page.margin_bottom = def
+		return true
+	case .System_Pos:
+		offs := active_sys_y_offsets_ptr(s)
+		if target.sys_idx < 0 ||
+		   target.sys_idx >= len(offs^) ||
+		   !has_f32_offset(offs[target.sys_idx]) {
+			return false
+		}
+		offs[target.sys_idx] = 0.0
+		return true
+	case .Staff_Spacing:
+		gaps := active_staff_gaps_ptr(s)
+		if target.flat_staff <= 0 ||
+		   target.flat_staff >= len(gaps^) ||
+		   !has_f32_offset(gaps[target.flat_staff]) {
+			return false
+		}
+		gaps[target.flat_staff] = 0.0
+		return true
 	case .Note_Handle:
 		entry_ptr, ok := lookup_entry(
 			s,

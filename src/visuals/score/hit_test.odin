@@ -41,12 +41,12 @@ locate_measure_at_world :: proc(
 			continue
 		}
 
-		cur_y := sys.y
 		flat_s := 0
 		p_lo, p_hi := visible_part_range(s)
 		for p_idx in p_lo ..< p_hi {
 			part := &s.parts[p_idx]
 			for &staff, st_idx in part.staves {
+				cur_y := staff_y_in_system(layout, s_i, flat_s)
 				if m_hit < len(staff.measures) {
 					dist_y: f32 = 0.0
 					if world_pos.y < cur_y {
@@ -65,7 +65,6 @@ locate_measure_at_world :: proc(
 						best_y = cur_y
 					}
 				}
-				cur_y += layout.staff_step_y
 				flat_s += 1
 			}
 		}
@@ -104,12 +103,12 @@ hit_test_measure :: proc(
 		if m_hit < 0 || m_hit >= sys.end_measure {
 			continue
 		}
-		cur_y := sys.y
 		flat_s := 0
 		p_lo, p_hi := visible_part_range(s)
 		for p_idx in p_lo ..< p_hi {
 			part := &s.parts[p_idx]
 			for &staff in part.staves {
+				cur_y := staff_y_in_system(layout, s_i, flat_s)
 				if m_hit < len(staff.measures) &&
 				   world_pos.y >= cur_y - pad_above &&
 				   world_pos.y <= cur_y + layout.staff_h + pad_below {
@@ -118,7 +117,6 @@ hit_test_measure :: proc(
 					hit_measure = m_hit
 					break
 				}
-				cur_y += layout.staff_step_y
 				flat_s += 1
 			}
 			if hit_sys >= 0 {
@@ -202,12 +200,12 @@ select_measures_in_rect :: proc(
 		if !layer.rects_overlap(world_r, sys_rect) {
 			continue
 		}
-		staff_y := sys.y
 		flat_s := 0
 		p_lo, p_hi := visible_part_range(s)
 		for p_idx in p_lo ..< p_hi {
 			part := &s.parts[p_idx]
 			for &staff in part.staves {
+				staff_y := staff_y_in_system(layout, sys_idx, flat_s)
 				for m_idx in sys.start_measure ..< min(sys.end_measure, len(staff.measures)) {
 					bx, bw := measure_x_and_w(layout, m_idx)
 					bar_r := layer.Rect {
@@ -223,7 +221,6 @@ select_measures_in_rect :: proc(
 						break
 					}
 				}
-				staff_y += layout.staff_step_y
 				flat_s += 1
 			}
 		}
@@ -243,8 +240,8 @@ select_measures_in_rect :: proc(
 
 	for sys_idx in 0 ..< layout.system_count {
 		sys := layout.systems[sys_idx]
-		band_y0 := sys.y + f32(min_s) * layout.staff_step_y - pad_above
-		band_y1 := sys.y + f32(max_s) * layout.staff_step_y + layout.staff_h + pad_below
+		band_y0 := staff_y_in_system(layout, sys_idx, min_s) - pad_above
+		band_y1 := staff_y_in_system(layout, sys_idx, max_s) + layout.staff_h + pad_below
 		if world_r.y + world_r.h <= band_y0 || world_r.y >= band_y1 {
 			continue
 		}
@@ -625,11 +622,12 @@ resolve_erase_target :: proc(
 		   world_pos.y > sys.y + layout.system_h + space * 5.5 {
 			continue
 		}
-		staff_y := sys.y
+		flat_s := 0
 		p_lo, p_hi := visible_part_range(s)
 		for p_idx in p_lo ..< p_hi {
 			part := &s.parts[p_idx]
 			for &staff, s_idx in part.staves {
+				staff_y := staff_y_in_system(layout, sys_idx, flat_s)
 				if world_pos.y >= staff_y - space * 5.5 &&
 				   world_pos.y <= staff_y + layout.staff_h + space * 5.5 {
 					top_center_y := staff_y + layout.line_thick * 0.5
@@ -747,7 +745,7 @@ resolve_erase_target :: proc(
 						}
 					}
 				}
-				staff_y += layout.staff_step_y
+				flat_s += 1
 			}
 		}
 	}
@@ -957,7 +955,7 @@ resolve_phrase_target :: proc(
 	if !sys_ok {
 		return {}
 	}
-	staff_y := layout.systems[sys_idx].y + f32(dt.flat_staff) * layout.staff_step_y
+	staff_y := staff_y_in_system(layout, sys_idx, dt.flat_staff)
 	return Phrase_Target {
 		valid = true,
 		part_idx = dt.part_idx,
@@ -1042,11 +1040,12 @@ resolve_articulation_target :: proc(
 		   world_pos.y > sys.y + layout.system_h + space * 5.5 {
 			continue
 		}
-		staff_y := sys.y
+		flat_s := 0
 		p_lo, p_hi := visible_part_range(s)
 		for p_idx in p_lo ..< p_hi {
 			part := &s.parts[p_idx]
 			for &staff, s_idx in part.staves {
+				staff_y := staff_y_in_system(layout, sys_idx, flat_s)
 				if world_pos.y >= staff_y - space * 5.5 &&
 				   world_pos.y <= staff_y + layout.staff_h + space * 5.5 {
 					top_center_y := staff_y + layout.line_thick * 0.5
@@ -1159,7 +1158,7 @@ resolve_articulation_target :: proc(
 						}
 					}
 				}
-				staff_y += layout.staff_step_y
+				flat_s += 1
 			}
 		}
 	}

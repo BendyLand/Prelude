@@ -647,19 +647,33 @@ draw_layout_popup :: proc(
 		)
 	}
 	else if popup.is_offset_xy {
-		info_str = fmt.bprintf(
-			info_buf[:],
-			popup.has_y ? "X Offset: %+.1f pt | %.1f..%.1f pt" : "Arch Offset: %+.1f pt (+down) | %.1f..%.1f pt",
-			popup.cur_val,
-			popup.min_val,
-			popup.max_val,
-		)
+		if len(popup.unit_label) > 0 && !popup.has_y {
+			info_str = fmt.bprintf(
+				info_buf[:],
+				"%s: %+.1f pt | %.1f..%.1f pt",
+				popup.unit_label,
+				popup.cur_val,
+				popup.min_val,
+				popup.max_val,
+			)
+		}
+		else {
+			info_str = fmt.bprintf(
+				info_buf[:],
+				popup.has_y ? "X Offset: %+.1f pt | %.1f..%.1f pt" : "Arch Offset: %+.1f pt (+down) | %.1f..%.1f pt",
+				popup.cur_val,
+				popup.min_val,
+				popup.max_val,
+			)
+		}
 	}
 	else {
 		delta := popup.cur_val - popup.default_val
+		lbl := len(popup.unit_label) > 0 ? popup.unit_label : "X"
 		info_str = fmt.bprintf(
 			info_buf[:],
-			"X: %.1f (%+.1f) | %.1f..%.1f pt",
+			"%s: %.1f (%+.1f) | %.1f..%.1f pt",
+			lbl,
 			popup.cur_val,
 			delta,
 			popup.min_val,

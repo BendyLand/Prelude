@@ -17,6 +17,7 @@ popup_open :: proc(
 	min_val_y: f32 = 0.0,
 	max_val_y: f32 = 0.0,
 	is_offset_xy: bool = false,
+	unit_label: string = "",
 ) {
 	popup^ = Layout_Popup {
 		active           = true,
@@ -27,6 +28,7 @@ popup_open :: proc(
 		max_val          = max_val,
 		has_y            = has_y,
 		is_offset_xy     = is_offset_xy,
+		unit_label       = unit_label,
 		cur_val_y        = cur_val_y,
 		default_val_y    = default_val_y,
 		min_val_y        = min_val_y,

@@ -66,6 +66,38 @@ draw_text_layout_handle :: proc(
 	draw_handle_box(l, tg.handle_x, tg.handle_y, h_sz, border_thick, fill, bord)
 }
 
+@(private = "file")
+draw_vertical_drag_handle :: proc(
+	l: ^layer.Layer,
+	cx, cy, h_sz, space, border_thick: f32,
+	fill, bord, chev_col: [4]f32,
+) {
+	draw_handle_box(l, cx, cy, h_sz, border_thick, fill, bord)
+	th := max(0.8, space * 0.14)
+	up_y := cy - h_sz - space * 0.42
+	dn_y := cy + h_sz + space * 0.18
+	layer.draw_rect(l, cx - space * 0.11, up_y, space * 0.22, th, chev_col)
+	layer.draw_rect(l, cx - space * 0.24, up_y + th, space * 0.48, th, chev_col)
+	layer.draw_rect(l, cx - space * 0.24, dn_y, space * 0.48, th, chev_col)
+	layer.draw_rect(l, cx - space * 0.11, dn_y + th, space * 0.22, th, chev_col)
+}
+
+@(private = "file")
+draw_horizontal_drag_handle :: proc(
+	l: ^layer.Layer,
+	cx, cy, h_sz, space, border_thick: f32,
+	fill, bord, chev_col: [4]f32,
+) {
+	draw_handle_box(l, cx, cy, h_sz, border_thick, fill, bord)
+	th := max(0.8, space * 0.14)
+	lx := cx - h_sz - space * 0.42
+	rx := cx + h_sz + space * 0.18
+	layer.draw_rect(l, lx, cy - space * 0.11, th, space * 0.22, chev_col)
+	layer.draw_rect(l, lx + th, cy - space * 0.24, th, space * 0.48, chev_col)
+	layer.draw_rect(l, rx, cy - space * 0.24, th, space * 0.48, chev_col)
+	layer.draw_rect(l, rx + th, cy - space * 0.11, th, space * 0.22, chev_col)
+}
+
 draw_layout_overlay :: proc(
 	l: ^layer.Layer,
 	s: ^Score,
@@ -93,8 +125,7 @@ draw_layout_overlay :: proc(
 	   drag.target.sys_idx < layout.system_count {
 		if flat_s, found_staff := staff_flat_index(s, drag.target.part_idx, drag.target.staff_idx);
 		   found_staff {
-			d_sys := layout.systems[drag.target.sys_idx]
-			sy := d_sys.y + f32(flat_s) * layout.staff_step_y
+			sy := staff_y_in_system(layout, drag.target.sys_idx, flat_s)
 			lo_x := drag.target.min_x
 			hi_x := drag.target.max_x
 			if hi_x >= lo_x {
@@ -261,13 +292,164 @@ draw_layout_overlay :: proc(
 		draw_handle_box(l, drag.cur_x, handle_y, space * 0.50, border_thick, hot_fill, hot_border)
 	}
 
+	// Page margin guide rails and drag handles
+	margin_kinds := [4]Layout_Target_Kind {
+		.Margin_Left,
+		.Margin_Right,
+		.Margin_Top,
+		.Margin_Bottom,
+	}
+	for p_idx in 0 ..< max(1, layout.page_count) {
+		px := f32(p_idx) * layout.page_step_x
+		py := f32(p_idx) * layout.page_step_y
+		pw := layout.view_mode == .Scroll ? layout.sheet_w : s.page.width_pt
+		ph := layout.view_mode == .Scroll ? layout.sheet_h : s.page.height_pt
+		for m_kind in margin_kinds {
+			mt, m_ok := compute_page_margin_target(s, layout, m_kind, p_idx)
+			if !m_ok {
+				continue
+			}
+			m_active :=
+				(drag.active && drag.target.kind == m_kind) ||
+				(popup_target.kind == m_kind && popup_target.page_idx == p_idx) ||
+				(!drag.active && hovered.kind == m_kind && hovered.page_idx == p_idx)
+			m_custom := page_margin_is_custom(s, layout, m_kind)
+			rail_col :=
+				m_active ? [4]f32{0.96, 0.68, 0.12, 0.78} : (m_custom ? [4]f32{0.10, 0.62, 0.78, 0.34} : [4]f32{0.20, 0.52, 0.95, 0.18})
+			rail_thick: f32 = m_active ? max(1.3, space * 0.22) : max(0.85, space * 0.14)
+			if m_kind == .Margin_Left || m_kind == .Margin_Right {
+				layer.draw_rect(
+					l,
+					mt.x - rail_thick * 0.5,
+					py + 6.0,
+					rail_thick,
+					max(1.0, ph - 12.0),
+					rail_col,
+				)
+			}
+			else {
+				layer.draw_dashed_hline(
+					l,
+					px + 6.0,
+					px + pw - 6.0,
+					mt.y,
+					rail_thick,
+					space * 1.1,
+					space * 0.75,
+					rail_col,
+				)
+			}
+			h_sz := m_active ? space * 0.46 : space * 0.36
+			fill := m_active ? hot_fill : (m_custom ? custom_fill : idle_fill)
+			bord := m_active ? hot_border : (m_custom ? custom_border : idle_border)
+			chev_col :=
+				m_active ? [4]f32{0.96, 0.62, 0.08, 0.95} : (m_custom ? custom_border : idle_border)
+			if m_kind == .Margin_Left || m_kind == .Margin_Right {
+				draw_horizontal_drag_handle(
+					l,
+					mt.x,
+					mt.y,
+					h_sz,
+					space,
+					border_thick,
+					fill,
+					bord,
+					chev_col,
+				)
+			}
+			else {
+				draw_vertical_drag_handle(
+					l,
+					mt.x,
+					mt.y,
+					h_sz,
+					space,
+					border_thick,
+					fill,
+					bord,
+					chev_col,
+				)
+			}
+		}
+	}
+
 	p_lo, p_hi := visible_part_range(s)
 	for sys_idx in 0 ..< layout.system_count {
 		sys := layout.systems[sys_idx]
-		staff_y := sys.y
+		flat_s := 0
 		for p_idx in p_lo ..< p_hi {
 			part := &s.parts[p_idx]
 			for &staff, s_idx in part.staves {
+				staff_y := staff_y_in_system(layout, sys_idx, flat_s)
+				if st_target, st_ok := compute_staff_position_target(s, layout, sys_idx, flat_s);
+				   st_ok {
+					st_active: bool
+					st_custom: bool
+					if flat_s == 0 {
+						st_active =
+							(drag.active &&
+								drag.target.kind == .System_Pos &&
+								drag.target.sys_idx == sys_idx) ||
+							(popup_target.kind == .System_Pos &&
+									popup_target.sys_idx == sys_idx) ||
+							(!drag.active &&
+									hovered.kind == .System_Pos &&
+									hovered.sys_idx == sys_idx)
+						st_custom = has_f32_offset(active_sys_y_offset_at(s, sys_idx))
+					}
+					else {
+						st_active =
+							(drag.active &&
+								drag.target.kind == .Staff_Spacing &&
+								drag.target.flat_staff == flat_s) ||
+							(popup_target.kind == .Staff_Spacing &&
+									popup_target.flat_staff == flat_s) ||
+							(!drag.active &&
+									hovered.kind == .Staff_Spacing &&
+									hovered.flat_staff == flat_s)
+						st_custom = has_f32_offset(active_staff_gap_at(s, flat_s))
+					}
+					if st_active {
+						layer.draw_rect(
+							l,
+							sys.x,
+							staff_y - space * 0.25,
+							sys.staff_w,
+							layout.staff_h + space * 0.5,
+							{0.98, 0.72, 0.16, 0.10},
+						)
+						if flat_s > 0 {
+							prev_bot :=
+								staff_y_in_system(layout, sys_idx, flat_s - 1) + layout.staff_h
+							if staff_y > prev_bot {
+								layer.draw_rect(
+									l,
+									sys.x,
+									prev_bot,
+									space * 1.4,
+									staff_y - prev_bot,
+									{0.98, 0.72, 0.16, 0.22},
+								)
+							}
+						}
+					}
+					sh_sz := st_active ? space * 0.46 : space * 0.36
+					s_fill := st_active ? hot_fill : (st_custom ? custom_fill : idle_fill)
+					s_bord := st_active ? hot_border : (st_custom ? custom_border : idle_border)
+					s_chev :=
+						st_active ? [4]f32{0.96, 0.62, 0.08, 0.95} : (st_custom ? custom_border : idle_border)
+					draw_vertical_drag_handle(
+						l,
+						st_target.x,
+						st_target.y,
+						sh_sz,
+						space,
+						border_thick,
+						s_fill,
+						s_bord,
+						s_chev,
+					)
+				}
 				for m_idx in sys.start_measure ..< min(len(staff.measures), sys.end_measure) {
 					sm := &staff.measures[m_idx]
 					mf := compute_staff_measure_frame(
@@ -314,9 +496,6 @@ draw_layout_overlay :: proc(
 						)
 						for e_idx in 0 ..< span_n {
 							entry := &voice.entries[e_idx]
-							if len(entry.notes) == 0 {
-								continue
-							}
 							cx := spans[e_idx].cx
 							hy, note_top_y := entry_handle_geometry(
 								entry,
@@ -634,7 +813,7 @@ draw_layout_overlay :: proc(
 						draw_handle_box(l, pg.peak_x, pg.peak_y, h_sz, border_thick, fill, bord)
 					}
 				}
-				staff_y += layout.staff_step_y
+				flat_s += 1
 			}
 
 			// System part name label handle in full-score view

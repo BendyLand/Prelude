@@ -311,12 +311,14 @@ draw_score :: proc(l: ^layer.Layer, s: ^Score, layout: ^Score_Layout, fonts: ^la
 		sys_right_x := sys.x + sys.staff_w
 		open_style, has_open := system_opening_barline(s, sys.start_measure)
 		open_x := sys.music_x0 + space * 0.25
-		staff_y := sys.y
+		flat_s := 0
 		for p_idx in p_lo ..< p_hi {
 			part := &s.parts[p_idx]
-			part_top_y := staff_y
+			part_first_flat := flat_s
+			part_top_y := staff_y_in_system(layout, sys_idx, part_first_flat)
 			part_staff_count := len(part.staves)
 			for &staff, st_idx in part.staves {
+				staff_y := staff_y_in_system(layout, sys_idx, flat_s)
 				top_center_y := staff_y + line_thick * 0.5
 				for i in 0 ..< 5 {
 					y := staff_y + f32(i) * space
@@ -628,11 +630,12 @@ draw_score :: proc(l: ^layer.Layer, s: ^Score, layout: ^Score_Layout, fonts: ^la
 						ink,
 					)
 				}
-				staff_y += layout.staff_step_y
+				flat_s += 1
 			}
 			if part_staff_count > 0 {
 				part_bot_y :=
-					part_top_y + f32(part_staff_count - 1) * layout.staff_step_y + staff_h
+					staff_y_in_system(layout, sys_idx, part_first_flat + part_staff_count - 1) +
+					staff_h
 				if part_staff_count > 1 {
 					span_h := part_bot_y - part_top_y
 					layer.draw_rect(l, sys.x, part_top_y, bar_thick, span_h, ink)

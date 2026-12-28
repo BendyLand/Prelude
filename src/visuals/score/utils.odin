@@ -465,6 +465,81 @@ is_text_layout_kind :: proc(kind: Layout_Target_Kind) -> bool {
 	return false
 }
 
+is_page_margin_layout_kind :: proc "contextless" (kind: Layout_Target_Kind) -> bool {
+	#partial switch kind {
+	case .Margin_Left, .Margin_Right, .Margin_Top, .Margin_Bottom:
+		return true
+	}
+	return false
+}
+
+is_staff_position_layout_kind :: proc "contextless" (kind: Layout_Target_Kind) -> bool {
+	return kind == .System_Pos || kind == .Staff_Spacing
+}
+
+staff_y_in_system :: proc "contextless" (layout: ^Score_Layout, sys_idx, flat_staff: int) -> f32 {
+	base_y := layout.first_staff_y
+	if sys_idx >= 0 && sys_idx < layout.system_count {
+		base_y = layout.systems[sys_idx].y
+	}
+	if flat_staff <= 0 {
+		return base_y
+	}
+	if flat_staff < MAX_STAVES {
+		return base_y + layout.staff_y_off[flat_staff]
+	}
+	last_off := layout.staff_y_off[MAX_STAVES - 1]
+	return base_y + last_off + f32(flat_staff - (MAX_STAVES - 1)) * layout.staff_step_y
+}
+
+has_f32_offset :: proc "contextless" (v: f32) -> bool {
+	return abs(v) >= 0.0005
+}
+
+ensure_zero_f32_slice_len :: proc(arr: ^[dynamic]f32, total: int) {
+	for len(arr^) < total {
+		append(arr, 0.0)
+	}
+}
+
+active_staff_gaps_ptr :: proc(s: ^Score) -> ^[dynamic]f32 {
+	if p_idx, ok := isolated_part_index(s); ok {
+		return &s.parts[p_idx].staff_gaps
+	}
+	return &s.staff_gaps
+}
+
+active_staff_gaps :: proc(s: ^Score) -> []f32 {
+	return active_staff_gaps_ptr(s)[:]
+}
+
+active_staff_gap_at :: proc(s: ^Score, flat_staff: int) -> f32 {
+	gaps := active_staff_gaps(s)
+	if flat_staff > 0 && flat_staff < len(gaps) {
+		return gaps[flat_staff]
+	}
+	return 0.0
+}
+
+active_sys_y_offsets_ptr :: proc(s: ^Score) -> ^[dynamic]f32 {
+	if p_idx, ok := isolated_part_index(s); ok {
+		return &s.parts[p_idx].sys_y_offsets
+	}
+	return &s.sys_y_offsets
+}
+
+active_sys_y_offsets :: proc(s: ^Score) -> []f32 {
+	return active_sys_y_offsets_ptr(s)[:]
+}
+
+active_sys_y_offset_at :: proc(s: ^Score, sys_idx: int) -> f32 {
+	offs := active_sys_y_offsets(s)
+	if sys_idx >= 0 && sys_idx < len(offs) {
+		return offs[sys_idx]
+	}
+	return 0.0
+}
+
 has_vec2_offset :: proc "contextless" (v: [2]f32) -> bool {
 	return abs(v.x) >= 0.0005 || abs(v.y) >= 0.0005
 }

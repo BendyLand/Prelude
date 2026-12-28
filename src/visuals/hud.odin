@@ -116,7 +116,7 @@ draw_status_bar :: proc(
 	else if tool.mode == .Layout {
 		status_str = fmt.bprintf(
 			status_buf[:],
-			"Reposition [%s]  |  Drag notes, barlines, marks, or text  |  Right/Dbl-Click Box: Coords & Style  |  Del: Reset  |  M: Exit",
+			"Reposition [%s]  |  Drag notes/rests, staves, margins, barlines, or marks  |  Right/Dbl-Click Box: Value  |  Del: Reset  |  M: Exit",
 			pitch_str,
 		)
 	}

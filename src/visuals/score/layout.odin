@@ -62,7 +62,11 @@ entry_handle_geometry :: proc(
 ) {
 	top_center_y := staff_y + line_thick * 0.5
 	if len(entry.notes) == 0 {
-		return staff_y - space * 1.25, staff_y
+		r_kind, _ := theory.classify_duration(entry.duration)
+		rest_top_y :=
+			top_center_y +
+			(r_kind == .Whole ? f32(0.85) : (r_kind == .Half ? f32(1.35) : f32(0.65))) * space
+		return staff_y - space * 1.25, rest_top_y
 	}
 	min_step := max(int)
 	max_step := min(int)
@@ -687,14 +691,33 @@ compute_score_layout_mode :: proc(
 	view_mode: View_Mode,
 ) -> Score_Layout {
 	page := s.page
-	staff_w := page.width_pt - page.margin_left - page.margin_right
 	space := page.staff_space_pt
+	staff_w := max(space * 12.0, page.width_pt - page.margin_left - page.margin_right)
 	line_thick: f32 = max(0.6, space * 0.12)
 	staff_h := 4.0 * space + line_thick
-	staff_step_y := staff_h + space * 5.5
+	staff_step_y := staff_h + space * DEFAULT_STAFF_GAP_SPACES
 
 	total_staves := max(1, total_staff_count(s))
-	system_h := f32(total_staves - 1) * staff_step_y + staff_h
+	staff_gaps := active_staff_gaps(s)
+	staff_y_off: [MAX_STAVES]f32
+	cur_staff_off: f32 = 0.0
+	clamped_staves := min(total_staves, MAX_STAVES)
+	for flat_s in 0 ..< clamped_staves {
+		staff_y_off[flat_s] = cur_staff_off
+		if flat_s + 1 < clamped_staves {
+			gap_delta := (flat_s + 1 < len(staff_gaps)) ? staff_gaps[flat_s + 1] : 0.0
+			eff_gap_sp := clamp(
+				DEFAULT_STAFF_GAP_SPACES + gap_delta,
+				MIN_STAFF_GAP_SPACES,
+				MAX_STAFF_GAP_SPACES,
+			)
+			cur_staff_off += staff_h + eff_gap_sp * space
+		}
+	}
+	system_h := staff_y_off[clamped_staves - 1] + staff_h
+	if total_staves > MAX_STAVES {
+		system_h += f32(total_staves - MAX_STAVES) * staff_step_y
+	}
 	system_gap := space * 8.5
 	system_step_y := system_h + system_gap
 
@@ -731,13 +754,17 @@ compute_score_layout_mode :: proc(
 		page_step_y    = page_step_y,
 		canvas_w       = page.width_pt,
 		canvas_h       = page.height_pt,
+		staff_y_off    = staff_y_off,
 	}
 
 	m_weights := active_measure_weights(s)
+	sys_y_offs := active_sys_y_offsets(s)
 
 	if view_mode == .Scroll {
 		sys_x := page.margin_left
 		music_x0 := sys_x + open_header_w
+		sys0_off_pt := (len(sys_y_offs) > 0 ? sys_y_offs[0] : 0.0) * space
+		sys0_y := max(8.0, first_staff_y + sys0_off_pt)
 		m_limit := min(total_measures, MAX_MEASURES)
 		cur_bar_x := music_x0
 		for m in 0 ..< m_limit {
@@ -755,7 +782,7 @@ compute_score_layout_mode :: proc(
 			end_measure   = total_measures,
 			page_x        = 0.0,
 			x             = sys_x,
-			y             = first_staff_y,
+			y             = sys0_y,
 			header_w      = open_header_w,
 			music_x0      = music_x0,
 			staff_w       = sys_staff_w,
@@ -780,7 +807,7 @@ compute_score_layout_mode :: proc(
 		layout.sheet_w = page.margin_left + sys_staff_w + page.margin_right
 		layout.sheet_h = max(
 			space * 32.0,
-			first_staff_y + system_h + max(page.margin_bottom, space * 6.0),
+			sys0_y + system_h + max(page.margin_bottom, space * 6.0),
 		)
 		layout.canvas_w = layout.sheet_w
 		layout.canvas_h = layout.sheet_h
@@ -792,7 +819,6 @@ compute_score_layout_mode :: proc(
 
 	sys_start := 0
 	cur_page := 0
-	cur_y := first_staff_y
 	sys_on_page := 0
 
 	for sys_start < total_measures && layout.system_count < MAX_SYSTEMS {
@@ -808,13 +834,33 @@ compute_score_layout_mode :: proc(
 			sys_end += 1
 		}
 
+		sys_idx := layout.system_count
+		off_pt := (sys_idx < len(sys_y_offs) ? sys_y_offs[sys_idx] : 0.0) * space
 		page_y := f32(cur_page) * page_step_y
 		page_bottom := page_y + page.height_pt - page.margin_bottom
+		base_y := (cur_page == 0) ? first_staff_y : (page_y + page.margin_top)
+		min_y_on_page := page_y + 8.0
+		if sys_on_page > 0 {
+			prev_sys_y := layout.systems[sys_idx - 1].y
+			base_y = prev_sys_y + system_step_y
+			min_y_on_page = prev_sys_y + system_h + MIN_SYSTEM_CLEARANCE_SPACES * space
+		}
+		cur_y := max(min_y_on_page, base_y + off_pt)
 		if sys_on_page > 0 && cur_y + system_h > page_bottom {
 			cur_page += 1
 			page_y = f32(cur_page) * page_step_y
-			cur_y = page_y + page.margin_top
+			page_bottom = page_y + page.height_pt - page.margin_bottom
+			base_y = page_y + page.margin_top
+			min_y_on_page = page_y + 8.0
+			cur_y = max(min_y_on_page, base_y + off_pt)
 			sys_on_page = 0
+		}
+		if sys_on_page == 0 {
+			max_first_y := max(
+				base_y,
+				page_y + page.height_pt - max(MIN_PAGE_MARGIN_PT, page.margin_bottom * 0.25) - system_h,
+			)
+			cur_y = min(cur_y, max_first_y)
 		}
 
 		page_x := f32(cur_page) * page_step_x
@@ -822,7 +868,6 @@ compute_score_layout_mode :: proc(
 		header_w := system_header_width(s, atlas, sys_start)
 		music_x0 := sys_x + header_w
 		bars_in_sys := max(1, sys_end - sys_start)
-		sys_idx := layout.system_count
 		sys_ratio: f32 = 1.0
 		if sys_idx < len(sys_widths) && sys_widths[sys_idx] > 0.0 {
 			sys_ratio = clamp(sys_widths[sys_idx], 0.05, 1.0)
@@ -885,7 +930,6 @@ compute_score_layout_mode :: proc(
 			measure_w     = measure_w,
 		}
 		layout.system_count += 1
-		cur_y += system_step_y
 		sys_on_page += 1
 		sys_start = sys_end
 	}

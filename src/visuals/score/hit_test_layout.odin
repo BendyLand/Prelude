@@ -149,6 +149,28 @@ hit_test_layout_box :: proc(
 		)
 	}
 
+	margin_kinds := [4]Layout_Target_Kind {
+		.Margin_Left,
+		.Margin_Right,
+		.Margin_Top,
+		.Margin_Bottom,
+	}
+	for p_idx in 0 ..< max(1, layout.page_count) {
+		for m_kind in margin_kinds {
+			if mt, m_ok := compute_page_margin_target(s, layout, m_kind, p_idx); m_ok {
+				dx := abs(world_pos.x - mt.x)
+				dy := abs(world_pos.y - mt.y)
+				if dx <= box_tol && dy <= box_tol {
+					dist_sq := dx * dx + dy * dy
+					if dist_sq < best_dist_sq {
+						best_dist_sq = dist_sq
+						best_target = mt
+					}
+				}
+			}
+		}
+	}
+
 	for sys_idx in 0 ..< layout.system_count {
 		sys := layout.systems[sys_idx]
 		if world_pos.y < sys.y - space * 15.0 ||
@@ -187,11 +209,24 @@ hit_test_layout_box :: proc(
 			continue
 		}
 		sys_right_x := sys.x + sys.staff_w
-		staff_y := sys.y
+		flat_s := 0
 		p_lo, p_hi := visible_part_range(s)
 		for p_idx in p_lo ..< p_hi {
 			part := &s.parts[p_idx]
 			for &staff, s_idx in part.staves {
+				staff_y := staff_y_in_system(layout, sys_idx, flat_s)
+				if st_target, st_ok := compute_staff_position_target(s, layout, sys_idx, flat_s);
+				   st_ok {
+					dx := abs(world_pos.x - st_target.x)
+					dy := abs(world_pos.y - st_target.y)
+					if dx <= box_tol && dy <= box_tol {
+						dist_sq := dx * dx + dy * dy
+						if dist_sq < best_dist_sq {
+							best_dist_sq = dist_sq
+							best_target = st_target
+						}
+					}
+				}
 				// Dynamic handle boxes on this staff
 				for dm, d_idx in staff.dynamics {
 					dg := compute_dynamic_system_geometry(
@@ -487,9 +522,6 @@ hit_test_layout_box :: proc(
 							}
 							for e_idx in 0 ..< n {
 								entry := &voice.entries[e_idx]
-								if len(entry.notes) == 0 {
-									continue
-								}
 								cx := spans[e_idx].cx
 								hy := entry_handle_y(
 									entry,
@@ -533,7 +565,7 @@ hit_test_layout_box :: proc(
 						}
 					}
 				}
-				staff_y += layout.staff_step_y
+				flat_s += 1
 			}
 		}
 
@@ -627,11 +659,12 @@ resolve_layout_target :: proc(
 		   world_pos.y > sys.y + layout.system_h + space * 5.5 {
 			continue
 		}
-		staff_y := sys.y
+		flat_s := 0
 		p_lo, p_hi := visible_part_range(s)
 		for p_idx in p_lo ..< p_hi {
 			part := &s.parts[p_idx]
 			for &staff, s_idx in part.staves {
+				staff_y := staff_y_in_system(layout, sys_idx, flat_s)
 				if world_pos.y >= staff_y - space * 5.5 &&
 				   world_pos.y <= staff_y + layout.staff_h + space * 5.5 {
 					top_center_y := staff_y + layout.line_thick * 0.5
@@ -681,11 +714,67 @@ resolve_layout_target :: proc(
 							)
 							for e_idx in 0 ..< n {
 								entry := &voice.entries[e_idx]
+								cx := spans[e_idx].cx
+								kind, dots := theory.classify_duration(entry.duration)
+								hy := entry_handle_y(
+									entry,
+									staff.clef,
+									staff_y,
+									layout.line_thick,
+									space,
+									mf.d_to_written,
+									mf.c_to_written,
+									beam_stems[e_idx],
+								)
 								if len(entry.notes) == 0 {
+									rw := layer.glyph_advance(
+										atlas,
+										theory.rest_glyph(kind),
+										em_size,
+									)
+									dot_span := layer.augmentation_dots_span(dots, space)
+									hit_left := max(space * 0.85, rw * 0.65)
+									hit_right := max(space * 0.85, rw * 0.65 + dot_span)
+									if world_pos.x < cx - hit_left ||
+									   world_pos.x > cx + hit_right {
+										continue
+									}
+									rest_cy :=
+										top_center_y +
+										(kind == .Whole ? f32(1.25) : (kind == .Half ? f32(1.75) : f32(2.0))) *
+											space
+									rest_ry :=
+										(kind == .Whole || kind == .Half) ? space * 0.95 : space * 1.65
+									dx := abs(world_pos.x - cx)
+									dy := abs(world_pos.y - rest_cy)
+									if dy <= rest_ry {
+										dist_sq := dx * dx + dy * dy
+										if dist_sq < best_note_dist_sq {
+											lo_x, hi_x := entry_drag_bounds(
+												spans[:n],
+												e_idx,
+												mf.notes_x0,
+												mf.usable_w,
+												space,
+											)
+											best_note_dist_sq = dist_sq
+											best_note = Layout_Target {
+												kind        = .Note_Handle,
+												sys_idx     = sys_idx,
+												part_idx    = p_idx,
+												staff_idx   = s_idx,
+												measure_idx = m_idx,
+												voice_idx   = v_idx,
+												entry_idx   = e_idx,
+												x           = cx,
+												y           = hy,
+												min_x       = lo_x,
+												max_x       = hi_x,
+											}
+										}
+									}
 									continue
 								}
-								cx := spans[e_idx].cx
-								kind, _ := theory.classify_duration(entry.duration)
 								head_w := layer.glyph_advance(
 									atlas,
 									theory.notehead_glyph(kind),
@@ -697,16 +786,6 @@ resolve_layout_target :: proc(
 								if dx > hit_rx {
 									continue
 								}
-								hy := entry_handle_y(
-									entry,
-									staff.clef,
-									staff_y,
-									layout.line_thick,
-									space,
-									mf.d_to_written,
-									mf.c_to_written,
-									beam_stems[e_idx],
-								)
 								min_dy := max(f32)
 								for note in entry.notes {
 									wp := theory.transpose_pitch(
@@ -748,7 +827,7 @@ resolve_layout_target :: proc(
 						}
 					}
 				}
-				staff_y += layout.staff_step_y
+				flat_s += 1
 			}
 		}
 	}
@@ -766,11 +845,12 @@ resolve_layout_target :: proc(
 			continue
 		}
 		sys_right_x := sys.x + sys.staff_w
-		staff_y := sys.y
+		flat_s := 0
 		p_lo, p_hi := visible_part_range(s)
 		for p_idx in p_lo ..< p_hi {
 			part := &s.parts[p_idx]
 			for &staff, s_idx in part.staves {
+				staff_y := staff_y_in_system(layout, sys_idx, flat_s)
 				for dm, d_idx in staff.dynamics {
 					dg := compute_dynamic_system_geometry(
 						s,
@@ -838,7 +918,7 @@ resolve_layout_target :: proc(
 						}
 					}
 				}
-				staff_y += layout.staff_step_y
+				flat_s += 1
 			}
 		}
 	}
@@ -856,11 +936,12 @@ resolve_layout_target :: proc(
 			continue
 		}
 		sys_right_x := sys.x + sys.staff_w
-		staff_y := sys.y
+		flat_s := 0
 		p_lo, p_hi := visible_part_range(s)
 		for p_idx in p_lo ..< p_hi {
 			part := &s.parts[p_idx]
 			for &staff, s_idx in part.staves {
+				staff_y := staff_y_in_system(layout, sys_idx, flat_s)
 				for pm, pr_idx in staff.phrases {
 					pg := compute_phrase_system_geometry(
 						s,
@@ -908,7 +989,7 @@ resolve_layout_target :: proc(
 						}
 					}
 				}
-				staff_y += layout.staff_step_y
+				flat_s += 1
 			}
 		}
 	}
@@ -1045,6 +1126,72 @@ resolve_layout_target :: proc(
 				max_x = hi_x,
 			}
 		}
+	}
+
+	// Fallback: hit-test page margin guide lines directly so users can drag anywhere along a margin rail
+	rail_tol := space * 0.9
+	best_margin := Layout_Target{}
+	best_margin_dist := max(f32)
+	margin_kinds := [4]Layout_Target_Kind {
+		.Margin_Left,
+		.Margin_Right,
+		.Margin_Top,
+		.Margin_Bottom,
+	}
+	for p_idx in 0 ..< max(1, layout.page_count) {
+		px := f32(p_idx) * layout.page_step_x
+		py := f32(p_idx) * layout.page_step_y
+		pw := layout.view_mode == .Scroll ? layout.sheet_w : s.page.width_pt
+		ph := layout.view_mode == .Scroll ? layout.sheet_h : s.page.height_pt
+		if world_pos.x < px - rail_tol ||
+		   world_pos.x > px + pw + rail_tol ||
+		   world_pos.y < py - rail_tol ||
+		   world_pos.y > py + ph + rail_tol {
+			continue
+		}
+		for m_kind in margin_kinds {
+			mt, m_ok := compute_page_margin_target(s, layout, m_kind, p_idx)
+			if !m_ok {
+				continue
+			}
+			if m_kind == .Margin_Left || m_kind == .Margin_Right {
+				d := abs(world_pos.x - mt.x)
+				if d <= rail_tol &&
+				   world_pos.y >= py + 6.0 &&
+				   world_pos.y <= py + ph - 6.0 &&
+				   d < best_margin_dist {
+					best_margin_dist = d
+					off_x := world_pos.x - mt.x
+					mt.x = world_pos.x
+					mt.y = world_pos.y
+					mt.min_x += off_x
+					mt.max_x += off_x
+					mt.min_y = world_pos.y
+					mt.max_y = world_pos.y
+					best_margin = mt
+				}
+			}
+			else {
+				d := abs(world_pos.y - mt.y)
+				if d <= rail_tol &&
+				   world_pos.x >= px + 6.0 &&
+				   world_pos.x <= px + pw - 6.0 &&
+				   d < best_margin_dist {
+					best_margin_dist = d
+					off_y := world_pos.y - mt.y
+					mt.x = world_pos.x
+					mt.y = world_pos.y
+					mt.min_x = world_pos.x
+					mt.max_x = world_pos.x
+					mt.min_y += off_y
+					mt.max_y += off_y
+					best_margin = mt
+				}
+			}
+		}
+	}
+	if best_margin.kind != .None {
+		return best_margin
 	}
 
 	return {}

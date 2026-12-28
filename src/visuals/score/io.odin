@@ -267,6 +267,72 @@ parse_indexed_vec2_offsets :: proc(raw: string, out: ^[dynamic][2]f32, max_len: 
 }
 
 @(private = "file")
+has_any_f32_offsets :: proc(offs: []f32, min_idx, limit: int) -> bool {
+	lo := max(0, min_idx)
+	hi := min(len(offs), limit)
+	for idx in lo ..< hi {
+		if has_f32_offset(offs[idx]) {
+			return true
+		}
+	}
+	return false
+}
+
+@(private = "file")
+write_indexed_f32_offsets :: proc(
+	b: ^strings.Builder,
+	key: string,
+	offs: []f32,
+	min_idx, limit: int,
+) {
+	if !has_any_f32_offsets(offs, min_idx, limit) {
+		return
+	}
+	strings.write_string(b, key)
+	strings.write_string(b, " = \"")
+	first := true
+	lo := max(0, min_idx)
+	hi := min(len(offs), limit)
+	for idx in lo ..< hi {
+		v := offs[idx]
+		if !has_f32_offset(v) {
+			continue
+		}
+		if !first {
+			strings.write_byte(b, ' ')
+		}
+		first = false
+		fmt.sbprintf(b, "%d:", idx)
+		write_compact_offset_val(b, v)
+	}
+	strings.write_string(b, "\"\n")
+}
+
+@(private = "file")
+parse_indexed_f32_offsets :: proc(raw: string, out: ^[dynamic]f32, min_idx, max_len: int) {
+	if len(raw) == 0 {
+		return
+	}
+	tokens := strings.fields(raw)
+	defer delete(tokens)
+	for tok in tokens {
+		colon := strings.index_byte(tok, ':')
+		if colon <= 0 || colon + 1 >= len(tok) {
+			continue
+		}
+		idx, ok_idx := strconv.parse_int(tok[:colon])
+		v, ok_v := strconv.parse_f32(strings.trim_space(tok[colon + 1:]))
+		if !ok_idx || !ok_v || idx < min_idx || idx >= max_len {
+			continue
+		}
+		if has_f32_offset(v) {
+			ensure_zero_f32_slice_len(out, idx + 1)
+			out[idx] = v
+		}
+	}
+}
+
+@(private = "file")
 has_layout_overrides :: proc(
 	breaks: []Measure_Break,
 	measure_weights: []f32,
@@ -473,6 +539,12 @@ save :: proc(s: ^Score, path: string) -> bool {
 	has_sub_off := has_vec2_offset(s.subtitle_offset)
 	has_comp_off := has_vec2_offset(s.composer_offset)
 	has_tempo_offs := has_any_vec2_offsets(s.tempo_offsets[:], total_bars)
+	all_staves := 0
+	for &part in s.parts {
+		all_staves += len(part.staves)
+	}
+	has_staff_gaps := has_any_f32_offsets(s.staff_gaps[:], 1, min(all_staves, MAX_STAVES))
+	has_sys_y_offs := has_any_f32_offsets(s.sys_y_offsets[:], 0, MAX_SYSTEMS)
 	if has_breaks ||
 	   has_start_barline ||
 	   has_barlines ||
@@ -483,7 +555,9 @@ save :: proc(s: ^Score, path: string) -> bool {
 	   has_title_off ||
 	   has_sub_off ||
 	   has_comp_off ||
-	   has_tempo_offs {
+	   has_tempo_offs ||
+	   has_staff_gaps ||
+	   has_sys_y_offs {
 		strings.write_string(&b, "\n[layout]\n")
 		if has_view_mode {
 			fmt.sbprintfln(&b, "view = \"%s\"", view_mode_to_string(s.view_mode))
@@ -495,6 +569,14 @@ save :: proc(s: ^Score, path: string) -> bool {
 		write_vec2_offset_line(&b, "subtitle_offset", s.subtitle_offset)
 		write_vec2_offset_line(&b, "composer_offset", s.composer_offset)
 		write_indexed_vec2_offsets(&b, "tempo_offsets", s.tempo_offsets[:], total_bars)
+		write_indexed_f32_offsets(
+			&b,
+			"staff_gaps",
+			s.staff_gaps[:],
+			1,
+			min(all_staves, MAX_STAVES),
+		)
+		write_indexed_f32_offsets(&b, "sys_y_offsets", s.sys_y_offsets[:], 0, MAX_SYSTEMS)
 		if has_start_barline {
 			fmt.sbprintfln(
 				&b,
@@ -561,6 +643,14 @@ save :: proc(s: ^Score, path: string) -> bool {
 		write_vec2_offset_line(&b, "header_offset", part.header_offset)
 		write_indexed_vec2_offsets(&b, "label_offsets", part.label_offsets[:], MAX_SYSTEMS)
 		write_indexed_vec2_offsets(&b, "tempo_offsets", part.tempo_offsets[:], total_bars)
+		write_indexed_f32_offsets(
+			&b,
+			"staff_gaps",
+			part.staff_gaps[:],
+			1,
+			min(len(part.staves), MAX_STAVES),
+		)
+		write_indexed_f32_offsets(&b, "sys_y_offsets", part.sys_y_offsets[:], 0, MAX_SYSTEMS)
 		for &staff in part.staves {
 			strings.write_string(&b, "\n[[parts.staves]]\n")
 			fmt.sbprintfln(&b, "clef = \"%s\"", theory.clef_to_string(staff.clef))
@@ -696,6 +786,18 @@ load :: proc(path: string) -> (s: Score, ok: bool) {
 				&part.tempo_offsets,
 				MAX_MEASURES,
 			)
+			parse_indexed_f32_offsets(
+				toml.get_or(p_tbl, "staff_gaps", ""),
+				&part.staff_gaps,
+				1,
+				MAX_STAVES,
+			)
+			parse_indexed_f32_offsets(
+				toml.get_or(p_tbl, "sys_y_offsets", ""),
+				&part.sys_y_offsets,
+				0,
+				MAX_SYSTEMS,
+			)
 			if staves_arr, has_staves := toml.get_array(p_tbl, "staves"); has_staves {
 				for st_item in staves_arr.items {
 					st_tbl, is_st_tbl := st_item.(^toml.Table)
@@ -802,6 +904,18 @@ load :: proc(path: string) -> (s: Score, ok: bool) {
 			toml.get_or(layout_tbl, "tempo_offsets", ""),
 			&s.tempo_offsets,
 			MAX_MEASURES,
+		)
+		parse_indexed_f32_offsets(
+			toml.get_or(layout_tbl, "staff_gaps", ""),
+			&s.staff_gaps,
+			1,
+			MAX_STAVES,
+		)
+		parse_indexed_f32_offsets(
+			toml.get_or(layout_tbl, "sys_y_offsets", ""),
+			&s.sys_y_offsets,
+			0,
+			MAX_SYSTEMS,
 		)
 	}
 	s.file_path = strings.clone(path)

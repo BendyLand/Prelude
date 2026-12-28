@@ -177,6 +177,7 @@ Layout_Popup :: struct {
 	max_val:            f32,
 	has_y:              bool,
 	is_offset_xy:       bool,
+	unit_label:         string,
 	cur_val_y:          f32,
 	default_val_y:      f32,
 	min_val_y:          f32,

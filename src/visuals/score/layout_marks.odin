@@ -1278,11 +1278,13 @@ compute_part_label_geometry :: proc(
 	}
 	sys := layout.systems[sys_idx]
 	space := layout.space
-	part_top_y := sys.y
+	first_flat := 0
 	for p_i in 0 ..< part_idx {
-		part_top_y += f32(len(s.parts[p_i].staves)) * layout.staff_step_y
+		first_flat += len(s.parts[p_i].staves)
 	}
-	part_bot_y := part_top_y + f32(part_staff_count - 1) * layout.staff_step_y + layout.staff_h
+	part_top_y := staff_y_in_system(layout, sys_idx, first_flat)
+	part_bot_y :=
+		staff_y_in_system(layout, sys_idx, first_flat + part_staff_count - 1) + layout.staff_h
 
 	abbr_buf: [32]u8
 	label := sys_idx == 0 ? part.name : theory.abbreviate_part_name(part.name, abbr_buf[:])

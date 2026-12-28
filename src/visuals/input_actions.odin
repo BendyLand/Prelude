@@ -105,7 +105,31 @@ open_target_popup :: proc(
 	is_phr := score.is_phrase_layout_kind(target.kind)
 	is_txt := score.is_text_layout_kind(target.kind)
 	is_peak := score.is_curve_peak_layout_kind(target.kind)
-	if target.kind == .Tie_Peak {
+	is_margin := score.is_page_margin_layout_kind(target.kind)
+	is_staff_pos := score.is_staff_position_layout_kind(target.kind)
+	unit_lbl := ""
+	if is_margin {
+		unit_lbl = "Margin"
+		#partial switch target.kind {
+		case .Margin_Left:
+			title_str = "Left Page Margin"
+		case .Margin_Right:
+			title_str = "Right Page Margin"
+		case .Margin_Top:
+			title_str = "Top Page Margin"
+		case .Margin_Bottom:
+			title_str = "Bottom Page Margin"
+		}
+	}
+	else if target.kind == .System_Pos {
+		unit_lbl = "Y Offset (+down)"
+		title_str = fmt.bprintf(title_buf[:], "System %d Vertical Position", target.sys_idx + 1)
+	}
+	else if target.kind == .Staff_Spacing {
+		unit_lbl = "Gap Offset (+wider)"
+		title_str = fmt.bprintf(title_buf[:], "Staff %d Vertical Spacing", target.flat_staff + 1)
+	}
+	else if target.kind == .Tie_Peak {
 		title_str = fmt.bprintf(title_buf[:], "Tie Arch (Bar %d)", target.measure_idx + 1)
 	}
 	else if is_txt {
@@ -216,9 +240,21 @@ open_target_popup :: proc(
 		}
 	}
 	else if target.kind == .Note_Handle {
+		is_rest := false
+		if entry_ptr, e_ok := score.lookup_entry(
+			s,
+			target.part_idx,
+			target.staff_idx,
+			target.measure_idx,
+			target.voice_idx,
+			target.entry_idx,
+		); e_ok && len(entry_ptr.notes) == 0 {
+			is_rest = true
+		}
 		title_str = fmt.bprintf(
 			title_buf[:],
-			"Note Position (Bar %d, #%d)",
+			"%s Position (Bar %d, #%d)",
+			is_rest ? "Rest" : "Note",
 			target.measure_idx + 1,
 			target.entry_idx + 1,
 		)
@@ -255,7 +291,8 @@ open_target_popup :: proc(
 		metrics.default_val_y,
 		metrics.min_val_y,
 		metrics.max_val_y,
-		is_dyn || is_phr || is_txt || is_peak,
+		is_dyn || is_phr || is_txt || is_peak || is_staff_pos,
+		unit_lbl,
 	)
 	return true
 }

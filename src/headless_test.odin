@@ -1428,3 +1428,427 @@ test_slur_and_tie_peak_arch_handles :: proc(t: ^testing.T) {
 		"Reset should restore default 0.0 arch offsets",
 	)
 }
+
+@(test)
+test_staff_spacing_and_page_margins_layout :: proc(t: ^testing.T) {
+	s := score.make_demo()
+	defer score.destroy(&s)
+
+	// Expand demo Piano to a grand staff (Treble + Bass) and add a Violin part, across 8 bars (2 systems)
+	_, added_vln := score.add_part(&s, "Violin", .Treble, false, {}, .Strings)
+	testing.expect(t, added_vln, "Adding Violin part should succeed")
+	bass_staff := score.Staff{clef = .Bass}
+	for m in 0 ..< score.measure_count(&s) {
+		score.ensure_staff_measure(&bass_staff, m, 4, 4, 0)
+	}
+	append(&s.parts[0].staves, bass_staff)
+	sel := score.Selection{}
+	for _ in 0 ..< 4 {
+		score.add_measure_at_selection(&s, &sel)
+	}
+
+	font_bytes, font_err := os.read_entire_file("Bravura.otf", context.allocator)
+	testing.expect(t, font_err == nil, "Bravura.otf should be readable")
+	defer delete(font_bytes)
+	fonts := layer.Fonts{}
+	fonts.music.font_bytes = font_bytes
+	defer {
+		fonts.music.font_bytes = nil
+	}
+
+	layout := score.compute_score_layout(&s, &fonts.music)
+	testing.expect(
+		t,
+		layout.system_count == 2 && layout.total_staves == 3,
+		"8 bars across Piano grand staff + Violin should produce 2 systems of 3 staves",
+	)
+
+	// 1. Page Margins: Left & Right 1:1 dragging, rail fallback hit-test, Escape cancel, Top/Bottom popup value
+	ml_target, ml_ok := score.compute_page_margin_target(&s, &layout, .Margin_Left, 0)
+	mr_target, mr_ok := score.compute_page_margin_target(&s, &layout, .Margin_Right, 0)
+	testing.expect(t, ml_ok && mr_ok, "Left and Right margin targets should resolve on page 0")
+
+	ml_hit := score.hit_test_layout_box(&s, &layout, &fonts.music, {ml_target.x, ml_target.y})
+	testing.expect(t, ml_hit.kind == .Margin_Left, "Left margin handle box must hit-test")
+	sys_barline_hit := score.resolve_layout_target(
+		&s,
+		&layout,
+		&fonts.music,
+		{mr_target.x, layout.systems[1].y + layout.space * 2.0},
+	)
+	testing.expect(
+		t,
+		sys_barline_hit.kind == .Barline,
+		"Closing barline on a system must keep priority over the right margin rail",
+	)
+	rail_hit := score.resolve_layout_target(
+		&s,
+		&layout,
+		&fonts.music,
+		{mr_target.x, s.page.height_pt - s.page.margin_bottom - 36.0},
+	)
+	testing.expect(
+		t,
+		rail_hit.kind == .Margin_Right,
+		"Hovering along open right margin guide rail must resolve .Margin_Right",
+	)
+
+	ld := score.begin_layout_drag(&s, ml_hit)
+	score.update_layout_drag(&s, &layout, &fonts.music, &ld, {ml_hit.x + 18.0, ml_hit.y})
+	testing.expect(t, score.finish_layout_drag(&s, &layout, &ld), "Dragging left margin should commit")
+	testing.expect(
+		t,
+		abs(s.page.margin_left - 90.0) < 0.05,
+		"Dragging left margin right by +18 pt should increase margin_left from 72 to 90",
+	)
+
+	layout = score.compute_score_layout(&s, &fonts.music)
+	mr_hit := score.hit_test_layout_box(&s, &layout, &fonts.music, {mr_target.x, mr_target.y})
+	ld = score.begin_layout_drag(&s, mr_hit)
+	score.update_layout_drag(&s, &layout, &fonts.music, &ld, {mr_hit.x + 12.0, mr_hit.y})
+	testing.expect(t, score.finish_layout_drag(&s, &layout, &ld), "Dragging right margin should commit")
+	testing.expect(
+		t,
+		abs(s.page.margin_right - 42.0) < 0.05,
+		"Dragging right margin outward (+12 pt right) should narrow margin_right from 54 to 42",
+	)
+
+	// Verify Escape cancellation restores margin_top
+	layout = score.compute_score_layout(&s, &fonts.music)
+	mt_target, mt_ok := score.compute_page_margin_target(&s, &layout, .Margin_Top, 0)
+	testing.expect(t, mt_ok, "Top margin target should resolve")
+	ld = score.begin_layout_drag(&s, mt_target)
+	score.update_layout_drag(&s, &layout, &fonts.music, &ld, {mt_target.x, mt_target.y + 20.0})
+	score.cancel_layout_drag(&s, &ld)
+	testing.expect(
+		t,
+		abs(s.page.margin_top - 72.0) < 0.05,
+		"Cancelling top margin drag must restore 72 pt",
+	)
+	testing.expect(
+		t,
+		score.apply_layout_target_value(&s, &layout, &fonts.music, mt_target, 84.0),
+		"Applying numeric value to Top Page Margin should succeed",
+	)
+	testing.expect(t, abs(s.page.margin_top - 84.0) < 0.05, "margin_top should be 84 pt")
+
+	// 2. System Vertical Position (.System_Pos): 1:1 dragging on System 1
+	layout = score.compute_score_layout(&s, &fonts.music)
+	testing.expect(
+		t,
+		abs(layout.systems[0].x - 90.0) < 0.05 && abs(layout.staff_w - (612.0 - 90.0 - 42.0)) < 0.05,
+		"System x and staff_w must reflect updated left and right margins",
+	)
+	orig_sys1_y := layout.systems[1].y
+	sys1_pos_target, s1_ok := score.compute_staff_position_target(&s, &layout, 1, 0)
+	testing.expect(
+		t,
+		s1_ok && sys1_pos_target.kind == .System_Pos,
+		"Top staff of System 1 must expose .System_Pos",
+	)
+	sys1_hit := score.hit_test_layout_box(
+		&s,
+		&layout,
+		&fonts.music,
+		{sys1_pos_target.x, sys1_pos_target.y},
+	)
+	testing.expect(
+		t,
+		sys1_hit.kind == .System_Pos && sys1_hit.sys_idx == 1,
+		"System 1 spine handle must hit-test as .System_Pos",
+	)
+	ld = score.begin_layout_drag(&s, sys1_hit)
+	score.update_layout_drag(&s, &layout, &fonts.music, &ld, {sys1_hit.x, sys1_hit.y - 15.0})
+	testing.expect(
+		t,
+		score.finish_layout_drag(&s, &layout, &ld),
+		"Dragging System 1 upward should commit",
+	)
+	layout = score.compute_score_layout(&s, &fonts.music)
+	testing.expect(
+		t,
+		abs(layout.systems[1].y - (orig_sys1_y - 15.0)) < 0.1,
+		"Dragging System 1 upward by 15 pt must shift System 1 Y by -15 pt (1:1 tracking)",
+	)
+
+	// 3. Inter-Staff Spacing (.Staff_Spacing): 1:1 cursor tracking even when grabbed on System 1 (2nd system on page)
+	orig_sys_h := layout.system_h
+	st1_on_sys1, st_ok := score.compute_staff_position_target(&s, &layout, 1, 1)
+	testing.expect(
+		t,
+		st_ok && st1_on_sys1.kind == .Staff_Spacing,
+		"Staff 1 on System 1 must expose .Staff_Spacing",
+	)
+	orig_handle_y := st1_on_sys1.y
+	st1_hit := score.hit_test_layout_box(
+		&s,
+		&layout,
+		&fonts.music,
+		{st1_on_sys1.x, st1_on_sys1.y},
+	)
+	testing.expect(
+		t,
+		st1_hit.kind == .Staff_Spacing && st1_hit.flat_staff == 1,
+		"Staff 1 spine handle must hit-test as .Staff_Spacing",
+	)
+	ld = score.begin_layout_drag(&s, st1_hit)
+	score.update_layout_drag(&s, &layout, &fonts.music, &ld, {st1_hit.x, orig_handle_y - 16.0})
+	testing.expect(
+		t,
+		score.finish_layout_drag(&s, &layout, &ld),
+		"Dragging Staff 1 spacing tighter should commit",
+	)
+	layout = score.compute_score_layout(&s, &fonts.music)
+	after_st1, _ := score.compute_staff_position_target(&s, &layout, 1, 1)
+	testing.expect(
+		t,
+		abs(after_st1.y - (orig_handle_y - 16.0)) < 0.1,
+		"Grabbed Staff 1 handle on System 1 must track mouse 1:1 (-16 pt total, -8 pt per system)",
+	)
+	testing.expect(
+		t,
+		abs(layout.system_h - (orig_sys_h - 8.0)) < 0.1,
+		"Each 2-system-on-page staff gap reduction of -16 pt at System 1 must shrink system_h by 8 pt",
+	)
+
+	// 4. Isolated-part independence & TOML persistence round-trip
+	score.set_active_part_view(&s, 0)
+	iso_layout := score.compute_score_layout(&s, &fonts.music)
+	testing.expect(
+		t,
+		!score.has_f32_offset(score.active_staff_gap_at(&s, 1)),
+		"Isolated Piano part must start with independent default staff_gaps",
+	)
+	iso_st1, iso_ok := score.compute_staff_position_target(&s, &iso_layout, 0, 1)
+	testing.expect(t, iso_ok, "Isolated Piano grand staff should expose .Staff_Spacing on bass staff")
+	testing.expect(
+		t,
+		score.apply_layout_target_value(&s, &iso_layout, &fonts.music, iso_st1, 12.0),
+		"Widening isolated Piano grand-staff spacing via numeric value should succeed",
+	)
+	score.set_active_part_view(&s, -1)
+
+	tmp_path := "/tmp/prelude_test_staff_margins.toml"
+	defer os.remove(tmp_path)
+	testing.expect(
+		t,
+		score.save(&s, tmp_path),
+		"Saving score with custom margins, staff_gaps, and sys_y_offsets should succeed",
+	)
+	loaded, l_ok := score.load(tmp_path)
+	testing.expect(t, l_ok, "Reloading score with custom margins and staff layout should succeed")
+	defer score.destroy(&loaded)
+
+	testing.expect(
+		t,
+		abs(loaded.page.margin_left - 90.0) < 0.05 &&
+		abs(loaded.page.margin_right - 42.0) < 0.05 &&
+		abs(loaded.page.margin_top - 84.0) < 0.05,
+		"Custom page margins must round-trip via TOML",
+	)
+	testing.expect(
+		t,
+		abs(score.active_sys_y_offset_at(&loaded, 1) - score.active_sys_y_offset_at(&s, 1)) < 0.01 &&
+		abs(score.active_staff_gap_at(&loaded, 1) - score.active_staff_gap_at(&s, 1)) < 0.01 &&
+		abs(loaded.parts[0].staff_gaps[1] - 2.0) < 0.01,
+		"Full-score and isolated-part staff_gaps and sys_y_offsets must round-trip via TOML",
+	)
+
+	// 5. Resetting restores defaults and omits sparse keys on save
+	loaded_layout := score.compute_score_layout(&loaded, &fonts.music)
+	testing.expect(
+		t,
+		score.reset_layout_target(&loaded, &loaded_layout, ml_hit) &&
+		score.reset_layout_target(&loaded, &loaded_layout, mr_hit) &&
+		score.reset_layout_target(&loaded, &loaded_layout, mt_target) &&
+		score.reset_layout_target(&loaded, &loaded_layout, sys1_hit) &&
+		score.reset_layout_target(&loaded, &loaded_layout, st1_hit),
+		"Resetting margin, system position, and staff spacing targets must succeed",
+	)
+	score.set_active_part_view(&loaded, 0)
+	iso_loaded_layout := score.compute_score_layout(&loaded, &fonts.music)
+	testing.expect(
+		t,
+		score.reset_layout_target(&loaded, &iso_loaded_layout, iso_st1),
+		"Resetting isolated-part staff spacing must succeed",
+	)
+	score.set_active_part_view(&loaded, -1)
+	testing.expect(t, score.save(&loaded, tmp_path), "Saving reset score should succeed")
+	saved_bytes, read_err := os.read_entire_file(tmp_path, context.allocator)
+	testing.expect(t, read_err == nil, "Saved TOML file should be readable")
+	defer delete(saved_bytes)
+	saved_str := string(saved_bytes)
+	testing.expect(
+		t,
+		!strings.contains(saved_str, "staff_gaps") && !strings.contains(saved_str, "sys_y_offsets"),
+		"Default-reset staff_gaps and sys_y_offsets must be omitted on save (sparse defaults)",
+	)
+}
+
+@(test)
+test_rest_reposition_layout :: proc(t: ^testing.T) {
+	s := score.make_demo()
+	defer score.destroy(&s)
+
+	font_bytes, font_err := os.read_entire_file("Bravura.otf", context.allocator)
+	testing.expect(t, font_err == nil, "Bravura.otf should be readable")
+	defer delete(font_bytes)
+	fonts := layer.Fonts{}
+	fonts.music.font_bytes = font_bytes
+	defer {
+		fonts.music.font_bytes = nil
+	}
+
+	c4 := theory.Pitch{step = .C, octave = 4, alter = 0}
+	g4 := theory.Pitch{step = .G, octave = 4, alter = 0}
+
+	// Bar 0: C4 (1/4), Rest (1/4), G4 (1/2)
+	score.apply_note_target(
+		&s,
+		score.Note_Target{
+			kind          = .Append_Entry,
+			part_idx      = 0,
+			staff_idx     = 0,
+			measure_idx   = 0,
+			pitch         = c4,
+			written_pitch = c4,
+			effective_dur = {1, 4},
+		},
+		.Quarter,
+		false,
+		false,
+		.None,
+	)
+	score.apply_note_target(
+		&s,
+		score.Note_Target{
+			kind          = .Append_Entry,
+			part_idx      = 0,
+			staff_idx     = 0,
+			measure_idx   = 0,
+			effective_dur = {1, 4},
+		},
+		.Quarter,
+		false,
+		true,
+		.None,
+	)
+	score.apply_note_target(
+		&s,
+		score.Note_Target{
+			kind          = .Append_Entry,
+			part_idx      = 0,
+			staff_idx     = 0,
+			measure_idx   = 0,
+			pitch         = g4,
+			written_pitch = g4,
+			effective_dur = {1, 2},
+		},
+		.Half,
+		false,
+		false,
+		.None,
+	)
+
+	layout := score.compute_score_layout(&s, &fonts.music)
+	sys := layout.systems[0]
+	staff := &s.parts[0].staves[0]
+	v0 := &staff.measures[0].voices[0]
+	mf := score.compute_staff_measure_frame(&s, &layout, &fonts.music, 0, 0, 0, 0)
+	spans: [score.MAX_VOICE_ENTRIES]score.Entry_Span
+	score.compute_voice_entry_spans(
+		v0.entries[:],
+		mf.notes_x0,
+		mf.usable_w,
+		layout.space,
+		mf.cap,
+		staff.clef,
+		mf.written_key,
+		mf.d_to_written,
+		mf.c_to_written,
+		&fonts.music,
+		spans[:],
+	)
+
+	rest_cx := spans[1].cx
+	rest_hy := score.entry_handle_y(
+		&v0.entries[1],
+		staff.clef,
+		sys.y,
+		layout.line_thick,
+		layout.space,
+		mf.d_to_written,
+		mf.c_to_written,
+	)
+
+	// 1. Both the rest's handle box above the staff AND its glyph body inside the staff must hit-test
+	box_hit := score.hit_test_layout_box(&s, &layout, &fonts.music, {rest_cx, rest_hy})
+	testing.expect(
+		t,
+		box_hit.kind == .Note_Handle && box_hit.entry_idx == 1,
+		"Rest handle box above the staff must hit-test as .Note_Handle",
+	)
+	rest_body_y := sys.y + layout.line_thick * 0.5 + 2.0 * layout.space
+	body_hit := score.resolve_layout_target(&s, &layout, &fonts.music, {rest_cx, rest_body_y})
+	testing.expect(
+		t,
+		body_hit.kind == .Note_Handle && body_hit.entry_idx == 1,
+		"Hovering directly on the rest glyph must resolve .Note_Handle",
+	)
+
+	// 2. Numeric metrics & value application work on rest entries just like note entries
+	rest_metrics, m_ok := score.layout_target_metrics(&s, &layout, &fonts.music, box_hit)
+	testing.expect(
+		t,
+		m_ok && rest_metrics.max_val > rest_metrics.min_val,
+		"Rest handle must provide valid horizontal drag/popup bounds",
+	)
+	testing.expect(
+		t,
+		score.apply_layout_target_value(
+			&s,
+			&layout,
+			&fonts.music,
+			box_hit,
+			rest_metrics.default_val + 6.0,
+		),
+		"Applying numeric position to a rest handle must succeed",
+	)
+	testing.expect(
+		t,
+		v0.entries[1].x_offset > 0.005,
+		"Applying numeric offset right of default must update rest x_offset",
+	)
+
+	// 3. Dragging the rest horizontally updates entry.x_offset, persists via TOML, and resets cleanly
+	ld := score.begin_layout_drag(&s, body_hit)
+	score.update_layout_drag(&s, &layout, &fonts.music, &ld, {rest_cx + 10.0, rest_body_y})
+	testing.expect(t, score.finish_layout_drag(&s, &layout, &ld), "Dragging rest horizontally should commit")
+	testing.expect(
+		t,
+		v0.entries[1].x_offset > 0.01,
+		"Dragging rest right must store a positive x_offset on the rest entry",
+	)
+
+	tmp_path := "/tmp/prelude_test_rest_reposition.toml"
+	defer os.remove(tmp_path)
+	testing.expect(t, score.save(&s, tmp_path), "Saving score with repositioned rest should succeed")
+	loaded, l_ok := score.load(tmp_path)
+	testing.expect(t, l_ok, "Reloading score with repositioned rest should succeed")
+	defer score.destroy(&loaded)
+
+	loaded_rest := &loaded.parts[0].staves[0].measures[0].voices[0].entries[1]
+	testing.expect(
+		t,
+		len(loaded_rest.notes) == 0 && abs(loaded_rest.x_offset - v0.entries[1].x_offset) < 0.005,
+		"Repositioned rest x_offset must round-trip via TOML",
+	)
+
+	loaded_layout := score.compute_score_layout(&loaded, &fonts.music)
+	testing.expect(
+		t,
+		score.reset_layout_target(&loaded, &loaded_layout, box_hit) &&
+		abs(loaded_rest.x_offset) < 0.0005,
+		"Resetting rest handle must restore x_offset = 0.0",
+	)
+}
