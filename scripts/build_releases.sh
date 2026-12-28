@@ -15,7 +15,7 @@ usage() {
 	cat <<'EOF'
 Usage: ./scripts/build_releases.sh [options] [version]
 
-Cross-compiles optimized (-o:speed) Notation release binaries and packages
+Cross-compiles optimized (-o:speed) Prelude release binaries and packages
 distributable .tar.gz archives (with fonts, docs, and Windows SDL2.dll) ready
 for GitHub Releases.
 
@@ -139,7 +139,7 @@ OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 CACHE_DIR="${OUT_DIR}/.cache"
 mkdir -p "${CACHE_DIR}"
 
-WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/notation-release.XXXXXX")"
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/prelude-release.XXXXXX")"
 trap 'rm -rf "${WORK_DIR}"' EXIT
 
 generate_sdl2_stub() {
@@ -216,7 +216,7 @@ declare -a BUILT_ARCHIVES=()
 declare -a SKIPPED_TARGETS=()
 
 echo "========================================================================"
-echo "Building Notation ${VERSION} release archives (-o:speed)"
+echo "Building Prelude ${VERSION} release archives (-o:speed)"
 echo "  Odin : $(odin version)"
 echo "  Zig  : $(zig version)"
 echo "  Out  : ${OUT_DIR}"
@@ -227,7 +227,7 @@ for target in "${TARGETS[@]}"; do
 	zig_target=""
 	os_name=""
 	arch_name=""
-	bin_name="notation"
+	bin_name="prelude"
 
 	case "${target}" in
 	linux-x86_64)
@@ -259,14 +259,14 @@ for target in "${TARGETS[@]}"; do
 		arch_name="x86_64"
 		odin_target="windows_amd64"
 		zig_target="x86_64-windows-gnu"
-		bin_name="notation.exe"
+		bin_name="prelude.exe"
 		;;
 	windows-arm64)
 		os_name="windows"
 		arch_name="arm64"
 		odin_target="windows_arm64"
 		zig_target="aarch64-windows-gnu"
-		bin_name="notation.exe"
+		bin_name="prelude.exe"
 		;;
 	*)
 		echo "Error: unsupported target '${target}'" >&2
@@ -290,7 +290,7 @@ for target in "${TARGETS[@]}"; do
 	if [[ "${os_name}" == "windows" ]]; then
 		obj_ext="obj"
 	fi
-	odin_obj_base="${obj_dir}/notation.${obj_ext}"
+	odin_obj_base="${obj_dir}/prelude.${obj_ext}"
 
 	echo "  -> Compiling Odin (-o:speed -target:${odin_target})..."
 	odin build src \
@@ -300,7 +300,7 @@ for target in "${TARGETS[@]}"; do
 		-out:"${odin_obj_base}"
 
 	shopt -s nullglob
-	odin_objs=("${obj_dir}"/notation*.${obj_ext})
+	odin_objs=("${obj_dir}"/prelude*.${obj_ext})
 	shopt -u nullglob
 	if [[ ${#odin_objs[@]} -eq 0 ]]; then
 		echo "Error: Odin emitted no object files for ${target}" >&2
@@ -313,7 +313,7 @@ for target in "${TARGETS[@]}"; do
 	sdl_stub_c="${t_work}/sdl2_stub.c"
 	generate_sdl2_stub "${sdl_stub_c}" "${odin_objs[@]}"
 
-	bundle_name="notation-${VERSION}-${os_name}-${arch_name}"
+	bundle_name="prelude-${VERSION}-${os_name}-${arch_name}"
 	stage_dir="${t_work}/stage/${bundle_name}"
 	mkdir -p "${stage_dir}/liberation"
 	out_bin="${stage_dir}/${bin_name}"

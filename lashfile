@@ -1,32 +1,32 @@
 build:
-    odin build src -out:notation
+    odin build src -out:prelude
 
 release:
-    odin build src -o:speed -out:notation
+    odin build src -o:speed -out:prelude
 
 dist:
     ./scripts/build_releases.sh
 
 debug:
-    odin build src -debug -out:notation
+    odin build src -debug -out:prelude
 
 run:
-    if [[ -f ./notation ]]; then
-        ./notation
+    if [[ -f ./prelude ]]; then
+        ./prelude
     else
         echo "Binary not built. Running with odin cli tool..."
         odin run src
     fi
 
 test:
-    ./notation tests/brass.toml
+    ./prelude tests/brass.toml
 
 clean:
-    rm notation src.bin summary.txt demo.toml score.pdf
+    rm prelude src.bin summary.txt demo.toml score.pdf
 
 crash:
     lash debug
-    gdb ./notation
+    gdb ./prelude
 
 leaks:
     lash debug

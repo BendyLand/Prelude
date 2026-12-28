@@ -31,9 +31,9 @@ test_all_sample_scores_roundtrip_and_tie_engraving :: proc(t: ^testing.T) {
 	fonts := layer.Fonts{}
 	fonts.music.font_bytes = font_bytes
 
-	tmp_a := "/tmp/notation_test_rt_a.toml"
-	tmp_b := "/tmp/notation_test_rt_b.toml"
-	tmp_pdf := "/tmp/notation_test_out.pdf"
+	tmp_a := "/tmp/prelude_test_rt_a.toml"
+	tmp_b := "/tmp/prelude_test_rt_b.toml"
+	tmp_pdf := "/tmp/prelude_test_out.pdf"
 	defer os.remove(tmp_a)
 	defer os.remove(tmp_b)
 	defer os.remove(tmp_pdf)
@@ -241,7 +241,7 @@ test_slurs_portamento_toml_and_legato_dsp_retargeting :: proc(t: ^testing.T) {
 	s.parts[0].staves[0].phrases[0].dy = -0.35
 
 	// Round-trip via TOML
-	tmp_path := "/tmp/notation_test_slurs.toml"
+	tmp_path := "/tmp/prelude_test_slurs.toml"
 	defer os.remove(tmp_path)
 	testing.expect(t, score.save(&s, tmp_path), "Saving score with slurs should succeed")
 	loaded, l_ok := score.load(tmp_path)
@@ -323,7 +323,7 @@ test_tempo_and_repeat_unrolling_timeline :: proc(t: ^testing.T) {
 	score.set_measure_barline(&s, 2, .Repeat_End)
 
 	// Round-trip via TOML
-	tmp_path := "/tmp/notation_test_tempo_rep.toml"
+	tmp_path := "/tmp/prelude_test_tempo_rep.toml"
 	defer os.remove(tmp_path)
 	testing.expect(t, score.save(&s, tmp_path), "Saving tempo/repeat score should succeed")
 	loaded, ok := score.load(tmp_path)

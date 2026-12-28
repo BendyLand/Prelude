@@ -1,6 +1,6 @@
-# Score TOML Serialization Format (`version = 2`)
+# Prelude Score TOML Serialization Format (`version = 2`)
 
-This document specifies the standalone file format used to serialize musical scores on save. Files are UTF-8 [TOML 1.0](https://toml.io/en/v1.0.0) documents containing structured metadata, page geometry, engraving layout overrides, instrument parts, staves, and compact domain-specific string notations for measures, voices, and dynamics.
+This document specifies the standalone file format used by Prelude to serialize musical scores on save. Files are UTF-8 [TOML 1.0](https://toml.io/en/v1.0.0) documents containing structured metadata, page geometry, engraving layout overrides, instrument parts, staves, and compact domain-specific string notations for measures, voices, and dynamics.
 
 ---
 

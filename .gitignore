@@ -1,11 +1,13 @@
 summary*
-notation
+prelude
 errs
 out
 tests
 *.toml
 *.pdf
-*_plan.txt
-plan.txt
+*plan.txt
 structure.txt
 dist/
+*.md
+!README.md
+!FORMAT.md

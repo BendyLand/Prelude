@@ -1,4 +1,4 @@
-# Notation
+# Prelude
 
 A lightweight desktop music notation and engraving editor written in Odin with SDL2 and OpenGL 3.3.
 
@@ -19,7 +19,7 @@ A lightweight desktop music notation and engraving editor written in Odin with S
 
 ```sh
 # Build and run with Odin directly
-odin run src -out:notation
+odin run src -out:prelude
 
 # Or via lash
 lash run

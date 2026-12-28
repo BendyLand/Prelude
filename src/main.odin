@@ -202,7 +202,7 @@ main :: proc() {
 	hist: score.History
 	defer score.history_destroy(&hist)
 	w, ok := win.create(
-		"Notation",
+		"Prelude",
 		win.TARGET_WIDTH,
 		win.TARGET_HEIGHT,
 		win.MIN_WIDTH,
