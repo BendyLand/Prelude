@@ -165,6 +165,34 @@ popup_open_tempo :: proc(
 	popup_set_field_str(popup, false, cur_bpm)
 }
 
+popup_open_text_editor :: proc(
+	popup: ^Layout_Popup,
+	title: string,
+	init_text: string,
+	style, def_style: theory.Text_Style,
+	can_delete: bool,
+	anchor_world: [2]f32,
+) {
+	eff := theory.resolve_text_style(style, def_style)
+	popup^ = Layout_Popup {
+		active             = true,
+		mode               = .Text_Editor,
+		anchor_pos         = anchor_world,
+		anchor_in_screen   = false,
+		text_style         = eff,
+		default_text_style = def_style,
+		text_can_delete    = can_delete,
+		hovered_style      = -1,
+		hovered_text_ctrl  = -1,
+	}
+	tlen := min(len(title), len(popup.title_buf))
+	copy(popup.title_buf[:tlen], title[:tlen])
+	popup.title_len = tlen
+	layer.text_buf_set(&popup.input, init_text)
+	popup.sel_anchor = 0
+	popup.caret = popup.input.len
+}
+
 popup_close :: proc(popup: ^Layout_Popup) {
 	popup^ = {}
 }
@@ -174,6 +202,138 @@ popup_picker_or_value_key_down :: proc(
 	popup: ^Layout_Popup,
 	e: win.Event_Key_Down,
 ) -> Popup_Event_Result {
+	if popup.mode == .Text_Editor {
+		tbuf := &popup.input
+		caret_ptr := &popup.caret
+		anchor_ptr := &popup.sel_anchor
+		if e.ctrl {
+			#partial switch e.key {
+			case .A:
+				anchor_ptr^ = 0
+				caret_ptr^ = tbuf.len
+				return {handled = true, action = .Redraw}
+			case .B:
+				popup.text_style.bold = !popup.text_style.bold
+				return {handled = true, action = .Redraw}
+			case .I:
+				popup.text_style.italic = !popup.text_style.italic
+				return {handled = true, action = .Redraw}
+			case .C, .Insert:
+				popup_copy_to_clipboard(popup)
+				return {handled = true}
+			case .X:
+				return {handled = true, action = popup_cut_to_clipboard(popup) ? .Redraw : .None}
+			case .V:
+				return {handled = true, action = popup_paste_from_clipboard(popup) ? .Redraw : .None}
+			}
+		}
+		if e.shift {
+			if e.key == .Insert {
+				return {handled = true, action = popup_paste_from_clipboard(popup) ? .Redraw : .None}
+			}
+			if e.key == .Delete {
+				return {handled = true, action = popup_cut_to_clipboard(popup) ? .Redraw : .None}
+			}
+		}
+		#partial switch e.key {
+		case .Escape:
+			popup_close(popup)
+			return {handled = true, action = .Cancel}
+		case .Enter:
+			saved_buf := popup.input
+			saved_style := popup.text_style
+			popup_close(popup)
+			return {
+				handled = true,
+				action = .Apply_Text_Edit,
+				text_buf = saved_buf,
+				text_style = saved_style,
+			}
+		case .Up:
+			step: f32 = e.shift ? 2.0 : 0.5
+			popup.text_style.size = theory.clamp_text_size(popup.text_style.size + step)
+			return {handled = true, action = .Redraw}
+		case .Down:
+			step: f32 = e.shift ? -2.0 : -0.5
+			popup.text_style.size = theory.clamp_text_size(popup.text_style.size + step)
+			return {handled = true, action = .Redraw}
+		case .Backspace:
+			if lo, hi, has_sel := popup_active_sel_range(popup); has_sel {
+				layer.text_buf_delete_range(tbuf, lo, hi)
+				caret_ptr^ = lo
+				anchor_ptr^ = lo
+				return {handled = true, action = .Redraw}
+			}
+			if layer.text_buf_backspace(tbuf, caret_ptr, e.ctrl) {
+				anchor_ptr^ = caret_ptr^
+				return {handled = true, action = .Redraw}
+			}
+			return {handled = true}
+		case .Delete:
+			if lo, hi, has_sel := popup_active_sel_range(popup); has_sel {
+				layer.text_buf_delete_range(tbuf, lo, hi)
+				caret_ptr^ = lo
+				anchor_ptr^ = lo
+				return {handled = true, action = .Redraw}
+			}
+			if layer.text_buf_delete(tbuf, caret_ptr) {
+				anchor_ptr^ = caret_ptr^
+				return {handled = true, action = .Redraw}
+			}
+			return {handled = true}
+		case .Left:
+			if e.shift {
+				if caret_ptr^ > 0 {
+					caret_ptr^ -= 1
+					return {handled = true, action = .Redraw}
+				}
+				return {handled = true}
+			}
+			if lo, _, has_sel := popup_active_sel_range(popup); has_sel {
+				caret_ptr^ = lo
+				anchor_ptr^ = lo
+				return {handled = true, action = .Redraw}
+			}
+			if caret_ptr^ > 0 {
+				caret_ptr^ -= 1
+				anchor_ptr^ = caret_ptr^
+				return {handled = true, action = .Redraw}
+			}
+			return {handled = true}
+		case .Right:
+			if e.shift {
+				if caret_ptr^ < tbuf.len {
+					caret_ptr^ += 1
+					return {handled = true, action = .Redraw}
+				}
+				return {handled = true}
+			}
+			if _, hi, has_sel := popup_active_sel_range(popup); has_sel {
+				caret_ptr^ = hi
+				anchor_ptr^ = hi
+				return {handled = true, action = .Redraw}
+			}
+			if caret_ptr^ < tbuf.len {
+				caret_ptr^ += 1
+				anchor_ptr^ = caret_ptr^
+				return {handled = true, action = .Redraw}
+			}
+			return {handled = true}
+		case .Home:
+			caret_ptr^ = 0
+			if !e.shift {
+				anchor_ptr^ = 0
+			}
+			return {handled = true, action = .Redraw}
+		case .End:
+			caret_ptr^ = tbuf.len
+			if !e.shift {
+				anchor_ptr^ = caret_ptr^
+			}
+			return {handled = true, action = .Redraw}
+		}
+		return {handled = true}
+	}
 	if popup.mode == .Phrase_Picker {
 		phr_cnt :: len(PHRASE_PICKER_KINDS)
 		cur_idx := 0
@@ -460,6 +620,87 @@ popup_picker_or_value_mouse_down :: proc(
 	rects: ^Popup_Rects,
 	mx, my: f32,
 ) -> Popup_Event_Result {
+	if popup.mode == .Text_Editor {
+		if layer.rect_contains(rects.input, mx, my) {
+			if e.clicks >= 2 {
+				popup.sel_anchor = 0
+				popup.caret = popup.input.len
+				popup.selecting_text = false
+				return {handled = true, action = .Redraw}
+			}
+			next_caret := layer.caret_from_click(
+				text_atlas,
+				layer.text_buf_str(&popup.input),
+				rects.input.x + POPUP_PAD_X,
+				mx,
+				POPUP_INPUT_EM,
+			)
+			if !win.shift_held() {
+				popup.sel_anchor = next_caret
+			}
+			popup.caret = next_caret
+			popup.selecting_text = true
+			return {handled = true, action = .Redraw}
+		}
+		for fam, i in TEXT_EDITOR_FONTS {
+			if layer.rect_contains(rects.text_font_btns[i], mx, my) {
+				popup.text_style.font = fam
+				return {handled = true, action = .Redraw}
+			}
+		}
+		if layer.rect_contains(rects.text_bold_btn, mx, my) {
+			popup.text_style.bold = !popup.text_style.bold
+			return {handled = true, action = .Redraw}
+		}
+		if layer.rect_contains(rects.text_italic_btn, mx, my) {
+			popup.text_style.italic = !popup.text_style.italic
+			return {handled = true, action = .Redraw}
+		}
+		if layer.rect_contains(rects.text_size_dec, mx, my) {
+			step: f32 = win.shift_held() ? -0.5 : -1.0
+			popup.text_style.size = theory.clamp_text_size(popup.text_style.size + step)
+			return {handled = true, action = .Redraw}
+		}
+		if layer.rect_contains(rects.text_size_inc, mx, my) {
+			step: f32 = win.shift_held() ? 0.5 : 1.0
+			popup.text_style.size = theory.clamp_text_size(popup.text_style.size + step)
+			return {handled = true, action = .Redraw}
+		}
+		for al, i in TEXT_EDITOR_ALIGNS {
+			if layer.rect_contains(rects.text_align_btns[i], mx, my) {
+				popup.text_style.align = al
+				return {handled = true, action = .Redraw}
+			}
+		}
+		if layer.rect_contains(rects.btn_apply, mx, my) {
+			saved_buf := popup.input
+			saved_style := popup.text_style
+			popup_close(popup)
+			return {
+				handled = true,
+				action = .Apply_Text_Edit,
+				text_buf = saved_buf,
+				text_style = saved_style,
+			}
+		}
+		if layer.rect_contains(rects.btn_reset, mx, my) {
+			if !theory.text_style_matches_default(popup.text_style, popup.default_text_style) {
+				popup.text_style = popup.default_text_style
+				return {handled = true, action = .Redraw}
+			}
+			popup_close(popup)
+			return {handled = true, action = .Reset_Text_Style}
+		}
+		if popup.text_can_delete && layer.rect_contains(rects.text_remove_btn, mx, my) {
+			popup_close(popup)
+			return {handled = true, action = .Remove_Text}
+		}
+		if layer.rect_contains(rects.btn_cancel, mx, my) {
+			popup_close(popup)
+			return {handled = true, action = .Cancel}
+		}
+		return {handled = true}
+	}
 	if popup.mode == .Phrase_Picker {
 		for i in 0 ..< len(PHRASE_PICKER_KINDS) {
 			if layer.rect_contains(rects.phrase_btns[i], mx, my) {
@@ -658,7 +899,7 @@ popup_picker_or_value_mouse_move :: proc(
 	rects: ^Popup_Rects,
 ) -> Popup_Event_Result {
 	if popup.selecting_text && !popup.style_only {
-		is_y := popup.has_y && popup.focus_y
+		is_y := popup.mode != .Text_Editor && popup.has_y && popup.focus_y
 		ir := is_y ? rects.input_y : rects.input
 		tbuf := is_y ? &popup.input_y : &popup.input
 		caret_ptr := is_y ? &popup.caret_y : &popup.caret
@@ -674,6 +915,43 @@ popup_picker_or_value_mouse_move :: proc(
 			return {handled = true, action = .Redraw}
 		}
 		return {handled = true}
+	}
+	if popup.mode == .Text_Editor {
+		mx := f32(e.x)
+		my := f32(e.y)
+		next_hov := -1
+		if layer.rect_contains(rects.card, mx, my) {
+			for i in 0 ..< 3 {
+				if layer.rect_contains(rects.text_font_btns[i], mx, my) {
+					next_hov = i
+					break
+				}
+			}
+			if next_hov < 0 && layer.rect_contains(rects.text_bold_btn, mx, my) {
+				next_hov = 3
+			}
+			if next_hov < 0 && layer.rect_contains(rects.text_italic_btn, mx, my) {
+				next_hov = 4
+			}
+			if next_hov < 0 {
+				for i in 0 ..< 3 {
+					if layer.rect_contains(rects.text_align_btns[i], mx, my) {
+						next_hov = 5 + i
+						break
+					}
+				}
+			}
+			if next_hov < 0 &&
+			   popup.text_can_delete &&
+			   layer.rect_contains(rects.text_remove_btn, mx, my) {
+				next_hov = 8
+			}
+		}
+		if next_hov != popup.hovered_text_ctrl {
+			popup.hovered_text_ctrl = next_hov
+			return {handled = true, action = .Redraw}
+		}
+		return {}
 	}
 	if popup.mode == .Phrase_Picker {
 		mx := f32(e.x)

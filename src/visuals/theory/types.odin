@@ -64,6 +64,10 @@ SMUFL_METRONOME_QUARTER_UP :: rune(0xECA5)
 MIN_TEMPO_BPM :: f32(20.0)
 MAX_TEMPO_BPM :: f32(320.0)
 
+MIN_TEXT_SIZE_PT :: f32(6.0)
+MAX_TEXT_SIZE_PT :: f32(48.0)
+DEFAULT_CUSTOM_TEXT_SIZE_PT :: f32(11.0)
+
 SMUFL_GLYPHS := [?]rune {
 	SMUFL_G_CLEF,
 	SMUFL_G_CLEF_8VB,
@@ -342,4 +346,24 @@ Instrument_Preset_Spec :: struct {
 	is_grand:  bool,
 	transpose: Transposition_Preset,
 	sound:     Sound_Kind,
+}
+
+Text_Font_Family :: enum u8 {
+	Mono,
+	Serif,
+	Sans,
+}
+
+Text_Align :: enum u8 {
+	Left,
+	Center,
+	Right,
+}
+
+Text_Style :: struct {
+	font:   Text_Font_Family,
+	bold:   bool,
+	italic: bool,
+	align:  Text_Align,
+	size:   f32, // <= 0.0 uses the element's default style
 }

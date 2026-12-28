@@ -452,6 +452,36 @@ is_curve_peak_layout_kind :: proc(kind: Layout_Target_Kind) -> bool {
 	return kind == .Phrase_Peak || kind == .Tie_Peak
 }
 
+DEFAULT_TITLE_STYLE :: theory.Text_Style {
+	font  = .Mono,
+	align = .Center,
+	size  = 20.0,
+}
+
+DEFAULT_SUBTITLE_STYLE :: theory.Text_Style {
+	font  = .Mono,
+	align = .Center,
+	size  = 11.5,
+}
+
+DEFAULT_COMPOSER_STYLE :: theory.Text_Style {
+	font  = .Mono,
+	align = .Right,
+	size  = 10.5,
+}
+
+DEFAULT_PART_HEADER_STYLE :: theory.Text_Style {
+	font  = .Mono,
+	align = .Left,
+	size  = 11.0,
+}
+
+DEFAULT_PART_LABEL_STYLE :: theory.Text_Style {
+	font  = .Mono,
+	align = .Right,
+	size  = 8.5,
+}
+
 is_text_layout_kind :: proc(kind: Layout_Target_Kind) -> bool {
 	#partial switch kind {
 	case .Title_Text,
@@ -459,7 +489,9 @@ is_text_layout_kind :: proc(kind: Layout_Target_Kind) -> bool {
 	     .Composer_Text,
 	     .Part_Header_Text,
 	     .Part_Label_Text,
-	     .Tempo_Mark:
+	     .Tempo_Mark,
+	     .Staff_Text_Mark,
+	     .Page_Text_Mark:
 		return true
 	}
 	return false
@@ -700,6 +732,17 @@ get_text_layout_offset :: proc(s: ^Score, target: Layout_Target) -> ([2]f32, boo
 			return {}, false
 		}
 		return active_tempo_offset_at(s, target.measure_idx), true
+	case .Staff_Text_Mark:
+		if st_ptr, ok := lookup_staff_text(s, target.part_idx, target.staff_idx, target.text_idx);
+		   ok {
+			return st_ptr.offset, true
+		}
+		return {}, false
+	case .Page_Text_Mark:
+		if pt_ptr, ok := lookup_page_text(s, target.text_idx); ok {
+			return pt_ptr.offset, true
+		}
+		return {}, false
 	}
 	return {}, false
 }
@@ -746,8 +789,167 @@ lookup_text_layout_offset_mut :: proc(s: ^Score, target: Layout_Target) -> (^[2]
 		offs := active_tempo_offsets_ptr(s)
 		ensure_vec2_slice_len(offs, target.measure_idx + 1)
 		return &offs[target.measure_idx], true
+	case .Staff_Text_Mark:
+		if st_ptr, ok := lookup_staff_text(s, target.part_idx, target.staff_idx, target.text_idx);
+		   ok {
+			return &st_ptr.offset, true
+		}
+		return nil, false
+	case .Page_Text_Mark:
+		if pt_ptr, ok := lookup_page_text(s, target.text_idx); ok {
+			return &pt_ptr.offset, true
+		}
+		return nil, false
 	}
 	return nil, false
+}
+
+lookup_staff_text :: proc(
+	s: ^Score,
+	part_idx, staff_idx, text_idx: int,
+) -> (
+	^Staff_Text,
+	bool,
+) {
+	if part_idx < 0 || part_idx >= len(s.parts) {
+		return nil, false
+	}
+	part := &s.parts[part_idx]
+	if staff_idx < 0 || staff_idx >= len(part.staves) {
+		return nil, false
+	}
+	staff := &part.staves[staff_idx]
+	if text_idx < 0 || text_idx >= len(staff.texts) || len(staff.texts[text_idx].text) == 0 {
+		return nil, false
+	}
+	return &staff.texts[text_idx], true
+}
+
+lookup_page_text :: proc(s: ^Score, text_idx: int) -> (^Page_Text, bool) {
+	if text_idx < 0 || text_idx >= len(s.page_texts) || len(s.page_texts[text_idx].text) == 0 {
+		return nil, false
+	}
+	return &s.page_texts[text_idx], true
+}
+
+sort_staff_texts :: proc(marks: []Staff_Text) {
+	for i := 1; i < len(marks); i += 1 {
+		cur := marks[i]
+		j := i - 1
+		for j >= 0 {
+			prev := marks[j]
+			if compare_dynamic_pos(prev.measure, prev.beat, cur.measure, cur.beat) <= 0 {
+				break
+			}
+			marks[j + 1] = marks[j]
+			j -= 1
+		}
+		marks[j + 1] = cur
+	}
+}
+
+text_edit_target_default_style :: proc "contextless" (kind: Text_Edit_Kind) -> theory.Text_Style {
+	switch kind {
+	case .None:
+		return theory.default_custom_text_style()
+	case .Title:
+		return DEFAULT_TITLE_STYLE
+	case .Subtitle:
+		return DEFAULT_SUBTITLE_STYLE
+	case .Composer:
+		return DEFAULT_COMPOSER_STYLE
+	case .Part_Header:
+		return DEFAULT_PART_HEADER_STYLE
+	case .Part_Label:
+		return DEFAULT_PART_LABEL_STYLE
+	case .Staff_Text, .Page_Text:
+		return theory.default_custom_text_style()
+	}
+	return theory.default_custom_text_style()
+}
+
+inspect_text_edit_target :: proc(
+	s: ^Score,
+	target: Text_Edit_Target,
+	fallback_new_style: theory.Text_Style = {},
+) -> (
+	cur_text: string,
+	eff_style, def_style: theory.Text_Style,
+	can_delete: bool,
+	ok: bool,
+) {
+	def_style = text_edit_target_default_style(target.kind)
+	switch target.kind {
+	case .None:
+		return "", def_style, def_style, false, false
+	case .Title:
+		return s.title,
+			theory.resolve_text_style(s.title_style, def_style),
+			def_style,
+			len(s.title) > 0,
+			true
+	case .Subtitle:
+		return s.subtitle,
+			theory.resolve_text_style(s.subtitle_style, def_style),
+			def_style,
+			len(s.subtitle) > 0,
+			true
+	case .Composer:
+		return s.composer,
+			theory.resolve_text_style(s.composer_style, def_style),
+			def_style,
+			len(s.composer) > 0,
+			true
+	case .Part_Header:
+		if target.part_idx < 0 || target.part_idx >= len(s.parts) {
+			return "", def_style, def_style, false, false
+		}
+		p := &s.parts[target.part_idx]
+		return p.name,
+			theory.resolve_text_style(p.header_style, def_style),
+			def_style,
+			len(p.name) > 0,
+			true
+	case .Part_Label:
+		if target.part_idx < 0 || target.part_idx >= len(s.parts) {
+			return "", def_style, def_style, false, false
+		}
+		p := &s.parts[target.part_idx]
+		return p.name,
+			theory.resolve_text_style(p.label_style, def_style),
+			def_style,
+			len(p.name) > 0,
+			true
+	case .Staff_Text:
+		if target.is_new {
+			init_st := theory.resolve_text_style(fallback_new_style, def_style)
+			return "", init_st, def_style, false, true
+		}
+		st_ptr, st_ok := lookup_staff_text(s, target.part_idx, target.staff_idx, target.text_idx)
+		if !st_ok {
+			return "", def_style, def_style, false, false
+		}
+		return st_ptr.text,
+			theory.resolve_text_style(st_ptr.style, def_style),
+			def_style,
+			true,
+			true
+	case .Page_Text:
+		if target.is_new {
+			init_st := theory.resolve_text_style(fallback_new_style, def_style)
+			return "", init_st, def_style, false, true
+		}
+		pt_ptr, pt_ok := lookup_page_text(s, target.text_idx)
+		if !pt_ok {
+			return "", def_style, def_style, false, false
+		}
+		return pt_ptr.text,
+			theory.resolve_text_style(pt_ptr.style, def_style),
+			def_style,
+			true,
+			true
+	}
+	return "", def_style, def_style, false, false
 }
 
 lookup_phrase :: proc(

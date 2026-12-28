@@ -199,7 +199,7 @@ wait_events :: proc(w: ^Window, timeout_ms: i32 = -1) -> ([]Event, bool) {
 					key = .Escape
 				case .SPACE:
 					key = .Space
-				case .RETURN, .KP_ENTER:
+				case .RETURN, .RETURN2, .KP_ENTER:
 					key = .Enter
 				case .TAB:
 					key = .Tab
@@ -261,6 +261,8 @@ wait_events :: proc(w: ^Window, timeout_ms: i32 = -1) -> ([]Event, bool) {
 					key = .T
 				case .E:
 					key = .E
+				case .I:
+					key = .I
 				case .P:
 					key = .P
 				case .N:

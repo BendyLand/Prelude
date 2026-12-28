@@ -810,3 +810,242 @@ draw_articulation_cursor :: proc(
 		)
 	}
 }
+
+draw_text_tool_overlay :: proc(
+	l: ^layer.Layer,
+	s: ^Score,
+	layout: ^Score_Layout,
+	fonts: ^layer.Fonts,
+	tool: Editor_Tool,
+	hovered: Text_Edit_Target,
+	drag: Layout_Drag,
+	popup_open, has_mouse: bool,
+	world_pos: [2]f32,
+	hovered_remove: Text_Edit_Target = {},
+) {
+	space := layout.space
+	text_atlas := &fonts.text
+	music_atlas := &fonts.music
+	pad := space * 0.30
+	idle_border := [4]f32{0.20, 0.52, 0.95, 0.36}
+	hot_fill := [4]f32{0.98, 0.74, 0.18, 0.16}
+	hot_border := [4]f32{0.96, 0.68, 0.12, 0.90}
+	rem_fill := [4]f32{0.92, 0.24, 0.22, 0.16}
+	rem_border := [4]f32{0.90, 0.22, 0.20, 0.92}
+
+	draw_frame :: proc(
+		l: ^layer.Layer,
+		box: layer.Rect,
+		pad, space: f32,
+		hot, rem_hot, show_remove: bool,
+		idle_border, hot_fill, hot_border, rem_fill, rem_border: [4]f32,
+	) {
+		r := layer.Rect {
+			x = box.x - pad,
+			y = box.y - pad,
+			w = box.w + pad * 2.0,
+			h = box.h + pad * 2.0,
+		}
+		if rem_hot {
+			layer.draw_rect(l, r, rem_fill)
+		}
+		else if hot {
+			layer.draw_rect(l, r, hot_fill)
+		}
+		bord := rem_hot ? rem_border : (hot ? hot_border : idle_border)
+		layer.draw_rect_outline(l, r, max(0.8, space * 0.14), bord)
+
+		if show_remove {
+			br := text_box_remove_badge_rect(box, space)
+			bg :=
+				rem_hot ? [4]f32{0.84, 0.20, 0.20, 1.0} : (hot ? [4]f32{0.68, 0.20, 0.22, 0.96} : [4]f32{0.34, 0.22, 0.25, 0.85})
+			bb :=
+				rem_hot ? [4]f32{1.0, 0.60, 0.56, 1.0} : (hot ? [4]f32{0.94, 0.44, 0.42, 0.98} : [4]f32{0.62, 0.36, 0.40, 0.90})
+			fg :=
+				(rem_hot || hot) ? [4]f32{1.0, 0.99, 0.99, 1.0} : [4]f32{0.94, 0.88, 0.90, 0.95}
+			layer.draw_rect(l, br, bg)
+			layer.draw_rect_outline(l, br, max(0.75, space * 0.14), bb)
+			cx := br.x + br.w * 0.5
+			cy := br.y + br.h * 0.5
+			arm := br.w * 0.24
+			layer.draw_line(l, cx - arm, cy - arm, cx + arm, cy + arm, max(0.95, space * 0.20), fg)
+			layer.draw_line(l, cx - arm, cy + arm, cx + arm, cy - arm, max(0.95, space * 0.20), fg)
+		}
+	}
+
+	// Highlight active non-empty built-in headers (deleted/empty headers leave no box behind)
+	header_kinds := [3]Text_Edit_Kind{.Title, .Subtitle, .Composer}
+	for hk in header_kinds {
+		tg: Text_Element_Geometry
+		switch hk {
+		case .Title:
+			tg = compute_title_geometry(s, layout, text_atlas, fonts)
+		case .Subtitle:
+			tg = compute_subtitle_geometry(s, layout, text_atlas, fonts)
+		case .Composer:
+			tg = compute_composer_geometry(s, layout, text_atlas, fonts)
+		case .None, .Part_Header, .Part_Label, .Staff_Text, .Page_Text:
+		}
+		hot := !hovered.is_new && hovered.kind == hk
+		rem_hot := hovered_remove.kind == hk
+		if tg.visible {
+			draw_frame(
+				l,
+				tg.box,
+				pad,
+				space,
+				hot,
+				rem_hot,
+				true,
+				idle_border,
+				hot_fill,
+				hot_border,
+				rem_fill,
+				rem_border,
+			)
+		}
+	}
+
+	if iso_idx, is_iso := isolated_part_index(s); is_iso {
+		hot := !hovered.is_new && hovered.kind == .Part_Header && hovered.part_idx == iso_idx
+		rem_hot := hovered_remove.kind == .Part_Header && hovered_remove.part_idx == iso_idx
+		if tg := compute_part_header_geometry(s, layout, text_atlas, fonts); tg.visible {
+			draw_frame(
+				l,
+				tg.box,
+				pad,
+				space,
+				hot,
+				rem_hot,
+				true,
+				idle_border,
+				hot_fill,
+				hot_border,
+				rem_fill,
+				rem_border,
+			)
+		}
+	}
+
+	for _, pt_idx in s.page_texts {
+		if tg := compute_page_text_geometry(s, layout, text_atlas, pt_idx, fonts); tg.visible {
+			hot := !hovered.is_new && hovered.kind == .Page_Text && hovered.text_idx == pt_idx
+			rem_hot := hovered_remove.kind == .Page_Text && hovered_remove.text_idx == pt_idx
+			draw_frame(
+				l,
+				tg.box,
+				pad,
+				space,
+				hot,
+				rem_hot,
+				true,
+				idle_border,
+				hot_fill,
+				hot_border,
+				rem_fill,
+				rem_border,
+			)
+		}
+	}
+
+	p_lo, p_hi := visible_part_range(s)
+	for sys_idx in 0 ..< layout.system_count {
+		for p_idx in p_lo ..< p_hi {
+			hot_lbl :=
+				!hovered.is_new &&
+				hovered.kind == .Part_Label &&
+				hovered.sys_idx == sys_idx &&
+				hovered.part_idx == p_idx
+			rem_lbl :=
+				hovered_remove.kind == .Part_Label &&
+				hovered_remove.sys_idx == sys_idx &&
+				hovered_remove.part_idx == p_idx
+			if tg := compute_part_label_geometry(s, layout, text_atlas, sys_idx, p_idx, fonts);
+			   tg.visible {
+				draw_frame(
+					l,
+					tg.box,
+					pad,
+					space,
+					hot_lbl,
+					rem_lbl,
+					true,
+					idle_border,
+					hot_fill,
+					hot_border,
+					rem_fill,
+					rem_border,
+				)
+			}
+			for &staff, st_idx in s.parts[p_idx].staves {
+				for _, tx_idx in staff.texts {
+					if tg := compute_staff_text_geometry(
+						s,
+						layout,
+						music_atlas,
+						text_atlas,
+						p_idx,
+						st_idx,
+						sys_idx,
+						tx_idx,
+						fonts,
+					); tg.visible {
+						hot :=
+							!hovered.is_new &&
+							hovered.kind == .Staff_Text &&
+							hovered.part_idx == p_idx &&
+							hovered.staff_idx == st_idx &&
+							hovered.text_idx == tx_idx
+						rem_hot :=
+							hovered_remove.kind == .Staff_Text &&
+							hovered_remove.part_idx == p_idx &&
+							hovered_remove.staff_idx == st_idx &&
+							hovered_remove.text_idx == tx_idx
+						draw_frame(
+							l,
+							tg.box,
+							pad,
+							space,
+							hot,
+							rem_hot,
+							true,
+							idle_border,
+							hot_fill,
+							hot_border,
+							rem_fill,
+							rem_border,
+						)
+					}
+				}
+			}
+		}
+	}
+
+	if !has_mouse ||
+	   popup_open ||
+	   drag.active ||
+	   hovered_remove.kind != .None ||
+	   (hovered.kind != .None && !hovered.is_new) {
+		return
+	}
+
+	// Ghost text insertion I-beam + sample preview at cursor
+	eff_style := theory.resolve_text_style(tool.text_style, theory.default_custom_text_style())
+	prev_atlas := layer.resolve_style_atlas(fonts, eff_style)
+	ghost_col := [4]f32{0.18, 0.48, 0.92, 0.65}
+	beam_h := max(space * 2.0, eff_style.size * 1.1)
+	bx := world_pos.x
+	by := world_pos.y
+	layer.draw_rect(l, bx - 0.6, by - beam_h * 0.8, 1.2, beam_h, ghost_col)
+	layer.draw_rect(l, bx - 2.6, by - beam_h * 0.8, 5.2, 1.1, ghost_col)
+	layer.draw_rect(l, bx - 2.6, by + beam_h * 0.2 - 1.1, 5.2, 1.1, ghost_col)
+	layer.draw_text(
+		l,
+		prev_atlas,
+		"Text",
+		bx + 4.0,
+		by,
+		eff_style.size,
+		{0.18, 0.48, 0.92, 0.48},
+	)
+}

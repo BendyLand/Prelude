@@ -31,9 +31,13 @@ compute_popup_rects :: proc(
 	is_artic := popup.mode == .Articulation_Picker
 	is_phrase := popup.mode == .Phrase_Picker
 	is_parts := popup.mode == .Parts_Picker
-	card_w := is_parts ? POPUP_CARD_W_PARTS : POPUP_CARD_W
+	is_text_ed := popup.mode == .Text_Editor
+	card_w := is_text_ed ? POPUP_CARD_W_TEXT : (is_parts ? POPUP_CARD_W_PARTS : POPUP_CARD_W)
 	card_h: f32
-	if is_parts {
+	if is_text_ed {
+		card_h = POPUP_CARD_H_TEXT
+	}
+	else if is_parts {
 		vis_rows := popup.part_count > 1 ? min(popup.part_count, PARTS_VISIBLE_ROWS) : 1
 		list_y0_rel: f32 = popup.part_count > 1 ? 78.0 : 48.0
 		list_bot_rel := list_y0_rel + f32(vis_rows) * 29.0 - 3.0
@@ -88,7 +92,36 @@ compute_popup_rects :: proc(
 		btn_reset  = {cx + 98.0, action_y, 80.0, 26.0},
 		btn_cancel = {cx + 184.0, action_y, 82.0, 26.0},
 	}
-	if is_parts {
+	if is_text_ed {
+		rects.input = {cx + 10.0, cy + 32.0, card_w - 20.0, 28.0}
+		row2_y := cy + 68.0
+		for i in 0 ..< 3 {
+			rects.text_font_btns[i] = {cx + 10.0 + f32(i) * 64.0, row2_y, 60.0, 25.0}
+		}
+		rects.text_bold_btn = {cx + 210.0, row2_y, 50.0, 25.0}
+		rects.text_italic_btn = {cx + 264.0, row2_y, 50.0, 25.0}
+
+		row3_y := cy + 100.0
+		rects.text_size_dec = {cx + 10.0, row3_y, 25.0, 25.0}
+		rects.text_size_box = {cx + 38.0, row3_y, 68.0, 25.0}
+		rects.text_size_inc = {cx + 109.0, row3_y, 25.0, 25.0}
+		for i in 0 ..< 3 {
+			rects.text_align_btns[i] = {cx + 148.0 + f32(i) * 57.0, row3_y, 52.0, 25.0}
+		}
+		rects.text_preview_box = {cx + 10.0, cy + 132.0, card_w - 20.0, 28.0}
+		if popup.text_can_delete {
+			rects.btn_apply = {cx + 10.0, cy + 168.0, 71.5, 26.0}
+			rects.btn_reset = {cx + 87.5, cy + 168.0, 71.5, 26.0}
+			rects.text_remove_btn = {cx + 165.0, cy + 168.0, 71.5, 26.0}
+			rects.btn_cancel = {cx + 242.5, cy + 168.0, 71.5, 26.0}
+		}
+		else {
+			rects.btn_apply = {cx + 10.0, cy + 168.0, 96.0, 26.0}
+			rects.btn_reset = {cx + 114.0, cy + 168.0, 96.0, 26.0}
+			rects.btn_cancel = {cx + 218.0, cy + 168.0, 96.0, 26.0}
+		}
+	}
+	else if is_parts {
 		vis_rows := popup.part_count > 1 ? min(popup.part_count, PARTS_VISIBLE_ROWS) : 1
 		has_scroll := popup.part_count > PARTS_VISIBLE_ROWS
 		scroll_pad: f32 = has_scroll ? 8.0 : 0.0
@@ -462,11 +495,34 @@ popup_cut_to_clipboard :: proc(popup: ^Layout_Popup) -> bool {
 	return false
 }
 
+popup_insert_ascii_bytes :: proc(popup: ^Layout_Popup, src: []u8) -> bool {
+	if len(src) == 0 {
+		return false
+	}
+	tbuf := &popup.input
+	caret_ptr := &popup.caret
+	anchor_ptr := &popup.sel_anchor
+	changed := false
+	if lo, hi, has_sel := sel_range_bounds(anchor_ptr^, caret_ptr^, tbuf.len); has_sel {
+		changed = layer.text_buf_delete_range(tbuf, lo, hi)
+		caret_ptr^ = lo
+		anchor_ptr^ = lo
+	}
+	if layer.text_buf_insert_ascii(tbuf, caret_ptr, src) {
+		anchor_ptr^ = caret_ptr^
+		changed = true
+	}
+	return changed
+}
+
 popup_paste_from_clipboard :: proc(popup: ^Layout_Popup) -> bool {
 	clip_buf: [layer.TEXT_BUF_MAX]u8
 	n := win.get_clipboard_text(clip_buf[:])
 	if n <= 0 {
 		return false
+	}
+	if popup.mode == .Text_Editor {
+		return popup_insert_ascii_bytes(popup, clip_buf[:n])
 	}
 	return popup_insert_numeric_bytes(popup, clip_buf[:n])
 }

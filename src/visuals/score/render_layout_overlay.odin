@@ -950,6 +950,49 @@ draw_layout_overlay :: proc(
 						draw_handle_box(l, pg.peak_x, pg.peak_y, h_sz, border_thick, fill, bord)
 					}
 				}
+				// Staff-anchored custom text reposition handles
+				for st_mark, tx_idx in staff.texts {
+					if tg := compute_staff_text_geometry(
+						s,
+						layout,
+						atlas,
+						text_atlas,
+						p_idx,
+						s_idx,
+						sys_idx,
+						tx_idx,
+					); tg.visible {
+						st_active :=
+							(drag.active &&
+								drag.target.kind == .Staff_Text_Mark &&
+								drag.target.part_idx == p_idx &&
+								drag.target.staff_idx == s_idx &&
+								drag.target.text_idx == tx_idx) ||
+							(popup_target.kind == .Staff_Text_Mark &&
+									popup_target.part_idx == p_idx &&
+									popup_target.staff_idx == s_idx &&
+									popup_target.text_idx == tx_idx) ||
+							(!drag.active &&
+									hovered.kind == .Staff_Text_Mark &&
+									hovered.part_idx == p_idx &&
+									hovered.staff_idx == s_idx &&
+									hovered.text_idx == tx_idx)
+						draw_text_layout_handle(
+							l,
+							tg,
+							space,
+							border_thick,
+							st_active,
+							has_vec2_offset(st_mark.offset),
+							idle_fill,
+							idle_border,
+							custom_fill,
+							custom_border,
+							hot_fill,
+							hot_border,
+						)
+					}
+				}
 				flat_s += 1
 			}
 
@@ -1091,6 +1134,30 @@ draw_layout_overlay :: proc(
 				border_thick,
 				active,
 				has_vec2_offset(s.parts[iso_idx].header_offset),
+				idle_fill,
+				idle_border,
+				custom_fill,
+				custom_border,
+				hot_fill,
+				hot_border,
+			)
+		}
+	}
+	for pt_mark, pt_idx in s.page_texts {
+		if tg := compute_page_text_geometry(s, layout, text_atlas, pt_idx); tg.visible {
+			active :=
+				(drag.active &&
+					drag.target.kind == .Page_Text_Mark &&
+					drag.target.text_idx == pt_idx) ||
+				(popup_target.kind == .Page_Text_Mark && popup_target.text_idx == pt_idx) ||
+				(!drag.active && hovered.kind == .Page_Text_Mark && hovered.text_idx == pt_idx)
+			draw_text_layout_handle(
+				l,
+				tg,
+				space,
+				border_thick,
+				active,
+				has_vec2_offset(pt_mark.offset),
 				idle_fill,
 				idle_border,
 				custom_fill,

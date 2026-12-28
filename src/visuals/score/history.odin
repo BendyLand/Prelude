@@ -23,6 +23,9 @@ clone_score :: proc(src: ^Score) -> Score {
 		title_offset    = src.title_offset,
 		subtitle_offset = src.subtitle_offset,
 		composer_offset = src.composer_offset,
+		title_style     = src.title_style,
+		subtitle_style  = src.subtitle_style,
+		composer_style  = src.composer_style,
 		page            = src.page,
 		breaks          = clone_slice_to_dynamic(src.breaks[:]),
 		start_barline   = src.start_barline,
@@ -37,6 +40,18 @@ clone_score :: proc(src: ^Score) -> Score {
 		isolate_part    = src.isolate_part,
 		active_part     = src.active_part,
 	}
+	if len(src.page_texts) > 0 {
+		dst.page_texts = make([dynamic]Page_Text, len(src.page_texts))
+		for &spt, pt_i in src.page_texts {
+			dst.page_texts[pt_i] = Page_Text {
+				text     = len(spt.text) > 0 ? strings.clone(spt.text) : "",
+				page_idx = spt.page_idx,
+				pos      = spt.pos,
+				offset   = spt.offset,
+				style    = spt.style,
+			}
+		}
+	}
 	if len(src.parts) > 0 {
 		dst.parts = make([dynamic]Part, len(src.parts))
 		for &sp, p_i in src.parts {
@@ -48,7 +63,9 @@ clone_score :: proc(src: ^Score) -> Score {
 				measure_weights = clone_slice_to_dynamic(sp.measure_weights[:]),
 				sys_widths      = clone_slice_to_dynamic(sp.sys_widths[:]),
 				header_offset   = sp.header_offset,
+				header_style    = sp.header_style,
 				label_offsets   = clone_slice_to_dynamic(sp.label_offsets[:]),
+				label_style     = sp.label_style,
 				tempo_offsets   = clone_slice_to_dynamic(sp.tempo_offsets[:]),
 				staff_gaps      = clone_slice_to_dynamic(sp.staff_gaps[:]),
 				sys_y_offsets   = clone_slice_to_dynamic(sp.sys_y_offsets[:]),
@@ -60,6 +77,18 @@ clone_score :: proc(src: ^Score) -> Score {
 						clef     = ss.clef,
 						dynamics = clone_slice_to_dynamic(ss.dynamics[:]),
 						phrases  = clone_slice_to_dynamic(ss.phrases[:]),
+					}
+					if len(ss.texts) > 0 {
+						ds.texts = make([dynamic]Staff_Text, len(ss.texts))
+						for &sst, tx_i in ss.texts {
+							ds.texts[tx_i] = Staff_Text {
+								text    = len(sst.text) > 0 ? strings.clone(sst.text) : "",
+								measure = sst.measure,
+								beat    = sst.beat,
+								offset  = sst.offset,
+								style   = sst.style,
+							}
+						}
 					}
 					if len(ss.measures) > 0 {
 						ds.measures = make([dynamic]Staff_Measure, len(ss.measures))

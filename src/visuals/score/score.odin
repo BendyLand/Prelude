@@ -82,9 +82,13 @@ destroy_part :: proc(part: ^Part) {
 		for &m in staff.measures {
 			destroy_measure(&m)
 		}
+		for &st in staff.texts {
+			delete(st.text)
+		}
 		delete(staff.measures)
 		delete(staff.dynamics)
 		delete(staff.phrases)
+		delete(staff.texts)
 	}
 	delete(part.staves)
 	delete(part.breaks)
@@ -105,7 +109,11 @@ destroy_score :: proc(s: ^Score) {
 	for &part in s.parts {
 		destroy_part(&part)
 	}
+	for &pt in s.page_texts {
+		delete(pt.text)
+	}
 	delete(s.parts)
+	delete(s.page_texts)
 	delete(s.breaks)
 	delete(s.barlines)
 	delete(s.measure_weights)
@@ -178,6 +186,14 @@ clear_measures_range :: proc(
 					pm := staff.phrases[p_i]
 					if pm.start_measure >= start_measure && pm.start_measure <= end_measure {
 						ordered_remove(&staff.phrases, p_i)
+						changed = true
+					}
+				}
+				for t_i := len(staff.texts) - 1; t_i >= 0; t_i -= 1 {
+					st := staff.texts[t_i]
+					if st.measure >= start_measure && st.measure <= end_measure {
+						delete(st.text)
+						ordered_remove(&staff.texts, t_i)
 						changed = true
 					}
 				}
@@ -298,6 +314,15 @@ clear_selection_range :: proc(s: ^Score, sel: Selection) -> bool {
 						changed = true
 					}
 				}
+				for t_i := len(staff.texts) - 1; t_i >= 0; t_i -= 1 {
+					st := staff.texts[t_i]
+					if compare_dynamic_pos(st.measure, st.beat, m_lo, start_b) >= 0 &&
+					   compare_dynamic_pos(st.measure, st.beat, m_hi, end_b) < 0 {
+						delete(st.text)
+						ordered_remove(&staff.texts, t_i)
+						changed = true
+					}
+				}
 				if sanitize_staff_ties(&staff) {
 					changed = true
 				}
@@ -344,6 +369,11 @@ insert_measure :: proc(s: ^Score, at_idx: int) -> bool {
 				}
 				if pm.end_measure >= insert_at {
 					pm.end_measure += 1
+				}
+			}
+			for &st in staff.texts {
+				if st.measure >= insert_at {
+					st.measure += 1
 				}
 			}
 			sanitize_staff_ties(&staff)
@@ -452,6 +482,16 @@ remove_measure :: proc(s: ^Score, at_idx: int) -> bool {
 				}
 				else if pm.end_measure > at_idx {
 					pm.end_measure -= 1
+				}
+			}
+			for t_i := len(staff.texts) - 1; t_i >= 0; t_i -= 1 {
+				st := &staff.texts[t_i]
+				if st.measure == at_idx {
+					delete(st.text)
+					ordered_remove(&staff.texts, t_i)
+				}
+				else if st.measure > at_idx {
+					st.measure -= 1
 				}
 			}
 			sanitize_staff_ties(&staff)

@@ -12,7 +12,10 @@ reset_editor_interaction :: proc(s: ^score.Score, drag: ^Drag_State) {
 	score.cancel_phrase_drag(&drag.phrase_drag)
 	popup_close(&drag.popup)
 	drag.popup_target = {}
+	drag.popup_text_target = {}
 	drag.popup_style_target = .None
+	drag.text_click_pending = false
+	drag.text_click_target = {}
 	drag.left_down = false
 	drag.marquee = false
 	drag.erasing = false
@@ -213,6 +216,18 @@ open_target_popup :: proc(
 				"Tempo Mark (Bar %d)",
 				target.measure_idx + 1,
 			)
+		case .Staff_Text_Mark:
+			title_str = fmt.bprintf(
+				title_buf[:],
+				"Staff Text Offset (Bar %d)",
+				target.measure_idx + 1,
+			)
+		case .Page_Text_Mark:
+			title_str = fmt.bprintf(
+				title_buf[:],
+				"Page Text Offset (Page %d)",
+				target.page_idx + 1,
+			)
 		}
 	}
 	else if is_phr {
@@ -344,6 +359,64 @@ open_target_popup :: proc(
 		metrics.max_val_y,
 		is_dyn || is_phr || is_txt || is_peak || is_staff_pos || is_note_mark,
 		unit_lbl,
+	)
+	return true
+}
+
+open_text_editor_popup :: proc(
+	drag: ^Drag_State,
+	s: ^score.Score,
+	tool: ^score.Editor_Tool,
+	target: score.Text_Edit_Target,
+) -> bool {
+	cur_text, eff_style, def_style, can_del, ok := score.inspect_text_edit_target(
+		s,
+		target,
+		tool.text_style,
+	)
+	if !ok {
+		return false
+	}
+	score.cancel_layout_drag(s, &drag.layout)
+	drag.text_click_pending = false
+	drag.popup_target = {}
+	drag.popup_style_target = .None
+	drag.popup_text_target = target
+
+	title_buf: [64]u8
+	title_str: string
+	switch target.kind {
+	case .None:
+		return false
+	case .Title:
+		title_str = "Edit Title & Style"
+	case .Subtitle:
+		title_str = "Edit Subtitle & Style"
+	case .Composer:
+		title_str = "Edit Composer & Style"
+	case .Part_Header, .Part_Label:
+		title_str = fmt.bprintf(title_buf[:], "Edit Part %d Name & Style", target.part_idx + 1)
+	case .Staff_Text:
+		title_str = fmt.bprintf(
+			title_buf[:],
+			target.is_new ? "Add Staff Text (Bar %d)" : "Edit Staff Text (Bar %d)",
+			target.measure_idx + 1,
+		)
+	case .Page_Text:
+		title_str = fmt.bprintf(
+			title_buf[:],
+			target.is_new ? "Add Page Text (Page %d)" : "Edit Page Text (Page %d)",
+			target.page_idx + 1,
+		)
+	}
+	popup_open_text_editor(
+		&drag.popup,
+		title_str,
+		cur_text,
+		eff_style,
+		def_style,
+		can_del,
+		target.world_pos,
 	)
 	return true
 }
@@ -1027,6 +1100,32 @@ apply_popup_event_result :: proc(
 			}
 		}
 		res.redraw = true
+	case .Apply_Text_Edit:
+		txt_target := drag.popup_text_target
+		drag.popup_text_target = {}
+		tbuf := pres.text_buf
+		raw_str := layer.text_buf_str(&tbuf)
+		if txt_target.kind == .Staff_Text || txt_target.kind == .Page_Text {
+			tool.text_style = pres.text_style
+		}
+		if score.apply_text_edit_target(s, txt_target, raw_str, pres.text_style) {
+			res.score_dirty = true
+		}
+		res.redraw = true
+	case .Reset_Text_Style:
+		txt_target := drag.popup_text_target
+		drag.popup_text_target = {}
+		if score.reset_text_edit_target_style(s, txt_target) {
+			res.score_dirty = true
+		}
+		res.redraw = true
+	case .Remove_Text:
+		txt_target := drag.popup_text_target
+		drag.popup_text_target = {}
+		if score.remove_text_edit_target(s, txt_target) {
+			res.score_dirty = true
+		}
+		res.redraw = true
 	case .Select_Part_View:
 		skip_history^ = true
 		if score.set_active_part_view(s, pres.selected_part_view) {
@@ -1105,6 +1204,7 @@ apply_popup_event_result :: proc(
 		res.redraw = true
 	case .Cancel:
 		drag.popup_target = {}
+		drag.popup_text_target = {}
 		drag.popup_style_target = .None
 		res.redraw = true
 	case .Apply:
@@ -1121,6 +1221,7 @@ apply_popup_event_result :: proc(
 			res.score_dirty = true
 		}
 		drag.popup_target = {}
+		drag.popup_text_target = {}
 		drag.popup_style_target = .None
 		res.redraw = true
 	case .Reset:
@@ -1129,19 +1230,51 @@ apply_popup_event_result :: proc(
 			res.score_dirty = true
 		}
 		drag.popup_target = {}
+		drag.popup_text_target = {}
 		drag.popup_style_target = .None
 		res.redraw = true
 	case .Outside_Right_Click:
 		drag.popup_target = {}
+		drag.popup_text_target = {}
 		drag.popup_style_target = .None
-		if tool.mode == .Layout &&
-		   pres.click_pos.y > layer.TOOLBAR_H &&
-		   pres.click_pos.y < win_h - layer.STATUS_H {
+		if pres.click_pos.y > layer.TOOLBAR_H && pres.click_pos.y < win_h - layer.STATUS_H {
 			layout := score.compute_score_layout(s, &fonts.music)
 			world := layer.screen_to_world(cam^, win_w, win_h, pres.click_pos)
-			box_target := score.hit_test_layout_box(s, &layout, &fonts.music, world, &fonts.text)
-			if box_target.kind != .None {
-				open_target_popup(drag, s, &layout, &fonts.music, box_target, &fonts.text)
+			opened := false
+			if tool.mode == .Layout {
+				box_target := score.hit_test_layout_box(
+					s,
+					&layout,
+					&fonts.music,
+					world,
+					&fonts.text,
+				)
+				if box_target.kind != .None &&
+				   box_target.kind != .Staff_Text_Mark &&
+				   box_target.kind != .Page_Text_Mark {
+					opened = open_target_popup(
+						drag,
+						s,
+						&layout,
+						&fonts.music,
+						box_target,
+						&fonts.text,
+					)
+				}
+			}
+			if !opened {
+				et, _ := score.resolve_text_edit_target(
+					s,
+					&layout,
+					fonts,
+					world,
+					false,
+					tool.mode == .Text,
+				)
+				if et.kind != .None {
+					skip_history^ = true
+					open_text_editor_popup(drag, s, tool, et)
+				}
 			}
 		}
 		res.redraw = true

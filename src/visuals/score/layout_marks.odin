@@ -1139,20 +1139,57 @@ header_page_bounds :: proc(s: ^Score, layout: ^Score_Layout) -> (span_w, max_x, 
 	return span_w, max_x, max_y
 }
 
+@(private = "file")
+resolve_score_text_atlas :: proc(
+	fonts: ^layer.Fonts,
+	fallback_atlas: ^layer.Glyph_Atlas,
+	style: theory.Text_Style,
+) -> ^layer.Glyph_Atlas {
+	if fonts != nil {
+		return layer.resolve_style_atlas(fonts, style)
+	}
+	return fallback_atlas
+}
+
+@(private = "file")
+aligned_header_base_x :: proc "contextless" (
+	align: theory.Text_Align,
+	text_w, span_w, margin_left, margin_right: f32,
+) -> f32 {
+	switch align {
+	case .Left:
+		return margin_left
+	case .Center:
+		return max(margin_left, (span_w - text_w) * 0.5)
+	case .Right:
+		return max(margin_left, span_w - margin_right - text_w)
+	}
+	return margin_left
+}
+
 compute_title_geometry :: proc(
 	s: ^Score,
 	layout: ^Score_Layout,
 	text_atlas: ^layer.Glyph_Atlas,
+	fonts: ^layer.Fonts = nil,
 ) -> Text_Element_Geometry {
 	if len(s.title) == 0 {
 		return {}
 	}
-	em: f32 = 20.0
-	tw := measure_text_safe(text_atlas, s.title, em)
+	eff := theory.resolve_text_style(s.title_style, DEFAULT_TITLE_STYLE)
+	chosen_atlas := resolve_score_text_atlas(fonts, text_atlas, eff)
+	em := eff.size
+	tw := measure_text_safe(chosen_atlas, s.title, em)
 	span_w, max_x, max_y := header_page_bounds(s, layout)
-	base_x := max(s.page.margin_left, (span_w - tw) * 0.5)
+	base_x := aligned_header_base_x(
+		eff.align,
+		tw,
+		span_w,
+		s.page.margin_left,
+		s.page.margin_right,
+	)
 	base_y := s.page.margin_top * 0.65
-	asc, desc := text_ascent_descent_safe(text_atlas)
+	asc, desc := text_ascent_descent_safe(chosen_atlas)
 	return make_text_element_geometry(
 		base_x,
 		base_y,
@@ -1173,16 +1210,25 @@ compute_subtitle_geometry :: proc(
 	s: ^Score,
 	layout: ^Score_Layout,
 	text_atlas: ^layer.Glyph_Atlas,
+	fonts: ^layer.Fonts = nil,
 ) -> Text_Element_Geometry {
 	if len(s.subtitle) == 0 {
 		return {}
 	}
-	em: f32 = 11.5
-	sw := measure_text_safe(text_atlas, s.subtitle, em)
+	eff := theory.resolve_text_style(s.subtitle_style, DEFAULT_SUBTITLE_STYLE)
+	chosen_atlas := resolve_score_text_atlas(fonts, text_atlas, eff)
+	em := eff.size
+	sw := measure_text_safe(chosen_atlas, s.subtitle, em)
 	span_w, max_x, max_y := header_page_bounds(s, layout)
-	base_x := max(s.page.margin_left, (span_w - sw) * 0.5)
+	base_x := aligned_header_base_x(
+		eff.align,
+		sw,
+		span_w,
+		s.page.margin_left,
+		s.page.margin_right,
+	)
 	base_y := s.page.margin_top * 0.65 + 16.0
-	asc, desc := text_ascent_descent_safe(text_atlas)
+	asc, desc := text_ascent_descent_safe(chosen_atlas)
 	return make_text_element_geometry(
 		base_x,
 		base_y,
@@ -1203,16 +1249,25 @@ compute_composer_geometry :: proc(
 	s: ^Score,
 	layout: ^Score_Layout,
 	text_atlas: ^layer.Glyph_Atlas,
+	fonts: ^layer.Fonts = nil,
 ) -> Text_Element_Geometry {
 	if len(s.composer) == 0 {
 		return {}
 	}
-	em: f32 = 10.5
-	cw := measure_text_safe(text_atlas, s.composer, em)
+	eff := theory.resolve_text_style(s.composer_style, DEFAULT_COMPOSER_STYLE)
+	chosen_atlas := resolve_score_text_atlas(fonts, text_atlas, eff)
+	em := eff.size
+	cw := measure_text_safe(chosen_atlas, s.composer, em)
 	span_w, max_x, max_y := header_page_bounds(s, layout)
-	base_x := max(s.page.margin_left, span_w - s.page.margin_right - cw)
+	base_x := aligned_header_base_x(
+		eff.align,
+		cw,
+		span_w,
+		s.page.margin_left,
+		s.page.margin_right,
+	)
 	base_y := layout.first_staff_y - layout.space * 2.2
-	asc, desc := text_ascent_descent_safe(text_atlas)
+	asc, desc := text_ascent_descent_safe(chosen_atlas)
 	return make_text_element_geometry(
 		base_x,
 		base_y,
@@ -1233,17 +1288,26 @@ compute_part_header_geometry :: proc(
 	s: ^Score,
 	layout: ^Score_Layout,
 	text_atlas: ^layer.Glyph_Atlas,
+	fonts: ^layer.Fonts = nil,
 ) -> Text_Element_Geometry {
 	iso_idx, is_iso := isolated_part_index(s)
 	if !is_iso || len(s.parts[iso_idx].name) == 0 {
 		return {}
 	}
-	em: f32 = 11.0
-	pw := measure_text_safe(text_atlas, s.parts[iso_idx].name, em)
-	_, max_x, max_y := header_page_bounds(s, layout)
-	base_x := s.page.margin_left
+	eff := theory.resolve_text_style(s.parts[iso_idx].header_style, DEFAULT_PART_HEADER_STYLE)
+	chosen_atlas := resolve_score_text_atlas(fonts, text_atlas, eff)
+	em := eff.size
+	pw := measure_text_safe(chosen_atlas, s.parts[iso_idx].name, em)
+	span_w, max_x, max_y := header_page_bounds(s, layout)
+	base_x := aligned_header_base_x(
+		eff.align,
+		pw,
+		span_w,
+		s.page.margin_left,
+		s.page.margin_right,
+	)
 	base_y := layout.first_staff_y - layout.space * 2.2
-	asc, desc := text_ascent_descent_safe(text_atlas)
+	asc, desc := text_ascent_descent_safe(chosen_atlas)
 	return make_text_element_geometry(
 		base_x,
 		base_y,
@@ -1265,6 +1329,7 @@ compute_part_label_geometry :: proc(
 	layout: ^Score_Layout,
 	text_atlas: ^layer.Glyph_Atlas,
 	sys_idx, part_idx: int,
+	fonts: ^layer.Fonts = nil,
 ) -> Text_Element_Geometry {
 	_, is_iso := isolated_part_index(s)
 	if is_iso ||
@@ -1289,22 +1354,32 @@ compute_part_label_geometry :: proc(
 	part_bot_y :=
 		staff_y_in_system(layout, sys_idx, first_flat + part_staff_count - 1) + layout.staff_h
 
+	eff := theory.resolve_text_style(part.label_style, DEFAULT_PART_LABEL_STYLE)
+	chosen_atlas := resolve_score_text_atlas(fonts, text_atlas, eff)
 	abbr_buf: [32]u8
 	label := sys_idx == 0 ? part.name : theory.abbreviate_part_name(part.name, abbr_buf[:])
-	name_em: f32 = sys_idx == 0 ? 8.5 : 8.0
-	nw := measure_text_safe(text_atlas, label, name_em)
+	name_em: f32 = sys_idx == 0 ? eff.size : max(6.0, eff.size * (8.0 / 8.5))
+	nw := measure_text_safe(chosen_atlas, label, name_em)
 	right_edge := sys.x - (part_staff_count > 1 ? space * 1.2 : space * 0.8)
 	min_label_x := sys.page_x + 6.0
-	base_x := max(min_label_x, right_edge - nw)
+	base_x: f32
+	switch eff.align {
+	case .Left:
+		base_x = min_label_x
+	case .Center:
+		base_x = max(min_label_x, (min_label_x + right_edge - nw) * 0.5)
+	case .Right:
+		base_x = max(min_label_x, right_edge - nw)
+	}
 	base_y := text_baseline_in_band_safe(
-		text_atlas,
+		chosen_atlas,
 		part_top_y,
 		part_bot_y - part_top_y,
 		name_em,
 	)
 	off := part_label_offset_at(part, sys_idx)
 	disp_w := has_vec2_offset(off) ? nw : min(nw, max(space, right_edge - min_label_x))
-	asc, desc := text_ascent_descent_safe(text_atlas)
+	asc, desc := text_ascent_descent_safe(chosen_atlas)
 	return make_text_element_geometry(
 		base_x,
 		base_y,
@@ -1318,6 +1393,141 @@ compute_part_label_geometry :: proc(
 		sys.x + sys.staff_w - 4.0,
 		max(4.0, sys.y - space * 12.0),
 		sys.y + layout.system_h + space * 12.0,
+	)
+}
+
+text_box_remove_badge_rect :: proc "contextless" (box: layer.Rect, space: f32) -> layer.Rect {
+	pad := space * 0.30
+	sz := max(8.0, space * 1.60)
+	fx1 := box.x + box.w + pad
+	fy0 := box.y - pad
+	return layer.Rect {
+		x = fx1 - sz * 0.38,
+		y = fy0 - sz * 0.62,
+		w = sz,
+		h = sz,
+	}
+}
+
+compute_staff_text_geometry :: proc(
+	s: ^Score,
+	layout: ^Score_Layout,
+	music_atlas: ^layer.Glyph_Atlas,
+	text_atlas: ^layer.Glyph_Atlas,
+	part_idx, staff_idx, sys_idx, text_idx: int,
+	fonts: ^layer.Fonts = nil,
+) -> Text_Element_Geometry {
+	if sys_idx < 0 || sys_idx >= layout.system_count {
+		return {}
+	}
+	st_ptr, st_ok := lookup_staff_text(s, part_idx, staff_idx, text_idx)
+	if !st_ok {
+		return {}
+	}
+	sys := layout.systems[sys_idx]
+	if st_ptr.measure < sys.start_measure || st_ptr.measure >= sys.end_measure {
+		return {}
+	}
+	flat_s, flat_ok := staff_flat_index(s, part_idx, staff_idx)
+	if !flat_ok {
+		return {}
+	}
+	eff := theory.resolve_text_style(st_ptr.style, theory.default_custom_text_style())
+	chosen_atlas := resolve_score_text_atlas(fonts, text_atlas, eff)
+	em := eff.size
+	tw := measure_text_safe(chosen_atlas, st_ptr.text, em)
+	anchor_x := staff_beat_to_world_x(
+		s,
+		layout,
+		music_atlas,
+		part_idx,
+		staff_idx,
+		sys_idx,
+		st_ptr.measure,
+		st_ptr.beat,
+		false,
+	)
+	base_x := anchor_x
+	if eff.align == .Center {
+		base_x = anchor_x - tw * 0.5
+	}
+	else if eff.align == .Right {
+		base_x = anchor_x - tw
+	}
+	staff_y := staff_y_in_system(layout, sys_idx, flat_s)
+	base_y := staff_y - layout.space * 1.6
+	asc, desc := text_ascent_descent_safe(chosen_atlas)
+	px := f32(sys.page_idx) * layout.page_step_x
+	py := f32(sys.page_idx) * layout.page_step_y
+	pw := layout.view_mode == .Scroll ? layout.sheet_w : s.page.width_pt
+	ph := layout.view_mode == .Scroll ? layout.sheet_h : s.page.height_pt
+	return make_text_element_geometry(
+		base_x,
+		base_y,
+		st_ptr.offset,
+		layout.space,
+		tw,
+		asc * em,
+		-desc * em,
+		false,
+		px + 4.0,
+		px + pw - 4.0,
+		py + 4.0,
+		py + ph - 4.0,
+	)
+}
+
+compute_page_text_geometry :: proc(
+	s: ^Score,
+	layout: ^Score_Layout,
+	text_atlas: ^layer.Glyph_Atlas,
+	text_idx: int,
+	fonts: ^layer.Fonts = nil,
+) -> Text_Element_Geometry {
+	pt_ptr, pt_ok := lookup_page_text(s, text_idx)
+	if !pt_ok {
+		return {}
+	}
+	page_cnt := max(1, layout.page_count)
+	if layout.view_mode == .Scroll {
+		if pt_ptr.page_idx != 0 {
+			return {}
+		}
+	}
+	else if pt_ptr.page_idx < 0 || pt_ptr.page_idx >= page_cnt {
+		return {}
+	}
+	eff := theory.resolve_text_style(pt_ptr.style, theory.default_custom_text_style())
+	chosen_atlas := resolve_score_text_atlas(fonts, text_atlas, eff)
+	em := eff.size
+	tw := measure_text_safe(chosen_atlas, pt_ptr.text, em)
+	px := f32(pt_ptr.page_idx) * layout.page_step_x
+	py := f32(pt_ptr.page_idx) * layout.page_step_y
+	pw := layout.view_mode == .Scroll ? layout.sheet_w : s.page.width_pt
+	ph := layout.view_mode == .Scroll ? layout.sheet_h : s.page.height_pt
+	anchor_x := px + pt_ptr.pos.x
+	base_x := anchor_x
+	if eff.align == .Center {
+		base_x = anchor_x - tw * 0.5
+	}
+	else if eff.align == .Right {
+		base_x = anchor_x - tw
+	}
+	base_y := py + pt_ptr.pos.y
+	asc, desc := text_ascent_descent_safe(chosen_atlas)
+	return make_text_element_geometry(
+		base_x,
+		base_y,
+		pt_ptr.offset,
+		layout.space,
+		tw,
+		asc * em,
+		-desc * em,
+		false,
+		px + 4.0,
+		px + pw - 4.0,
+		py + 4.0,
+		py + ph - 4.0,
 	)
 }
 
@@ -1385,16 +1595,17 @@ compute_text_layout_geometry :: proc(
 	music_atlas: ^layer.Glyph_Atlas,
 	text_atlas: ^layer.Glyph_Atlas,
 	target: Layout_Target,
+	fonts: ^layer.Fonts = nil,
 ) -> Text_Element_Geometry {
 	#partial switch target.kind {
 	case .Title_Text:
-		return compute_title_geometry(s, layout, text_atlas)
+		return compute_title_geometry(s, layout, text_atlas, fonts)
 	case .Subtitle_Text:
-		return compute_subtitle_geometry(s, layout, text_atlas)
+		return compute_subtitle_geometry(s, layout, text_atlas, fonts)
 	case .Composer_Text:
-		return compute_composer_geometry(s, layout, text_atlas)
+		return compute_composer_geometry(s, layout, text_atlas, fonts)
 	case .Part_Header_Text:
-		return compute_part_header_geometry(s, layout, text_atlas)
+		return compute_part_header_geometry(s, layout, text_atlas, fonts)
 	case .Part_Label_Text:
 		return compute_part_label_geometry(
 			s,
@@ -1402,6 +1613,7 @@ compute_text_layout_geometry :: proc(
 			text_atlas,
 			target.sys_idx,
 			target.part_idx,
+			fonts,
 		)
 	case .Tempo_Mark:
 		return compute_tempo_mark_geometry(
@@ -1412,6 +1624,34 @@ compute_text_layout_geometry :: proc(
 			target.sys_idx,
 			target.measure_idx,
 		)
+	case .Staff_Text_Mark:
+		sys_idx := target.sys_idx
+		if sys_idx < 0 || sys_idx >= layout.system_count {
+			if st_ptr, st_ok := lookup_staff_text(
+				s,
+				target.part_idx,
+				target.staff_idx,
+				target.text_idx,
+			); st_ok {
+				if found_sys, ok_sys := find_system_index_for_measure(layout, st_ptr.measure);
+				   ok_sys {
+					sys_idx = found_sys
+				}
+			}
+		}
+		return compute_staff_text_geometry(
+			s,
+			layout,
+			music_atlas,
+			text_atlas,
+			target.part_idx,
+			target.staff_idx,
+			sys_idx,
+			target.text_idx,
+			fonts,
+		)
+	case .Page_Text_Mark:
+		return compute_page_text_geometry(s, layout, text_atlas, target.text_idx, fonts)
 	}
 	return {}
 }

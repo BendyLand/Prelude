@@ -288,18 +288,69 @@ draw_score :: proc(l: ^layer.Layer, s: ^Score, layout: ^Score_Layout, fonts: ^la
 	muted_ink := [4]f32{0.22, 0.22, 0.24, 1.0}
 	disp_transposed := !s.concert_pitch
 
-	if tg := compute_title_geometry(s, layout, text_atlas); tg.visible {
-		layer.draw_text(l, text_atlas, s.title, tg.draw_x, tg.draw_y, 20.0, ink)
+	if tg := compute_title_geometry(s, layout, text_atlas, fonts); tg.visible {
+		eff := theory.resolve_text_style(s.title_style, DEFAULT_TITLE_STYLE)
+		layer.draw_text(
+			l,
+			layer.resolve_style_atlas(fonts, eff),
+			s.title,
+			tg.draw_x,
+			tg.draw_y,
+			eff.size,
+			ink,
+		)
 	}
-	if tg := compute_subtitle_geometry(s, layout, text_atlas); tg.visible {
-		layer.draw_text(l, text_atlas, s.subtitle, tg.draw_x, tg.draw_y, 11.5, muted_ink)
+	if tg := compute_subtitle_geometry(s, layout, text_atlas, fonts); tg.visible {
+		eff := theory.resolve_text_style(s.subtitle_style, DEFAULT_SUBTITLE_STYLE)
+		layer.draw_text(
+			l,
+			layer.resolve_style_atlas(fonts, eff),
+			s.subtitle,
+			tg.draw_x,
+			tg.draw_y,
+			eff.size,
+			muted_ink,
+		)
 	}
-	if tg := compute_composer_geometry(s, layout, text_atlas); tg.visible {
-		layer.draw_text(l, text_atlas, s.composer, tg.draw_x, tg.draw_y, 10.5, ink)
+	if tg := compute_composer_geometry(s, layout, text_atlas, fonts); tg.visible {
+		eff := theory.resolve_text_style(s.composer_style, DEFAULT_COMPOSER_STYLE)
+		layer.draw_text(
+			l,
+			layer.resolve_style_atlas(fonts, eff),
+			s.composer,
+			tg.draw_x,
+			tg.draw_y,
+			eff.size,
+			ink,
+		)
 	}
 	iso_idx, is_iso := isolated_part_index(s)
-	if tg := compute_part_header_geometry(s, layout, text_atlas); tg.visible {
-		layer.draw_text(l, text_atlas, s.parts[iso_idx].name, tg.draw_x, tg.draw_y, 11.0, ink)
+	if tg := compute_part_header_geometry(s, layout, text_atlas, fonts); tg.visible {
+		eff := theory.resolve_text_style(s.parts[iso_idx].header_style, DEFAULT_PART_HEADER_STYLE)
+		layer.draw_text(
+			l,
+			layer.resolve_style_atlas(fonts, eff),
+			s.parts[iso_idx].name,
+			tg.draw_x,
+			tg.draw_y,
+			eff.size,
+			ink,
+		)
+	}
+	def_custom_style := theory.default_custom_text_style()
+	for pt, pt_idx in s.page_texts {
+		if tg := compute_page_text_geometry(s, layout, text_atlas, pt_idx, fonts); tg.visible {
+			eff := theory.resolve_text_style(pt.style, def_custom_style)
+			layer.draw_text(
+				l,
+				layer.resolve_style_atlas(fonts, eff),
+				pt.text,
+				tg.draw_x,
+				tg.draw_y,
+				eff.size,
+				ink,
+			)
+		}
 	}
 
 	p_lo, p_hi := visible_part_range(s)
@@ -630,6 +681,30 @@ draw_score :: proc(l: ^layer.Layer, s: ^Score, layout: ^Score_Layout, fonts: ^la
 						ink,
 					)
 				}
+				for st_mark, tx_idx in staff.texts {
+					if tg := compute_staff_text_geometry(
+						s,
+						layout,
+						atlas,
+						text_atlas,
+						p_idx,
+						st_idx,
+						sys_idx,
+						tx_idx,
+						fonts,
+					); tg.visible {
+						eff := theory.resolve_text_style(st_mark.style, def_custom_style)
+						layer.draw_text(
+							l,
+							layer.resolve_style_atlas(fonts, eff),
+							st_mark.text,
+							tg.draw_x,
+							tg.draw_y,
+							eff.size,
+							ink,
+						)
+					}
+				}
 				flat_s += 1
 			}
 			if part_staff_count > 0 {
@@ -671,23 +746,25 @@ draw_score :: proc(l: ^layer.Layer, s: ^Score, layout: ^Score_Layout, fonts: ^la
 						)
 					}
 				}
-				if tg := compute_part_label_geometry(s, layout, text_atlas, sys_idx, p_idx);
+				if tg := compute_part_label_geometry(s, layout, text_atlas, sys_idx, p_idx, fonts);
 				   tg.visible {
+					eff := theory.resolve_text_style(part.label_style, DEFAULT_PART_LABEL_STYLE)
+					lbl_atlas := layer.resolve_style_atlas(fonts, eff)
 					abbr_buf: [32]u8
 					label :=
 						sys_idx == 0 ? part.name : theory.abbreviate_part_name(part.name, abbr_buf[:])
-					name_em: f32 = sys_idx == 0 ? 8.5 : 8.0
+					name_em: f32 = sys_idx == 0 ? eff.size : max(6.0, eff.size * (8.0 / 8.5))
 					label_col := sys_idx == 0 ? ink : muted_ink
 					off := part_label_offset_at(part, sys_idx)
 					if has_vec2_offset(off) {
-						layer.draw_text(l, text_atlas, label, tg.draw_x, tg.draw_y, name_em, label_col)
+						layer.draw_text(l, lbl_atlas, label, tg.draw_x, tg.draw_y, name_em, label_col)
 					}
 					else {
 						right_edge := sys.x - (part_staff_count > 1 ? space * 1.2 : space * 0.8)
 						min_label_x := sys.page_x + 6.0
 						layer.draw_text_clipped(
 							l,
-							text_atlas,
+							lbl_atlas,
 							label,
 							tg.draw_x,
 							tg.draw_y,

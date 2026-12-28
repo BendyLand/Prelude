@@ -36,8 +36,7 @@ parse_compact_vec2 :: proc(raw: string) -> ([2]f32, bool) {
 	return {vx, vy}, true
 }
 
-@(private = "file")
-write_dynamic_anchor :: proc(b: ^strings.Builder, m_idx: int, beat: Rational) {
+write_beat_anchor :: proc(b: ^strings.Builder, m_idx: int, beat: Rational) {
 	norm := rational_reduce(beat)
 	if norm.num <= 0 || norm.den <= 0 {
 		fmt.sbprintf(b, "%d", m_idx)
@@ -47,8 +46,7 @@ write_dynamic_anchor :: proc(b: ^strings.Builder, m_idx: int, beat: Rational) {
 	}
 }
 
-@(private = "file")
-parse_dynamic_anchor :: proc(s: string) -> (m_idx: int, beat: Rational, ok: bool) {
+parse_beat_anchor :: proc(s: string) -> (m_idx: int, beat: Rational, ok: bool) {
 	at := strings.index_byte(s, '@')
 	if at < 0 {
 		m, m_ok := strconv.parse_int(s)
@@ -63,6 +61,16 @@ parse_dynamic_anchor :: proc(s: string) -> (m_idx: int, beat: Rational, ok: bool
 		return 0, {}, false
 	}
 	return m, rational_reduce(r), true
+}
+
+@(private = "file")
+write_dynamic_anchor :: proc(b: ^strings.Builder, m_idx: int, beat: Rational) {
+	write_beat_anchor(b, m_idx, beat)
+}
+
+@(private = "file")
+parse_dynamic_anchor :: proc(s: string) -> (m_idx: int, beat: Rational, ok: bool) {
+	return parse_beat_anchor(s)
 }
 
 write_dynamic_mark :: proc(b: ^strings.Builder, dm: Dynamic_Mark) {
@@ -540,4 +548,157 @@ format_beat_range :: proc(buf: []u8, start_beat, end_beat, time_sig: Rational) -
 		return fmt.bprintf(buf, "0..%d/%d", eb.num, e_den)
 	}
 	return fmt.bprintf(buf, "%d/%d..%d/%d", sb.num, s_den, eb.num, e_den)
+}
+
+default_custom_text_style :: proc "contextless" () -> Text_Style {
+	return Text_Style {
+		font   = .Serif,
+		bold   = false,
+		italic = false,
+		align  = .Left,
+		size   = DEFAULT_CUSTOM_TEXT_SIZE_PT,
+	}
+}
+
+clamp_text_size :: proc "contextless" (sz: f32) -> f32 {
+	return clamp(sz, MIN_TEXT_SIZE_PT, MAX_TEXT_SIZE_PT)
+}
+
+resolve_text_style :: proc "contextless" (style, def: Text_Style) -> Text_Style {
+	if style.size <= 0.0 {
+		return def
+	}
+	return Text_Style {
+		font   = style.font,
+		bold   = style.bold,
+		italic = style.italic,
+		align  = style.align,
+		size   = clamp_text_size(style.size),
+	}
+}
+
+text_style_matches_default :: proc "contextless" (style, def: Text_Style) -> bool {
+	if style.size <= 0.0 {
+		return true
+	}
+	eff := resolve_text_style(style, def)
+	return(
+		eff.font == def.font &&
+		eff.bold == def.bold &&
+		eff.italic == def.italic &&
+		eff.align == def.align &&
+		abs(eff.size - def.size) < 0.05 \
+	)
+}
+
+text_font_family_label :: proc "contextless" (f: Text_Font_Family) -> string {
+	switch f {
+	case .Mono:
+		return "Mono"
+	case .Serif:
+		return "Serif"
+	case .Sans:
+		return "Sans"
+	}
+	return "Serif"
+}
+
+text_align_label :: proc "contextless" (a: Text_Align) -> string {
+	switch a {
+	case .Left:
+		return "Left"
+	case .Center:
+		return "Center"
+	case .Right:
+		return "Right"
+	}
+	return "Left"
+}
+
+write_text_style_spec :: proc(b: ^strings.Builder, style, def: Text_Style) {
+	eff := resolve_text_style(style, def)
+	switch eff.font {
+	case .Mono:
+		strings.write_string(b, "mono,")
+	case .Serif:
+		strings.write_string(b, "serif,")
+	case .Sans:
+		strings.write_string(b, "sans,")
+	}
+	write_compact_f32(b, eff.size)
+	if eff.bold {
+		strings.write_string(b, ",bold")
+	}
+	if eff.italic {
+		strings.write_string(b, ",italic")
+	}
+	if eff.align != def.align {
+		switch eff.align {
+		case .Left:
+			strings.write_string(b, ",left")
+		case .Center:
+			strings.write_string(b, ",center")
+		case .Right:
+			strings.write_string(b, ",right")
+		}
+	}
+}
+
+parse_text_style_spec :: proc(raw: string, def: Text_Style) -> (Text_Style, bool) {
+	trimmed := strings.trim_space(raw)
+	if len(trimmed) == 0 {
+		return {}, false
+	}
+	res := def
+	if res.size <= 0.0 {
+		res.size = DEFAULT_CUSTOM_TEXT_SIZE_PT
+	}
+	rest := trimmed
+	any_tok := false
+	for raw_tok in strings.split_iterator(&rest, ",") {
+		tok := strings.trim_space(raw_tok)
+		if len(tok) == 0 {
+			continue
+		}
+		any_tok = true
+		if strings.equal_fold(tok, "mono") || strings.equal_fold(tok, "monospace") {
+			res.font = .Mono
+		}
+		else if strings.equal_fold(tok, "serif") {
+			res.font = .Serif
+		}
+		else if strings.equal_fold(tok, "sans") || strings.equal_fold(tok, "sans-serif") {
+			res.font = .Sans
+		}
+		else if strings.equal_fold(tok, "bold") || strings.equal_fold(tok, "b") {
+			res.bold = true
+		}
+		else if strings.equal_fold(tok, "regular") || strings.equal_fold(tok, "normal") {
+			res.bold = false
+			res.italic = false
+		}
+		else if strings.equal_fold(tok, "italic") || strings.equal_fold(tok, "i") {
+			res.italic = true
+		}
+		else if strings.equal_fold(tok, "bold_italic") || strings.equal_fold(tok, "bolditalic") {
+			res.bold = true
+			res.italic = true
+		}
+		else if strings.equal_fold(tok, "left") {
+			res.align = .Left
+		}
+		else if strings.equal_fold(tok, "center") || strings.equal_fold(tok, "centre") {
+			res.align = .Center
+		}
+		else if strings.equal_fold(tok, "right") {
+			res.align = .Right
+		}
+		else if sz, sz_ok := strconv.parse_f32(tok); sz_ok && sz > 0.0 {
+			res.size = clamp_text_size(sz)
+		}
+	}
+	if !any_tok {
+		return {}, false
+	}
+	return res, true
 }

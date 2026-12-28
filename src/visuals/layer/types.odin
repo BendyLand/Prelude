@@ -1,5 +1,7 @@
 package layer
 
+import "../theory"
+
 MAX_LAYERS :: 32
 
 LAYER_PAGE :: 0
@@ -13,7 +15,17 @@ TEXT_ATLAS_EM_PX :: f32(80.0)
 
 MUSIC_FONT_PATH :: "Bravura.otf"
 TEXT_FONT_PATH :: "liberation/LiberationMono-Regular.ttf"
+MONO_BOLD_FONT_PATH :: "liberation/LiberationMono-Bold.ttf"
+MONO_ITALIC_FONT_PATH :: "liberation/LiberationMono-Italic.ttf"
+MONO_BOLD_ITALIC_FONT_PATH :: "liberation/LiberationMono-BoldItalic.ttf"
+SERIF_REGULAR_FONT_PATH :: "liberation/LiberationSerif-Regular.ttf"
+SERIF_BOLD_FONT_PATH :: "liberation/LiberationSerif-Bold.ttf"
 ITALIC_FONT_PATH :: "liberation/LiberationSerif-Italic.ttf"
+SERIF_BOLD_ITALIC_FONT_PATH :: "liberation/LiberationSerif-BoldItalic.ttf"
+SANS_REGULAR_FONT_PATH :: "liberation/LiberationSans-Regular.ttf"
+SANS_BOLD_FONT_PATH :: "liberation/LiberationSans-Bold.ttf"
+SANS_ITALIC_FONT_PATH :: "liberation/LiberationSans-Italic.ttf"
+SANS_BOLD_ITALIC_FONT_PATH :: "liberation/LiberationSans-BoldItalic.ttf"
 
 TOOLBAR_ROW_H :: f32(36.0)
 TOOLBAR_H :: TOOLBAR_ROW_H * 2.0
@@ -121,9 +133,19 @@ Glyph_Atlas :: struct {
 }
 
 Fonts :: struct {
-	music:  Glyph_Atlas,
-	text:   Glyph_Atlas,
-	italic: Glyph_Atlas,
+	music:             Glyph_Atlas,
+	text:              Glyph_Atlas, // Mono Regular (default UI & built-in score font)
+	italic:            Glyph_Atlas, // Serif Italic (also used by dynamic markings)
+	mono_bold:         Glyph_Atlas,
+	mono_italic:       Glyph_Atlas,
+	mono_bold_italic:  Glyph_Atlas,
+	serif_regular:     Glyph_Atlas,
+	serif_bold:        Glyph_Atlas,
+	serif_bold_italic: Glyph_Atlas,
+	sans_regular:      Glyph_Atlas,
+	sans_bold:         Glyph_Atlas,
+	sans_italic:       Glyph_Atlas,
+	sans_bold_italic:  Glyph_Atlas,
 }
 
 Pdf_Cmd :: union {

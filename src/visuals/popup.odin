@@ -1,6 +1,7 @@
 package visuals
 
 import "layer"
+import "theory"
 import win "window"
 
 popup_handle_event :: proc(
@@ -20,7 +21,8 @@ popup_handle_event :: proc(
 			return {handled = true}
 		}
 		text := e.text
-		changed := popup_insert_numeric_bytes(popup, text[:e.len])
+		changed :=
+			popup.mode == .Text_Editor ? popup_insert_ascii_bytes(popup, text[:e.len]) : popup_insert_numeric_bytes(popup, text[:e.len])
 		return {handled = true, action = changed ? .Redraw : .None}
 
 	case win.Event_Key_Down:
@@ -70,6 +72,18 @@ popup_handle_event :: proc(
 	case win.Event_Mouse_Wheel:
 		if popup.mode == .Parts_Picker {
 			return popup_parts_mouse_wheel(popup, e, anchor_screen, win_w, win_h)
+		}
+		if popup.mode == .Text_Editor {
+			if e.dy != 0 {
+				step: f32 = win.shift_held() ? 0.5 : 1.0
+				delta := e.dy > 0 ? step : -step
+				next_sz := theory.clamp_text_size(popup.text_style.size + delta)
+				if abs(next_sz - popup.text_style.size) >= 0.01 {
+					popup.text_style.size = next_sz
+					return {handled = true, action = .Redraw}
+				}
+			}
+			return {handled = true}
 		}
 	}
 

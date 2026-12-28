@@ -57,6 +57,7 @@ handle_editor_key_down :: proc(
 	}
 	#partial switch e.key {
 	case .Escape:
+		drag.text_click_pending = false
 		if score.cancel_layout_drag(s, &drag.layout) ||
 		   score.cancel_dynamic_drag(&drag.dyn_drag) ||
 		   score.cancel_phrase_drag(&drag.phrase_drag) {
@@ -73,6 +74,7 @@ handle_editor_key_down :: proc(
 		else if tool.mode == .Note_Entry ||
 		   tool.mode == .Erase ||
 		   tool.mode == .Layout ||
+		   tool.mode == .Text ||
 		   tool.mode == .Dynamics ||
 		   tool.mode == .Articulation ||
 		   tool.mode == .Phrase {
@@ -168,6 +170,12 @@ handle_editor_key_down :: proc(
 		next_mode: score.Edit_Mode = tool.mode == .Layout ? .Select : .Layout
 		set_editor_mode(s, tool, sel, drag, next_mode)
 		res.redraw = true
+	case .X:
+		if !e.repeat {
+			next_mode: score.Edit_Mode = tool.mode == .Text ? .Select : .Text
+			set_editor_mode(s, tool, sel, drag, next_mode)
+			res.redraw = true
+		}
 	case .Tab:
 		next_mode: score.Edit_Mode = .Select
 		if e.shift {
@@ -312,6 +320,18 @@ handle_editor_key_down :: proc(
 					&fonts.text,
 				)
 				if score.reset_layout_target(s, &layout, ltarget) {
+					res.score_dirty = true
+					res.redraw = true
+				}
+			}
+		}
+		else if tool.mode == .Text && !drag.layout.active {
+			mouse := win.mouse_pos()
+			if mouse.y > layer.TOOLBAR_H && mouse.y < win_h - layer.STATUS_H {
+				layout := score.compute_score_layout(s, &fonts.music)
+				world := layer.screen_to_world(cam^, win_w, win_h, mouse)
+				et, _ := score.resolve_text_edit_target(s, &layout, fonts, world, false, false)
+				if score.remove_text_edit_target(s, et) {
 					res.score_dirty = true
 					res.redraw = true
 				}

@@ -201,6 +201,24 @@ draw_toolbar :: proc(
 	layer.draw_rect(l, BTN_LAYOUT_X + BTN_SIZE - 6.5, ay - 2.0, 1.5, 4.0, lay_col)
 	layer.draw_rect(l, BTN_LAYOUT_X + BTN_SIZE - 8.0, ay - 3.0, 1.5, 6.0, lay_col)
 
+	// Text Tool Mode button (serif 'T' icon)
+	txt_active := tool.mode == .Text
+	layer.draw_rect(
+		l,
+		BTN_TEXT_X,
+		BTN_ROW1_Y,
+		BTN_SIZE,
+		BTN_SIZE,
+		txt_active ? bg_active : bg_idle,
+	)
+	txt_col := txt_active ? fg_active : fg_idle
+	tcx := BTN_TEXT_X + BTN_SIZE * 0.5
+	layer.draw_rect(l, tcx - 6.5, BTN_ROW1_Y + 7.0, 13.0, 1.8, txt_col)
+	layer.draw_rect(l, tcx - 6.5, BTN_ROW1_Y + 7.0, 1.6, 3.8, txt_col)
+	layer.draw_rect(l, tcx + 4.9, BTN_ROW1_Y + 7.0, 1.6, 3.8, txt_col)
+	layer.draw_rect(l, tcx - 1.0, BTN_ROW1_Y + 7.5, 2.0, 13.5, txt_col)
+	layer.draw_rect(l, tcx - 3.6, BTN_ROW1_Y + 19.6, 7.2, 1.6, txt_col)
+
 	// Eraser Mode button (angled block eraser + wipe baseline)
 	erase_active := tool.mode == .Erase
 	bg_eraser := [4]f32{0.78, 0.26, 0.24, 1.0}

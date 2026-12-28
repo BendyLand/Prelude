@@ -154,6 +154,38 @@ fonts_create :: proc() -> (fonts: Fonts, ok: bool) {
 	fonts.music = music
 	fonts.text = text
 	fonts.italic = italic
+
+	// Optional styled text atlases (gracefully fall back to `fonts.text` / `fonts.italic` if any file is absent)
+	if a, ok_a := atlas_create(MONO_BOLD_FONT_PATH, ascii[:], TEXT_ATLAS_EM_PX); ok_a {
+		fonts.mono_bold = a
+	}
+	if a, ok_a := atlas_create(MONO_ITALIC_FONT_PATH, ascii[:], TEXT_ATLAS_EM_PX); ok_a {
+		fonts.mono_italic = a
+	}
+	if a, ok_a := atlas_create(MONO_BOLD_ITALIC_FONT_PATH, ascii[:], TEXT_ATLAS_EM_PX); ok_a {
+		fonts.mono_bold_italic = a
+	}
+	if a, ok_a := atlas_create(SERIF_REGULAR_FONT_PATH, ascii[:], TEXT_ATLAS_EM_PX); ok_a {
+		fonts.serif_regular = a
+	}
+	if a, ok_a := atlas_create(SERIF_BOLD_FONT_PATH, ascii[:], TEXT_ATLAS_EM_PX); ok_a {
+		fonts.serif_bold = a
+	}
+	if a, ok_a := atlas_create(SERIF_BOLD_ITALIC_FONT_PATH, ascii[:], TEXT_ATLAS_EM_PX); ok_a {
+		fonts.serif_bold_italic = a
+	}
+	if a, ok_a := atlas_create(SANS_REGULAR_FONT_PATH, ascii[:], TEXT_ATLAS_EM_PX); ok_a {
+		fonts.sans_regular = a
+	}
+	if a, ok_a := atlas_create(SANS_BOLD_FONT_PATH, ascii[:], TEXT_ATLAS_EM_PX); ok_a {
+		fonts.sans_bold = a
+	}
+	if a, ok_a := atlas_create(SANS_ITALIC_FONT_PATH, ascii[:], TEXT_ATLAS_EM_PX); ok_a {
+		fonts.sans_italic = a
+	}
+	if a, ok_a := atlas_create(SANS_BOLD_ITALIC_FONT_PATH, ascii[:], TEXT_ATLAS_EM_PX); ok_a {
+		fonts.sans_bold_italic = a
+	}
 	return fonts, true
 }
 
@@ -161,4 +193,74 @@ fonts_destroy :: proc(fonts: ^Fonts) {
 	atlas_destroy(&fonts.music)
 	atlas_destroy(&fonts.text)
 	atlas_destroy(&fonts.italic)
+	atlas_destroy(&fonts.mono_bold)
+	atlas_destroy(&fonts.mono_italic)
+	atlas_destroy(&fonts.mono_bold_italic)
+	atlas_destroy(&fonts.serif_regular)
+	atlas_destroy(&fonts.serif_bold)
+	atlas_destroy(&fonts.serif_bold_italic)
+	atlas_destroy(&fonts.sans_regular)
+	atlas_destroy(&fonts.sans_bold)
+	atlas_destroy(&fonts.sans_italic)
+	atlas_destroy(&fonts.sans_bold_italic)
+}
+
+resolve_text_atlas :: proc(
+	fonts: ^Fonts,
+	family: theory.Text_Font_Family,
+	bold, italic: bool,
+) -> ^Glyph_Atlas {
+	if fonts == nil {
+		return nil
+	}
+	cand: ^Glyph_Atlas = &fonts.text
+	switch family {
+	case .Mono:
+		if bold && italic {
+			cand = &fonts.mono_bold_italic
+		}
+		else if bold {
+			cand = &fonts.mono_bold
+		}
+		else if italic {
+			cand = &fonts.mono_italic
+		}
+		else {
+			cand = &fonts.text
+		}
+	case .Serif:
+		if bold && italic {
+			cand = &fonts.serif_bold_italic
+		}
+		else if bold {
+			cand = &fonts.serif_bold
+		}
+		else if italic {
+			cand = &fonts.italic
+		}
+		else {
+			cand = &fonts.serif_regular
+		}
+	case .Sans:
+		if bold && italic {
+			cand = &fonts.sans_bold_italic
+		}
+		else if bold {
+			cand = &fonts.sans_bold
+		}
+		else if italic {
+			cand = &fonts.sans_italic
+		}
+		else {
+			cand = &fonts.sans_regular
+		}
+	}
+	if len(cand.glyphs) == 0 && len(cand.font_bytes) == 0 {
+		return &fonts.text
+	}
+	return cand
+}
+
+resolve_style_atlas :: proc(fonts: ^Fonts, style: theory.Text_Style) -> ^Glyph_Atlas {
+	return resolve_text_atlas(fonts, style.font, style.bold, style.italic)
 }

@@ -28,7 +28,8 @@ BTN_PLAY_X :: BTN_REDO_X + BTN_SIZE + BTN_GROUP_GAP
 BTN_TEMPO_X :: BTN_PLAY_X + BTN_STEP_X
 BTN_SELECT_X :: BTN_TEMPO_X + BTN_TEMPO_W + BTN_GROUP_GAP
 BTN_LAYOUT_X :: BTN_SELECT_X + BTN_STEP_X
-BTN_ERASER_X :: BTN_LAYOUT_X + BTN_STEP_X
+BTN_TEXT_X :: BTN_LAYOUT_X + BTN_STEP_X
+BTN_ERASER_X :: BTN_TEXT_X + BTN_STEP_X
 BTN_ADD_BAR_X :: BTN_ERASER_X + BTN_SIZE + BTN_GROUP_GAP
 BTN_REM_BAR_X :: BTN_ADD_BAR_X + BTN_STEP_X
 BTN_PUSH_DOWN_X :: BTN_REM_BAR_X + BTN_SIZE + BTN_GROUP_GAP
@@ -61,6 +62,7 @@ Toolbar_Action :: enum {
 	Open_Tempo_Popup,
 	Select_Mode,
 	Toggle_Layout_Mode,
+	Toggle_Text_Mode,
 	Toggle_Erase_Mode,
 	Select_Note_Duration,
 	Toggle_Rest,
@@ -111,6 +113,7 @@ Canvas_Scrollbars :: struct {
 Popup_Mode :: enum {
 	Layout_Value,
 	Tempo_Value,
+	Text_Editor,
 	Barline_Picker,
 	Dynamic_Picker,
 	Articulation_Picker,
@@ -133,6 +136,9 @@ Popup_Action :: enum {
 	Arm_Phrase_Tool,
 	Apply_Tempo,
 	Reset_Tempo,
+	Apply_Text_Edit,
+	Reset_Text_Style,
+	Remove_Text,
 	Select_Part_View,
 	Add_Part,
 	Remove_Part,
@@ -163,6 +169,8 @@ Popup_Event_Result :: struct {
 	remove_part_idx:       int,
 	move_part_src:         int,
 	move_part_dst:         int,
+	text_buf:              layer.Text_Buf,
+	text_style:            theory.Text_Style,
 	click_pos:             [2]f32,
 }
 
@@ -200,6 +208,10 @@ Layout_Popup :: struct {
 	caret_y:            int,
 	sel_anchor_y:       int,
 	selecting_text:     bool,
+	text_style:         theory.Text_Style,
+	default_text_style: theory.Text_Style,
+	text_can_delete:    bool,
+	hovered_text_ctrl:  int,
 	part_count:         int,
 	active_part_view:   int,
 	part_names:         [PARTS_POPUP_MAX][40]u8,
@@ -259,8 +271,11 @@ Drag_State :: struct {
 	dyn_drag:           score.Dynamic_Drag,
 	phrase_drag:        score.Phrase_Drag,
 	popup_target:       score.Layout_Target,
+	popup_text_target:  score.Text_Edit_Target,
 	popup_style_target: Popup_Style_Target,
 	popup:              Layout_Popup,
+	text_click_pending: bool,
+	text_click_target:  score.Text_Edit_Target,
 	last_add_preset:    theory.Instrument_Preset,
 	scroll_drag:        Scrollbar_Axis,
 	scroll_grab_off:    f32,
@@ -268,9 +283,11 @@ Drag_State :: struct {
 
 POPUP_CARD_W :: f32(276.0)
 POPUP_CARD_W_PARTS :: f32(276.0)
+POPUP_CARD_W_TEXT :: f32(324.0)
 POPUP_SUB_W_ADD_PART :: f32(220.0)
 POPUP_CARD_H_BASE :: f32(122.0)
 POPUP_CARD_H_XY :: f32(172.0)
+POPUP_CARD_H_TEXT :: f32(204.0)
 POPUP_CARD_H_PICKER :: f32(134.0)
 POPUP_CARD_H_DYN_PICKER :: f32(174.0)
 POPUP_CARD_H_DYN_SEL :: f32(206.0)
@@ -318,6 +335,12 @@ ARTICULATION_PICKER_KINDS := [10]theory.Articulation_Kind {
 @(rodata)
 PHRASE_PICKER_KINDS := [4]theory.Phrase_Kind{.Slur, .Slur_Above, .Slur_Below, .Portamento}
 
+@(rodata)
+TEXT_EDITOR_FONTS := [3]theory.Text_Font_Family{.Serif, .Sans, .Mono}
+
+@(rodata)
+TEXT_EDITOR_ALIGNS := [3]theory.Text_Align{.Left, .Center, .Right}
+
 Popup_Rects :: struct {
 	card:              layer.Rect,
 	input:             layer.Rect,
@@ -326,6 +349,15 @@ Popup_Rects :: struct {
 	input_y:           layer.Rect,
 	btn_dec_y:         layer.Rect,
 	btn_inc_y:         layer.Rect,
+	text_font_btns:    [3]layer.Rect,
+	text_bold_btn:     layer.Rect,
+	text_italic_btn:   layer.Rect,
+	text_size_dec:     layer.Rect,
+	text_size_box:     layer.Rect,
+	text_size_inc:     layer.Rect,
+	text_align_btns:   [3]layer.Rect,
+	text_preview_box:  layer.Rect,
+	text_remove_btn:   layer.Rect,
 	style_btns:        [len(theory.Barline_Style)]layer.Rect,
 	dyn_btns:          [len(DYNAMIC_PICKER_KINDS)]layer.Rect,
 	artic_btns:        [len(ARTICULATION_PICKER_KINDS)]layer.Rect,

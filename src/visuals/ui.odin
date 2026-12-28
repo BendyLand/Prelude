@@ -70,6 +70,45 @@ draw_scene_with_layout :: proc(
 			&fonts.text,
 		)
 	}
+	else if !wiz_open && tool.mode == .Text {
+		has_mouse :=
+			!drag.panning &&
+			!on_scrollbar &&
+			mouse.y > layer.TOOLBAR_H &&
+			mouse.y < win_h - layer.STATUS_H
+		world_mouse := has_mouse ? layer.screen_to_world(cam, win_w, win_h, mouse) : [2]f32{}
+		hov_text := score.Text_Edit_Target{}
+		hov_rem := score.Text_Edit_Target{}
+		if has_mouse && !drag.popup.active && !drag.layout.active {
+			hov_rem = score.resolve_text_remove_badge(s, layout, fonts, world_mouse)
+			if hov_rem.kind == .None {
+				hov_text, _ = score.resolve_text_edit_target(
+					s,
+					layout,
+					fonts,
+					world_mouse,
+					false,
+					true,
+				)
+			}
+		}
+		else if drag.popup.active && drag.popup.mode == .Text_Editor {
+			hov_text = drag.popup_text_target
+		}
+		score.draw_text_tool_overlay(
+			overlay,
+			s,
+			layout,
+			fonts,
+			tool,
+			hov_text,
+			drag.layout,
+			drag.popup.active,
+			has_mouse,
+			world_mouse,
+			hov_rem,
+		)
+	}
 	else if !wiz_open && tool.mode == .Note_Select && tool.sel_note.active {
 		score.draw_selected_note_overlay(overlay, s, layout, &fonts.music, tool.sel_note)
 	}

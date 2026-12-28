@@ -74,20 +74,50 @@ handle_editor_event_core :: proc(
 		mx := f32(e.x)
 		my := f32(e.y)
 		if e.button == .Right {
-			if tool.mode == .Layout && my > layer.TOOLBAR_H && my < win_h - layer.STATUS_H {
+			if my > layer.TOOLBAR_H && my < win_h - layer.STATUS_H {
 				layout := score.compute_score_layout(s, &fonts.music)
 				world := layer.screen_to_world(cam^, win_w, win_h, {mx, my})
-				box_target := score.hit_test_layout_box(
-					s,
-					&layout,
-					&fonts.music,
-					world,
-					&fonts.text,
-				)
-				if box_target.kind != .None {
-					score.cancel_layout_drag(s, &drag.layout)
-					if open_target_popup(drag, s, &layout, &fonts.music, box_target, &fonts.text) {
-						return {redraw = true}
+				if tool.mode == .Layout {
+					box_target := score.hit_test_layout_box(
+						s,
+						&layout,
+						&fonts.music,
+						world,
+						&fonts.text,
+					)
+					if box_target.kind != .None &&
+					   box_target.kind != .Staff_Text_Mark &&
+					   box_target.kind != .Page_Text_Mark {
+						score.cancel_layout_drag(s, &drag.layout)
+						skip_history^ = true
+						if open_target_popup(
+							drag,
+							s,
+							&layout,
+							&fonts.music,
+							box_target,
+							&fonts.text,
+						) {
+							return {redraw = true}
+						}
+					}
+				}
+				if !drag.dyn_drag.active && !drag.phrase_drag.active && !drag.erasing {
+					et, _ := score.resolve_text_edit_target(
+						s,
+						&layout,
+						fonts,
+						world,
+						false,
+						tool.mode == .Text,
+					)
+					if et.kind != .None {
+						score.cancel_layout_drag(s, &drag.layout)
+						drag.text_click_pending = false
+						skip_history^ = true
+						if open_text_editor_popup(drag, s, tool, et) {
+							return {redraw = true}
+						}
 					}
 				}
 			}

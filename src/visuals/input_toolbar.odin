@@ -45,6 +45,9 @@ handle_toolbar_click :: proc(
 	case .Toggle_Layout_Mode:
 		set_editor_mode(s, tool, sel, drag, tool.mode == .Layout ? .Select : .Layout)
 		res.redraw = true
+	case .Toggle_Text_Mode:
+		set_editor_mode(s, tool, sel, drag, tool.mode == .Text ? .Select : .Text)
+		res.redraw = true
 	case .Toggle_Erase_Mode:
 		set_editor_mode(s, tool, sel, drag, tool.mode == .Erase ? .Select : .Erase)
 		res.redraw = true

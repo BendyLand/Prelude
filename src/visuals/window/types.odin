@@ -43,6 +43,7 @@ Key :: enum {
 	S,
 	T,
 	E,
+	I,
 	P,
 	N,
 	M,

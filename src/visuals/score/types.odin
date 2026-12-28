@@ -42,6 +42,7 @@ Edit_Mode :: enum {
 	Note_Select,
 	Erase,
 	Layout,
+	Text,
 	Dynamics,
 	Articulation,
 	Phrase,
@@ -80,6 +81,19 @@ Layout_Target_Kind :: enum {
 	Staff_Spacing,
 	Accidental,
 	Articulation_Mark,
+	Staff_Text_Mark,
+	Page_Text_Mark,
+}
+
+Text_Edit_Kind :: enum {
+	None,
+	Title,
+	Subtitle,
+	Composer,
+	Part_Header,
+	Part_Label,
+	Staff_Text,
+	Page_Text,
 }
 
 // ---------------------------------------------------------------------------
@@ -168,6 +182,7 @@ Layout_Target :: struct {
 	note_idx:    int,
 	dynamic_idx: int,
 	phrase_idx:  int,
+	text_idx:    int,
 	x:           f32,
 	y:           f32,
 	min_x:       f32,
@@ -216,6 +231,21 @@ Text_Element_Geometry :: struct {
 	max_dx:   f32,
 	min_dy:   f32,
 	max_dy:   f32,
+}
+
+Text_Edit_Target :: struct {
+	kind:        Text_Edit_Kind,
+	is_new:      bool,
+	page_idx:    int,
+	sys_idx:     int,
+	part_idx:    int,
+	staff_idx:   int,
+	measure_idx: int,
+	text_idx:    int,
+	beat:        theory.Rational,
+	pos:         [2]f32, // page-local pos for Page_Text, or initial offset_sp for new Staff_Text
+	world_pos:   [2]f32,
+	box:         layer.Rect,
 }
 
 Dynamic_Sys_Geometry :: struct {
@@ -354,6 +384,7 @@ Editor_Tool :: struct {
 	artic_kind:   theory.Articulation_Kind,
 	dyn_kind:     theory.Dynamic_Kind,
 	phrase_kind:  theory.Phrase_Kind,
+	text_style:   theory.Text_Style,
 	sel_note:     Selected_Note,
 }
 
@@ -447,11 +478,28 @@ Staff_Measure :: struct {
 	voices: [dynamic]theory.Voice,
 }
 
+Staff_Text :: struct {
+	text:    string,
+	measure: int,
+	beat:    theory.Rational,
+	offset:  [2]f32,
+	style:   theory.Text_Style,
+}
+
+Page_Text :: struct {
+	text:     string,
+	page_idx: int,
+	pos:      [2]f32,
+	offset:   [2]f32,
+	style:    theory.Text_Style,
+}
+
 Staff :: struct {
 	clef:     theory.Clef,
 	measures: [dynamic]Staff_Measure,
 	dynamics: [dynamic]theory.Dynamic_Mark,
 	phrases:  [dynamic]theory.Phrase_Mark,
+	texts:    [dynamic]Staff_Text,
 }
 
 Part :: struct {
@@ -463,7 +511,9 @@ Part :: struct {
 	measure_weights: [dynamic]f32,
 	sys_widths:      [dynamic]f32,
 	header_offset:   [2]f32,
+	header_style:    theory.Text_Style,
 	label_offsets:   [dynamic][2]f32,
+	label_style:     theory.Text_Style,
 	tempo_offsets:   [dynamic][2]f32,
 	staff_gaps:      [dynamic]f32,
 	sys_y_offsets:   [dynamic]f32,
@@ -478,8 +528,12 @@ Score :: struct {
 	title_offset:    [2]f32,
 	subtitle_offset: [2]f32,
 	composer_offset: [2]f32,
+	title_style:     theory.Text_Style,
+	subtitle_style:  theory.Text_Style,
+	composer_style:  theory.Text_Style,
 	page:            layer.Page_Setup,
 	parts:           [dynamic]Part,
+	page_texts:      [dynamic]Page_Text,
 	breaks:          [dynamic]Measure_Break,
 	start_barline:   theory.Barline_Style,
 	barlines:        [dynamic]theory.Barline_Style,

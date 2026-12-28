@@ -63,7 +63,8 @@ A serialized file appears in the following top-to-bottom section order:
 1. **Root Keys** (`version`, `title`, `subtitle`, `composer`)
 2. **`[page]`** (page geometry and staff scale)
 3. **`[layout]`** *(optional — full-score view, barlines, breaks, and spacing overrides)*
-4. **`[[parts]]`** *(repeated once per instrument/vocal part, top to bottom)*
+4. **`[[texts]]`** *(optional — free page-anchored text annotations)*
+5. **`[[parts]]`** *(repeated once per instrument/vocal part, top to bottom)*
    - **`[[parts.staves]]`** *(repeated once per staff belonging to the enclosing part, top to bottom)*
 
 ---
@@ -113,6 +114,9 @@ Holds score-wide display preferences, barline styles, and full-score system/meas
 | `title_offset` | String | `""` (`0,0`) | Written if non-zero | Manual 2D offset `"<dx>,<dy>"` in staff spaces for the page-1 title. |
 | `subtitle_offset` | String | `""` (`0,0`) | Written if non-zero | Manual 2D offset `"<dx>,<dy>"` in staff spaces for the page-1 subtitle. |
 | `composer_offset` | String | `""` (`0,0`) | Written if non-zero | Manual 2D offset `"<dx>,<dy>"` in staff spaces for the page-1 composer credit. |
+| `title_style` | String | `"mono,20,center"` | Written if non-default | Typography spec `"<family>,<size_pt>[,bold][,italic][,<align>]"` for the page-1 title. |
+| `subtitle_style` | String | `"mono,11.5,center"` | Written if non-default | Typography spec for the page-1 subtitle. |
+| `composer_style` | String | `"mono,10.5,right"` | Written if non-default | Typography spec for the page-1 composer credit. |
 | `tempo_offsets` | String | `""` (all `0,0`) | Written if any measure non-zero | Whitespace-separated `<measure_idx>:<dx>,<dy>` 2D offsets in staff spaces for full-score tempo markings. |
 | `staff_gaps` | String | `""` (all `0`) | Written if any staff `>= 1` non-zero | Whitespace-separated `<flat_staff_idx>:<delta>` vertical gap deltas in staff spaces added to the default `5.5` staff-space gap above `<flat_staff_idx>` within each system. |
 | `sys_y_offsets` | String | `""` (all `0`) | Written if any system non-zero | Whitespace-separated `<system_idx>:<dy>` vertical position offsets in staff spaces (`+` shifts downward) for full-score systems. |
@@ -180,7 +184,9 @@ Each `[[parts]]` entry defines one instrument or vocal part, ordered from top to
 | `widths` | String | `""` | Written if non-default | Isolated-part measure width weights (`<measure_idx>:<weight>`), same syntax as `[layout].widths`. |
 | `sys_widths` | String | `""` | Written if non-default | Isolated-part system width ratios (`<system_idx>:<ratio>`), same syntax as `[layout].sys_widths`. |
 | `header_offset` | String | `""` (`0,0`) | Written if non-zero | Isolated-part top-left header 2D offset `"<dx>,<dy>"` in staff spaces. |
+| `header_style` | String | `"mono,11,left"` | Written if non-default | Typography spec for the isolated-part top-left header. |
 | `label_offsets` | String | `""` (all `0,0`) | Written if any system non-zero | Whitespace-separated `<system_idx>:<dx>,<dy>` 2D offsets in staff spaces for full-score left-margin part labels. |
+| `label_style` | String | `"mono,8.5,right"` | Written if non-default | Typography spec for full-score left-margin part labels. |
 | `tempo_offsets` | String | `""` (all `0,0`) | Written if any measure non-zero | Whitespace-separated `<measure_idx>:<dx>,<dy>` 2D offsets in staff spaces for isolated-part tempo markings. |
 | `staff_gaps` | String | `""` (all `0`) | Written if any staff `>= 1` non-zero | Whitespace-separated `<staff_idx>:<delta>` vertical gap deltas in staff spaces between multi-staff staves in isolated-part view. |
 | `sys_y_offsets` | String | `""` (all `0`) | Written if any system non-zero | Whitespace-separated `<system_idx>:<dy>` vertical position offsets in staff spaces (`+` shifts downward) for isolated-part systems. |
@@ -230,6 +236,7 @@ Nested beneath its owning `[[parts]]` entry. Single-staff instruments have one `
 | `clef` | String | `"treble"` | Always written | Staff clef (see **Clef Values** below). |
 | `dynamics` | String | `""` | Written if staff has $\ge 1$ dynamic mark | Whitespace-separated dynamic mark tokens (see **Section 5**). |
 | `slurs` | String | `""` | Written if staff has $\ge 1$ slur/portamento | Whitespace-separated slur & portamento phrase tokens (`<start>..<end>:<kind>[(start_dx,end_dx,dy[,arch])]`, where `<kind>` is `slur`, `above`, `below`, or `portamento`). |
+| `texts` | Array of Inline Tables | `[]` | Written if staff has $\ge 1$ text mark | Staff-anchored text annotations (`{ at = "<measure>[@<num>/<den>]", text = "...", style = "...", offset = "dx,dy" }`). |
 | `voices` | Table | `{}` | Always written | Inline table containing `meta` and polyphonic voice streams `v1`, `v2`, ... (see **Section 4**). Written as `voices = {}` if the staff has 0 measures. |
 
 #### Clef Values (`[[parts.staves]].clef`)

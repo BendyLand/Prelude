@@ -58,6 +58,7 @@ draw_status_bar :: proc(
 		.Note_Select  = "Note Selected",
 		.Erase        = "Eraser",
 		.Layout       = "Reposition",
+		.Text         = "Text",
 		.Dynamics     = "Dynamics",
 		.Articulation = "Articulations",
 		.Phrase       = "Slur / Phrase",
@@ -117,6 +118,13 @@ draw_status_bar :: proc(
 		status_str = fmt.bprintf(
 			status_buf[:],
 			"Reposition [%s]  |  Drag notes/rests, staves, margins, barlines, or marks  |  Right/Dbl-Click Box: Value  |  Del: Reset  |  M: Exit",
+			pitch_str,
+		)
+	}
+	else if tool.mode == .Text {
+		status_str = fmt.bprintf(
+			status_buf[:],
+			"Text [%s]  |  Click empty space: Add  |  Click/Right-Click text: Edit & Format  |  Drag: Move  |  Click [x] / Del: Remove  |  X: Exit",
 			pitch_str,
 		)
 	}

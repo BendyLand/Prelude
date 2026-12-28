@@ -189,6 +189,21 @@ write_vec2_offset_line :: proc(b: ^strings.Builder, key: string, v: [2]f32) {
 }
 
 @(private = "file")
+write_text_style_line :: proc(
+	b: ^strings.Builder,
+	key: string,
+	style, def: theory.Text_Style,
+) {
+	if theory.text_style_matches_default(style, def) {
+		return
+	}
+	strings.write_string(b, key)
+	strings.write_string(b, " = \"")
+	theory.write_text_style_spec(b, style, def)
+	strings.write_string(b, "\"\n")
+}
+
+@(private = "file")
 parse_vec2_offset_pair :: proc(raw: string) -> ([2]f32, bool) {
 	comma := strings.index_byte(raw, ',')
 	if comma <= 0 || comma + 1 >= len(raw) {
@@ -538,6 +553,9 @@ save :: proc(s: ^Score, path: string) -> bool {
 	has_title_off := has_vec2_offset(s.title_offset)
 	has_sub_off := has_vec2_offset(s.subtitle_offset)
 	has_comp_off := has_vec2_offset(s.composer_offset)
+	has_title_style := !theory.text_style_matches_default(s.title_style, DEFAULT_TITLE_STYLE)
+	has_sub_style := !theory.text_style_matches_default(s.subtitle_style, DEFAULT_SUBTITLE_STYLE)
+	has_comp_style := !theory.text_style_matches_default(s.composer_style, DEFAULT_COMPOSER_STYLE)
 	has_tempo_offs := has_any_vec2_offsets(s.tempo_offsets[:], total_bars)
 	all_staves := 0
 	for &part in s.parts {
@@ -555,6 +573,9 @@ save :: proc(s: ^Score, path: string) -> bool {
 	   has_title_off ||
 	   has_sub_off ||
 	   has_comp_off ||
+	   has_title_style ||
+	   has_sub_style ||
+	   has_comp_style ||
 	   has_tempo_offs ||
 	   has_staff_gaps ||
 	   has_sys_y_offs {
@@ -568,6 +589,9 @@ save :: proc(s: ^Score, path: string) -> bool {
 		write_vec2_offset_line(&b, "title_offset", s.title_offset)
 		write_vec2_offset_line(&b, "subtitle_offset", s.subtitle_offset)
 		write_vec2_offset_line(&b, "composer_offset", s.composer_offset)
+		write_text_style_line(&b, "title_style", s.title_style, DEFAULT_TITLE_STYLE)
+		write_text_style_line(&b, "subtitle_style", s.subtitle_style, DEFAULT_SUBTITLE_STYLE)
+		write_text_style_line(&b, "composer_style", s.composer_style, DEFAULT_COMPOSER_STYLE)
 		write_indexed_vec2_offsets(&b, "tempo_offsets", s.tempo_offsets[:], total_bars)
 		write_indexed_f32_offsets(
 			&b,
@@ -612,6 +636,28 @@ save :: proc(s: ^Score, path: string) -> bool {
 		)
 	}
 
+	def_custom_style := theory.default_custom_text_style()
+	for pt in s.page_texts {
+		if len(pt.text) == 0 {
+			continue
+		}
+		strings.write_string(&b, "\n[[texts]]\n")
+		if pt.page_idx > 0 {
+			fmt.sbprintfln(&b, "page = %d", pt.page_idx)
+		}
+		strings.write_string(&b, "x = ")
+		write_compact_offset_val(&b, pt.pos.x)
+		strings.write_byte(&b, '\n')
+		strings.write_string(&b, "y = ")
+		write_compact_offset_val(&b, pt.pos.y)
+		strings.write_byte(&b, '\n')
+		strings.write_string(&b, "text = ")
+		toml.write_toml_string(&b, pt.text)
+		strings.write_byte(&b, '\n')
+		write_text_style_line(&b, "style", pt.style, def_custom_style)
+		write_vec2_offset_line(&b, "offset", pt.offset)
+	}
+
 	for &part in s.parts {
 		strings.write_string(&b, "\n[[parts]]\n")
 		strings.write_string(&b, "name = ")
@@ -641,7 +687,9 @@ save :: proc(s: ^Score, path: string) -> bool {
 			p_sysw,
 		)
 		write_vec2_offset_line(&b, "header_offset", part.header_offset)
+		write_text_style_line(&b, "header_style", part.header_style, DEFAULT_PART_HEADER_STYLE)
 		write_indexed_vec2_offsets(&b, "label_offsets", part.label_offsets[:], MAX_SYSTEMS)
+		write_text_style_line(&b, "label_style", part.label_style, DEFAULT_PART_LABEL_STYLE)
 		write_indexed_vec2_offsets(&b, "tempo_offsets", part.tempo_offsets[:], total_bars)
 		write_indexed_f32_offsets(
 			&b,
@@ -683,6 +731,44 @@ save :: proc(s: ^Score, path: string) -> bool {
 					theory.write_phrase_mark(&b, pm)
 				}
 				strings.write_string(&b, "\"\n")
+			}
+			has_staff_texts := false
+			for st in staff.texts {
+				if len(st.text) > 0 {
+					has_staff_texts = true
+					break
+				}
+			}
+			if has_staff_texts {
+				strings.write_string(&b, "texts = [ ")
+				first_tx := true
+				for st in staff.texts {
+					if len(st.text) == 0 {
+						continue
+					}
+					if !first_tx {
+						strings.write_string(&b, ", ")
+					}
+					first_tx = false
+					strings.write_string(&b, "{ at = \"")
+					theory.write_beat_anchor(&b, st.measure, st.beat)
+					strings.write_string(&b, "\", text = ")
+					toml.write_toml_string(&b, st.text)
+					if !theory.text_style_matches_default(st.style, def_custom_style) {
+						strings.write_string(&b, ", style = \"")
+						theory.write_text_style_spec(&b, st.style, def_custom_style)
+						strings.write_byte(&b, '"')
+					}
+					if has_vec2_offset(st.offset) {
+						strings.write_string(&b, ", offset = \"")
+						write_compact_offset_val(&b, st.offset.x)
+						strings.write_byte(&b, ',')
+						write_compact_offset_val(&b, st.offset.y)
+						strings.write_byte(&b, '"')
+					}
+					strings.write_string(&b, " }")
+				}
+				strings.write_string(&b, " ]\n")
 			}
 			if len(staff.measures) == 0 {
 				strings.write_string(&b, "voices = {}\n")
@@ -776,11 +862,23 @@ load :: proc(path: string) -> (s: Score, ok: bool) {
 			   ok_hdr {
 				part.header_offset = hdr_off
 			}
+			if hdr_st, ok_hs := theory.parse_text_style_spec(
+				toml.get_or(p_tbl, "header_style", ""),
+				DEFAULT_PART_HEADER_STYLE,
+			); ok_hs && !theory.text_style_matches_default(hdr_st, DEFAULT_PART_HEADER_STYLE) {
+				part.header_style = hdr_st
+			}
 			parse_indexed_vec2_offsets(
 				toml.get_or(p_tbl, "label_offsets", ""),
 				&part.label_offsets,
 				MAX_SYSTEMS,
 			)
+			if lbl_st, ok_ls := theory.parse_text_style_spec(
+				toml.get_or(p_tbl, "label_style", ""),
+				DEFAULT_PART_LABEL_STYLE,
+			); ok_ls && !theory.text_style_matches_default(lbl_st, DEFAULT_PART_LABEL_STYLE) {
+				part.label_style = lbl_st
+			}
 			parse_indexed_vec2_offsets(
 				toml.get_or(p_tbl, "tempo_offsets", ""),
 				&part.tempo_offsets,
@@ -845,6 +943,44 @@ load :: proc(path: string) -> (s: Score, ok: bool) {
 						}
 						sort_staff_phrases(staff.phrases[:])
 					}
+					if st_texts_arr, has_st_texts := toml.get_array(st_tbl, "texts");
+					   has_st_texts {
+						def_st := theory.default_custom_text_style()
+						for tx_item in st_texts_arr.items {
+							tx_tbl, is_tx_tbl := tx_item.(^toml.Table)
+							if !is_tx_tbl {
+								continue
+							}
+							tx_str := strings.trim_space(toml.get_or(tx_tbl, "text", ""))
+							if len(tx_str) == 0 {
+								continue
+							}
+							m_idx, beat, anchor_ok := theory.parse_beat_anchor(
+								toml.get_or(tx_tbl, "at", "0"),
+							)
+							if !anchor_ok {
+								m_idx = 0
+								beat = {0, 1}
+							}
+							st_mark := Staff_Text {
+								text    = strings.clone(tx_str),
+								measure = clamp(m_idx, 0, MAX_MEASURES - 1),
+								beat    = beat,
+							}
+							if parsed_st, ok_pst := theory.parse_text_style_spec(
+								toml.get_or(tx_tbl, "style", ""),
+								def_st,
+							); ok_pst && !theory.text_style_matches_default(parsed_st, def_st) {
+								st_mark.style = parsed_st
+							}
+							if tx_off, ok_tx_off := parse_vec2_offset_pair(
+								toml.get_or(tx_tbl, "offset", ""),
+							); ok_tx_off {
+								st_mark.offset = tx_off
+							}
+							append(&staff.texts, st_mark)
+						}
+					}
 					append(&part.staves, staff)
 				}
 			}
@@ -900,6 +1036,24 @@ load :: proc(path: string) -> (s: Score, ok: bool) {
 		); ok_comp {
 			s.composer_offset = comp_off
 		}
+		if t_st, ok_ts := theory.parse_text_style_spec(
+			toml.get_or(layout_tbl, "title_style", ""),
+			DEFAULT_TITLE_STYLE,
+		); ok_ts && !theory.text_style_matches_default(t_st, DEFAULT_TITLE_STYLE) {
+			s.title_style = t_st
+		}
+		if sub_st, ok_subs := theory.parse_text_style_spec(
+			toml.get_or(layout_tbl, "subtitle_style", ""),
+			DEFAULT_SUBTITLE_STYLE,
+		); ok_subs && !theory.text_style_matches_default(sub_st, DEFAULT_SUBTITLE_STYLE) {
+			s.subtitle_style = sub_st
+		}
+		if comp_st, ok_cs := theory.parse_text_style_spec(
+			toml.get_or(layout_tbl, "composer_style", ""),
+			DEFAULT_COMPOSER_STYLE,
+		); ok_cs && !theory.text_style_matches_default(comp_st, DEFAULT_COMPOSER_STYLE) {
+			s.composer_style = comp_st
+		}
 		parse_indexed_vec2_offsets(
 			toml.get_or(layout_tbl, "tempo_offsets", ""),
 			&s.tempo_offsets,
@@ -917,6 +1071,38 @@ load :: proc(path: string) -> (s: Score, ok: bool) {
 			0,
 			MAX_SYSTEMS,
 		)
+	}
+	if page_texts_arr, has_page_texts := toml.get_array(root, "texts"); has_page_texts {
+		def_pt_style := theory.default_custom_text_style()
+		for pt_item in page_texts_arr.items {
+			pt_tbl, is_pt_tbl := pt_item.(^toml.Table)
+			if !is_pt_tbl {
+				continue
+			}
+			pt_str := strings.trim_space(toml.get_or(pt_tbl, "text", ""))
+			if len(pt_str) == 0 {
+				continue
+			}
+			pt_mark := Page_Text {
+				text     = strings.clone(pt_str),
+				page_idx = max(0, toml.get_or(pt_tbl, "page", 0)),
+				pos      = {
+					toml.get_or(pt_tbl, "x", s.page.margin_left),
+					toml.get_or(pt_tbl, "y", s.page.margin_top),
+				},
+			}
+			if parsed_st, ok_pst := theory.parse_text_style_spec(
+				toml.get_or(pt_tbl, "style", ""),
+				def_pt_style,
+			); ok_pst && !theory.text_style_matches_default(parsed_st, def_pt_style) {
+				pt_mark.style = parsed_st
+			}
+			if pt_off, ok_pt_off := parse_vec2_offset_pair(toml.get_or(pt_tbl, "offset", ""));
+			   ok_pt_off {
+				pt_mark.offset = pt_off
+			}
+			append(&s.page_texts, pt_mark)
+		}
 	}
 	s.file_path = strings.clone(path)
 	return s, true

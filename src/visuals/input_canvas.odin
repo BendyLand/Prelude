@@ -63,6 +63,18 @@ handle_canvas_mouse_down :: proc(
 	}
 	world := layer.screen_to_world(cam^, win_w, win_h, {mx, my})
 	if tool.mode == .Select {
+		if e.clicks >= 2 {
+			et, _ := score.resolve_text_edit_target(s, &layout, fonts, world, false, false)
+			if et.kind != .None {
+				drag.left_down = false
+				drag.marquee = false
+				skip_history^ = true
+				if open_text_editor_popup(drag, s, tool, et) {
+					res.redraw = true
+					return res
+				}
+			}
+		}
 		drag.left_down = true
 		drag.marquee = false
 		drag.press_pos = {e.x, e.y}
@@ -218,6 +230,32 @@ handle_canvas_mouse_down :: proc(
 			res.redraw = true
 		}
 	}
+	else if tool.mode == .Text {
+		rem_et := score.resolve_text_remove_badge(s, &layout, fonts, world)
+		if rem_et.kind != .None {
+			if score.remove_text_edit_target(s, rem_et) {
+				res.score_dirty = true
+			}
+			res.redraw = true
+			return res
+		}
+		et, lt := score.resolve_text_edit_target(s, &layout, fonts, world, true, true)
+		if et.kind != .None {
+			if !et.is_new && lt.kind != .None {
+				drag.press_pos = {e.x, e.y}
+				drag.text_click_pending = true
+				drag.text_click_target = et
+				drag.layout = score.begin_layout_drag(s, lt)
+				res.redraw = true
+			}
+			else {
+				skip_history^ = true
+				if open_text_editor_popup(drag, s, tool, et) {
+					res.redraw = true
+				}
+			}
+		}
+	}
 	return res
 }
 
@@ -235,7 +273,15 @@ handle_editor_mouse_up :: proc(
 		res.redraw = true
 	}
 	else if e.button == .Left {
-		if drag.layout.active {
+		if drag.text_click_pending {
+			clicked_target := drag.text_click_target
+			drag.text_click_pending = false
+			drag.text_click_target = {}
+			score.cancel_layout_drag(s, &drag.layout)
+			open_text_editor_popup(drag, s, tool, clicked_target)
+			res.redraw = true
+		}
+		else if drag.layout.active {
 			layout := score.compute_score_layout(s, &fonts.music)
 			if score.finish_layout_drag(s, &layout, &drag.layout) {
 				res.score_dirty = true
@@ -312,7 +358,13 @@ handle_editor_mouse_move :: proc(
 		res.redraw = true
 	}
 	else {
-		if drag.layout.active && tool.mode == .Layout {
+		if drag.layout.active && (tool.mode == .Layout || tool.mode == .Text) {
+			if drag.text_click_pending {
+				if abs(e.x - drag.press_pos.x) <= 3 && abs(e.y - drag.press_pos.y) <= 3 {
+					return res
+				}
+				drag.text_click_pending = false
+			}
 			layout := score.compute_score_layout(s, &fonts.music)
 			world := layer.screen_to_world(cam^, win_w, win_h, {f32(e.x), f32(e.y)})
 			if score.update_layout_drag(s, &layout, &fonts.music, &drag.layout, world) {
@@ -383,6 +435,7 @@ handle_editor_mouse_move :: proc(
 		if tool.mode == .Note_Entry ||
 		   tool.mode == .Erase ||
 		   tool.mode == .Layout ||
+		   tool.mode == .Text ||
 		   tool.mode == .Dynamics ||
 		   tool.mode == .Articulation ||
 		   tool.mode == .Phrase ||
