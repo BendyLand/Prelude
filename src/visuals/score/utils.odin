@@ -693,6 +693,34 @@ measure_has_visible_tempo_mark :: proc(s: ^Score, m_idx: int) -> bool {
 	return abs(meta.tempo_bpm - prev_meta.tempo_bpm) >= 0.05
 }
 
+lookup_staff_text :: proc(
+	s: ^Score,
+	part_idx, staff_idx, text_idx: int,
+) -> (
+	^Staff_Text,
+	bool,
+) {
+	if part_idx < 0 || part_idx >= len(s.parts) {
+		return nil, false
+	}
+	part := &s.parts[part_idx]
+	if staff_idx < 0 || staff_idx >= len(part.staves) {
+		return nil, false
+	}
+	staff := &part.staves[staff_idx]
+	if text_idx < 0 || text_idx >= len(staff.texts) || len(staff.texts[text_idx].text) == 0 {
+		return nil, false
+	}
+	return &staff.texts[text_idx], true
+}
+
+lookup_page_text :: proc(s: ^Score, text_idx: int) -> (^Page_Text, bool) {
+	if text_idx < 0 || text_idx >= len(s.page_texts) || len(s.page_texts[text_idx].text) == 0 {
+		return nil, false
+	}
+	return &s.page_texts[text_idx], true
+}
+
 get_text_layout_offset :: proc(s: ^Score, target: Layout_Target) -> ([2]f32, bool) {
 	#partial switch target.kind {
 	case .Title_Text:
@@ -802,34 +830,6 @@ lookup_text_layout_offset_mut :: proc(s: ^Score, target: Layout_Target) -> (^[2]
 		return nil, false
 	}
 	return nil, false
-}
-
-lookup_staff_text :: proc(
-	s: ^Score,
-	part_idx, staff_idx, text_idx: int,
-) -> (
-	^Staff_Text,
-	bool,
-) {
-	if part_idx < 0 || part_idx >= len(s.parts) {
-		return nil, false
-	}
-	part := &s.parts[part_idx]
-	if staff_idx < 0 || staff_idx >= len(part.staves) {
-		return nil, false
-	}
-	staff := &part.staves[staff_idx]
-	if text_idx < 0 || text_idx >= len(staff.texts) || len(staff.texts[text_idx].text) == 0 {
-		return nil, false
-	}
-	return &staff.texts[text_idx], true
-}
-
-lookup_page_text :: proc(s: ^Score, text_idx: int) -> (^Page_Text, bool) {
-	if text_idx < 0 || text_idx >= len(s.page_texts) || len(s.page_texts[text_idx].text) == 0 {
-		return nil, false
-	}
-	return &s.page_texts[text_idx], true
 }
 
 sort_staff_texts :: proc(marks: []Staff_Text) {
@@ -1289,5 +1289,37 @@ remap_moved_part_index :: proc(idx, src_idx, dst_idx: int) -> int {
 	return idx
 }
 
-// ---------------------------------------------------------------------------
-// Pure coordinate & barline geometry helpers
+entry_max_resizable_duration :: proc(
+	entries: []theory.Entry,
+	cap: theory.Rational,
+	entry_idx: int,
+) -> theory.Rational {
+	if entry_idx < 0 || entry_idx >= len(entries) {
+		return {0, 1}
+	}
+	avail := entries[entry_idx].duration
+	for i in entry_idx + 1 ..< len(entries) {
+		if len(entries[i].notes) > 0 {
+			return avail
+		}
+		avail = theory.rational_add(avail, entries[i].duration)
+	}
+	used := theory.voice_duration_sum(entries)
+	if theory.rational_cmp(cap, used) > 0 {
+		avail = theory.rational_add(avail, theory.rational_sub(cap, used))
+	}
+	return avail
+}
+
+can_resize_entry_duration :: proc(
+	entries: []theory.Entry,
+	cap: theory.Rational,
+	entry_idx: int,
+	new_dur: theory.Rational,
+) -> bool {
+	if entry_idx < 0 || entry_idx >= len(entries) || new_dur.num <= 0 || new_dur.den <= 0 {
+		return false
+	}
+	max_dur := entry_max_resizable_duration(entries, cap, entry_idx)
+	return theory.rational_cmp(new_dur, max_dur) <= 0
+}

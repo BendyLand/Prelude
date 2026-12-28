@@ -373,41 +373,6 @@ step_selected_note_horizontal :: proc(s: ^Score, sn: ^Selected_Note, dir: int) -
 	return false
 }
 
-entry_max_resizable_duration :: proc(
-	entries: []theory.Entry,
-	cap: theory.Rational,
-	entry_idx: int,
-) -> theory.Rational {
-	if entry_idx < 0 || entry_idx >= len(entries) {
-		return {0, 1}
-	}
-	avail := entries[entry_idx].duration
-	for i in entry_idx + 1 ..< len(entries) {
-		if len(entries[i].notes) > 0 {
-			return avail
-		}
-		avail = theory.rational_add(avail, entries[i].duration)
-	}
-	used := theory.voice_duration_sum(entries)
-	if theory.rational_cmp(cap, used) > 0 {
-		avail = theory.rational_add(avail, theory.rational_sub(cap, used))
-	}
-	return avail
-}
-
-can_resize_entry_duration :: proc(
-	entries: []theory.Entry,
-	cap: theory.Rational,
-	entry_idx: int,
-	new_dur: theory.Rational,
-) -> bool {
-	if entry_idx < 0 || entry_idx >= len(entries) || new_dur.num <= 0 || new_dur.den <= 0 {
-		return false
-	}
-	max_dur := entry_max_resizable_duration(entries, cap, entry_idx)
-	return theory.rational_cmp(new_dur, max_dur) <= 0
-}
-
 resize_voice_entry_duration :: proc(
 	v: ^theory.Voice,
 	cap: theory.Rational,

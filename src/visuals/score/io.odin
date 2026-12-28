@@ -980,6 +980,7 @@ load :: proc(path: string) -> (s: Score, ok: bool) {
 							}
 							append(&staff.texts, st_mark)
 						}
+						sort_staff_texts(staff.texts[:])
 					}
 					append(&part.staves, staff)
 				}

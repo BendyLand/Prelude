@@ -1,6 +1,6 @@
 package main
 
-import "audio"
+import "shared"
 import "visuals/score"
 import "visuals/theory"
 
@@ -33,7 +33,7 @@ Note_Emit_Ctx :: struct {
 	part_idx:    int,
 	staff_idx:   int,
 	sample_rate: i32,
-	instrument:  audio.Instrument,
+	instrument:  shared.Instrument,
 	pan:         f32,
 	part_id:     u8,
 }

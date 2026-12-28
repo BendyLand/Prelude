@@ -29,7 +29,10 @@ popup_handle_event :: proc(
 		if popup.mode == .Parts_Picker {
 			return popup_parts_key_down(popup, e)
 		}
-		return popup_picker_or_value_key_down(popup, e)
+		if popup.style_only {
+			return popup_picker_key_down(popup, e)
+		}
+		return popup_editor_key_down(popup, e)
 
 	case win.Event_Mouse_Down:
 		mx := f32(e.x)
@@ -44,7 +47,10 @@ popup_handle_event :: proc(
 			if e.button != .Left {
 				return {handled = true}
 			}
-			return popup_picker_or_value_mouse_down(popup, e, text_atlas, &rects, mx, my)
+			if popup.style_only {
+				return popup_picker_mouse_down(popup, &rects, mx, my)
+			}
+			return popup_editor_mouse_down(popup, e, text_atlas, &rects, mx, my)
 		}
 		popup_close(popup)
 		if e.button == .Right {
@@ -57,7 +63,10 @@ popup_handle_event :: proc(
 		if popup.mode == .Parts_Picker {
 			return popup_parts_mouse_move(popup, e, &rects)
 		}
-		return popup_picker_or_value_mouse_move(popup, e, text_atlas, &rects)
+		if popup.style_only {
+			return popup_picker_mouse_move(popup, e, &rects)
+		}
+		return popup_editor_mouse_move(popup, e, text_atlas, &rects)
 
 	case win.Event_Mouse_Up:
 		if e.button == .Left && popup.mode == .Parts_Picker && popup.drag_part_pressed {

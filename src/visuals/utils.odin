@@ -542,3 +542,7 @@ preview_part_at_order :: proc(order_pos, src, dst: int) -> int {
 	}
 	return order_pos
 }
+
+popup_close :: proc(popup: ^Layout_Popup) {
+	popup^ = {}
+}

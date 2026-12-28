@@ -1,7 +1,5 @@
 package layer
 
-import "../theory"
-
 MAX_LAYERS :: 32
 
 LAYER_PAGE :: 0
