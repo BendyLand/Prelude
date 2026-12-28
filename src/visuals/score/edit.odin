@@ -516,6 +516,12 @@ begin_layout_drag :: proc(s: ^Score, target: Layout_Target) -> Layout_Drag {
 			ld.orig_dy = off.y
 		}
 	}
+	else if is_note_mark_layout_kind(target.kind) {
+		if off, ok := get_note_mark_layout_offset(s, target); ok {
+			ld.orig_start_dx = off.x
+			ld.orig_dy = off.y
+		}
+	}
 	else if is_page_margin_layout_kind(target.kind) {
 		#partial switch target.kind {
 		case .Margin_Left:
@@ -677,6 +683,24 @@ update_layout_drag :: proc(
 		return true
 	}
 
+	if is_note_mark_layout_kind(t.kind) {
+		clamped_y := clamp(world_pos.y, t.min_y, t.max_y)
+		if abs(clamped_y - t.y) > 0.05 {
+			ld.moved = true
+		}
+		ld.cur_y = clamped_y
+		off_ptr, ok := lookup_note_mark_layout_offset_mut(s, t)
+		if !ok {
+			return false
+		}
+		inv_space := 1.0 / max(1.0, layout.space)
+		dx_sp := (clamped_x - t.x) * inv_space
+		dy_sp := (clamped_y - t.y) * inv_space
+		off_ptr.x = ld.orig_start_dx + dx_sp
+		off_ptr.y = ld.orig_dy + dy_sp
+		return true
+	}
+
 	if is_page_margin_layout_kind(t.kind) {
 		clamped_y := clamp(world_pos.y, t.min_y, t.max_y)
 		if abs(clamped_y - t.y) > 0.05 {
@@ -789,7 +813,9 @@ finish_layout_drag :: proc(s: ^Score, layout: ^Score_Layout, ld: ^Layout_Drag) -
 	     .Margin_Top,
 	     .Margin_Bottom,
 	     .System_Pos,
-	     .Staff_Spacing:
+	     .Staff_Spacing,
+	     .Accidental,
+	     .Articulation_Mark:
 		return true
 	case .Barline:
 		return apply_barline_drag(s, layout, target.sys_idx, target.measure_idx, cur_x)
@@ -848,6 +874,12 @@ cancel_layout_drag :: proc(s: ^Score, ld: ^Layout_Drag) -> bool {
 	}
 	else if is_text_layout_kind(t.kind) {
 		if off_ptr, ok := lookup_text_layout_offset_mut(s, t); ok {
+			off_ptr.x = ld.orig_start_dx
+			off_ptr.y = ld.orig_dy
+		}
+	}
+	else if is_note_mark_layout_kind(t.kind) {
+		if off_ptr, ok := lookup_note_mark_layout_offset_mut(s, t); ok {
 			off_ptr.x = ld.orig_start_dx
 			off_ptr.y = ld.orig_dy
 		}
@@ -926,6 +958,17 @@ apply_layout_target_value :: proc(
 	}
 	if is_text_layout_kind(target.kind) {
 		off_ptr, off_ok := lookup_text_layout_offset_mut(s, target)
+		if !off_ok {
+			return false
+		}
+		inv_space := 1.0 / max(1.0, layout.space)
+		clamped_y := clamp(local_val_y, metrics.min_val_y, metrics.max_val_y)
+		off_ptr.x = clamped_local * inv_space
+		off_ptr.y = clamped_y * inv_space
+		return true
+	}
+	if is_note_mark_layout_kind(target.kind) {
+		off_ptr, off_ok := lookup_note_mark_layout_offset_mut(s, target)
 		if !off_ok {
 			return false
 		}
@@ -1141,6 +1184,16 @@ reset_layout_target :: proc(s: ^Score, layout: ^Score_Layout, target: Layout_Tar
 		}
 		gaps[target.flat_staff] = 0.0
 		return true
+	case .Accidental, .Articulation_Mark:
+		cur_off, ok := get_note_mark_layout_offset(s, target)
+		if !ok || !has_vec2_offset(cur_off) {
+			return false
+		}
+		if off_ptr, mut_ok := lookup_note_mark_layout_offset_mut(s, target); mut_ok {
+			off_ptr^ = {0.0, 0.0}
+			return true
+		}
+		return false
 	case .Note_Handle:
 		entry_ptr, ok := lookup_entry(
 			s,

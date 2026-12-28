@@ -431,6 +431,7 @@ draw_articulation :: proc(
 	stem_up: bool,
 	cx, top_center_y, space, em_size: f32,
 	color: [4]f32,
+	offset_sp: [2]f32 = {0.0, 0.0},
 ) {
 	if cp, ox, oy, _, _, ok := articulation_placement(
 		atlas,
@@ -443,7 +444,15 @@ draw_articulation :: proc(
 		space,
 		em_size,
 	); ok {
-		draw_glyph(l, atlas, cp, ox, oy, em_size, color)
+		draw_glyph(
+			l,
+			atlas,
+			cp,
+			ox + offset_sp.x * space,
+			oy + offset_sp.y * space,
+			em_size,
+			color,
+		)
 	}
 }
 
@@ -498,7 +507,15 @@ draw_entry :: proc(
 		if theory.should_draw_accidental(bar_acc, disp_note) {
 			acc_cp := theory.accidental_glyph(disp_note.pitch.alter)
 			acc_w := glyph_advance(atlas, acc_cp, em_size)
-			draw_glyph(l, atlas, acc_cp, head_x - acc_w - space * 0.25, cy, em_size, color)
+			draw_glyph(
+				l,
+				atlas,
+				acc_cp,
+				head_x - acc_w - space * 0.25 + note.acc_offset.x * space,
+				cy + note.acc_offset.y * space,
+				em_size,
+				color,
+			)
 		}
 		if dots > 0 {
 			dot_y := (st % 2 == 0) ? cy - space * 0.5 : cy
@@ -543,6 +560,7 @@ draw_entry :: proc(
 			space,
 			em_size,
 			color,
+			entry.artic_offset,
 		)
 	}
 }

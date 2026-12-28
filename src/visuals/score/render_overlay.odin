@@ -483,10 +483,10 @@ draw_selected_note_overlay :: proc(
 	oct := clamp(int(wp.octave), 0, len(bar_acc.active) - 1)
 	shows_acc := !note_ptr.tie_end && wp.alter != bar_acc.active[oct][wp.step]
 	left_pad := space * 0.52
-	if shows_acc {
+	if shows_acc && abs(note_ptr.acc_offset.y) < 1.0 {
 		acc_cp := theory.accidental_glyph(wp.alter)
 		acc_w := layer.glyph_advance(atlas, acc_cp, em_size)
-		left_pad += acc_w + space * 0.25
+		left_pad += max(0.0, acc_w + space * 0.25 - note_ptr.acc_offset.x * space)
 	}
 	right_pad := space * 0.52
 	pad_y := space * 0.74
@@ -506,7 +506,15 @@ draw_selected_note_overlay :: proc(
 	if shows_acc {
 		acc_cp := theory.accidental_glyph(wp.alter)
 		acc_w := layer.glyph_advance(atlas, acc_cp, em_size)
-		layer.draw_glyph(l, atlas, acc_cp, head_x - acc_w - space * 0.25, cy, em_size, sel_ink)
+		layer.draw_glyph(
+			l,
+			atlas,
+			acc_cp,
+			head_x - acc_w - space * 0.25 + note_ptr.acc_offset.x * space,
+			cy + note_ptr.acc_offset.y * space,
+			em_size,
+			sel_ink,
+		)
 	}
 
 	// Small Up / Down pitch-step chevron indicators above and below the notehead

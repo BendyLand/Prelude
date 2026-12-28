@@ -1852,3 +1852,299 @@ test_rest_reposition_layout :: proc(t: ^testing.T) {
 		"Resetting rest handle must restore x_offset = 0.0",
 	)
 }
+
+@(test)
+test_accidental_and_articulation_reposition_layout :: proc(t: ^testing.T) {
+	s := score.make_demo()
+	defer score.destroy(&s)
+
+	font_bytes, font_err := os.read_entire_file("Bravura.otf", context.allocator)
+	testing.expect(t, font_err == nil, "Bravura.otf should be readable")
+	defer delete(font_bytes)
+	fonts := layer.Fonts{}
+	fonts.music.font_bytes = font_bytes
+	defer {
+		fonts.music.font_bytes = nil
+	}
+
+	fs4 := theory.Pitch{step = .F, octave = 4, alter = 1}
+	cs5 := theory.Pitch{step = .C, octave = 5, alter = 1}
+
+	// Bar 0: F#4:1/4!accent, C#5:1/4!staccato
+	score.apply_note_target(
+		&s,
+		score.Note_Target{
+			kind          = .Append_Entry,
+			part_idx      = 0,
+			staff_idx     = 0,
+			measure_idx   = 0,
+			pitch         = fs4,
+			written_pitch = fs4,
+			effective_dur = {1, 4},
+		},
+		.Quarter,
+		false,
+		false,
+		.Sharp,
+		.Accent,
+	)
+	score.apply_note_target(
+		&s,
+		score.Note_Target{
+			kind          = .Append_Entry,
+			part_idx      = 0,
+			staff_idx     = 0,
+			measure_idx   = 0,
+			pitch         = cs5,
+			written_pitch = cs5,
+			effective_dur = {1, 4},
+		},
+		.Quarter,
+		false,
+		false,
+		.Sharp,
+		.Staccato,
+	)
+
+	layout := score.compute_score_layout(&s, &fonts.music)
+	sys := layout.systems[0]
+	staff := &s.parts[0].staves[0]
+	v0 := &staff.measures[0].voices[0]
+	mf := score.compute_staff_measure_frame(&s, &layout, &fonts.music, 0, 0, 0, 0)
+	top_cy := sys.y + layout.line_thick * 0.5
+	spans: [score.MAX_VOICE_ENTRIES]score.Entry_Span
+	beam_stems: [score.MAX_VOICE_ENTRIES]score.Entry_Beam_Stem
+	beam_segs: [score.MAX_BEAM_SEGMENTS]score.Beam_Segment
+	span_n := score.compute_voice_entry_spans(
+		v0.entries[:],
+		mf.notes_x0,
+		mf.usable_w,
+		layout.space,
+		mf.cap,
+		staff.clef,
+		mf.written_key,
+		mf.d_to_written,
+		mf.c_to_written,
+		&fonts.music,
+		spans[:],
+	)
+	score.compute_voice_beams(
+		v0.entries[:span_n],
+		spans[:span_n],
+		staff.measures[0].meta.time_sig,
+		staff.clef,
+		top_cy,
+		layout.space,
+		mf.d_to_written,
+		mf.c_to_written,
+		&fonts.music,
+		beam_stems[:span_n],
+		beam_segs[:],
+	)
+
+	// 1. Hit-test F#4's accidental handle box AND direct glyph body, and drag it 2D (-4.8 pt X, +1.8 pt Y)
+	ag0 := score.compute_note_accidental_geometry(
+		&fonts.music,
+		&v0.entries[0],
+		0,
+		staff.clef,
+		true,
+		spans[0].cx,
+		top_cy,
+		layout.space,
+		mf.d_to_written,
+		mf.c_to_written,
+		mf.bar_x,
+		mf.bar_w,
+	)
+	testing.expect(t, ag0.visible, "F#4 accidental geometry should be visible")
+	acc_box_hit := score.hit_test_layout_box(
+		&s,
+		&layout,
+		&fonts.music,
+		{ag0.handle_x, ag0.handle_y},
+	)
+	testing.expect(
+		t,
+		acc_box_hit.kind == .Accidental && acc_box_hit.entry_idx == 0 && acc_box_hit.note_idx == 0,
+		"Accidental handle box must hit-test as .Accidental",
+	)
+	acc_body_hit := score.resolve_layout_target(
+		&s,
+		&layout,
+		&fonts.music,
+		{ag0.box.x + ag0.box.w * 0.5, ag0.box.y + ag0.box.h * 0.5},
+	)
+	testing.expect(
+		t,
+		acc_body_hit.kind == .Accidental && acc_body_hit.entry_idx == 0,
+		"Clicking directly on the accidental glyph must resolve .Accidental rather than .Note_Handle",
+	)
+
+	ld := score.begin_layout_drag(&s, acc_box_hit)
+	score.update_layout_drag(
+		&s,
+		&layout,
+		&fonts.music,
+		&ld,
+		{acc_box_hit.x - 4.8, acc_box_hit.y + 1.8},
+	)
+	testing.expect(
+		t,
+		score.finish_layout_drag(&s, &layout, &ld),
+		"Dragging accidental in 2D should commit",
+	)
+	testing.expect(
+		t,
+		abs(v0.entries[0].notes[0].acc_offset.x - (-4.8 / layout.space)) < 0.01 &&
+		abs(v0.entries[0].notes[0].acc_offset.y - (1.8 / layout.space)) < 0.01,
+		"Accidental 2D offset should match dragged (-4.8 pt, +1.8 pt) in staff spaces",
+	)
+
+	// 2. Hit-test both below-note Accent (entry 0, stem up) and above-note Staccato (entry 1, stem down)
+	art0 := score.compute_entry_articulation_geometry(
+		&fonts.music,
+		&v0.entries[0],
+		staff.clef,
+		spans[0].cx,
+		top_cy,
+		layout.space,
+		mf.d_to_written,
+		mf.c_to_written,
+		beam_stems[0],
+		mf.bar_x,
+		mf.bar_w,
+	)
+	art1 := score.compute_entry_articulation_geometry(
+		&fonts.music,
+		&v0.entries[1],
+		staff.clef,
+		spans[1].cx,
+		top_cy,
+		layout.space,
+		mf.d_to_written,
+		mf.c_to_written,
+		beam_stems[1],
+		mf.bar_x,
+		mf.bar_w,
+	)
+	testing.expect(t, art0.visible && art1.visible, "Both accent and staccato geometries should be visible")
+
+	art0_box_hit := score.hit_test_layout_box(
+		&s,
+		&layout,
+		&fonts.music,
+		{art0.handle_x, art0.handle_y},
+	)
+	art1_body_hit := score.resolve_layout_target(
+		&s,
+		&layout,
+		&fonts.music,
+		{art1.box.x + art1.box.w * 0.5, art1.box.y + art1.box.h * 0.5},
+	)
+	testing.expect(
+		t,
+		art0_box_hit.kind == .Articulation_Mark && art0_box_hit.entry_idx == 0,
+		"Accent handle box below staff must hit-test as .Articulation_Mark",
+	)
+	testing.expect(
+		t,
+		art1_body_hit.kind == .Articulation_Mark && art1_body_hit.entry_idx == 1,
+		"Clicking directly on staccato glyph above note must resolve .Articulation_Mark",
+	)
+
+	// Verify Escape cancel on Accent drag, then apply numeric 2D value (+3.0 pt X, +6.0 pt Y)
+	ld = score.begin_layout_drag(&s, art0_box_hit)
+	score.update_layout_drag(
+		&s,
+		&layout,
+		&fonts.music,
+		&ld,
+		{art0_box_hit.x + 9.0, art0_box_hit.y + 9.0},
+	)
+	score.cancel_layout_drag(&s, &ld)
+	testing.expect(
+		t,
+		!score.has_vec2_offset(v0.entries[0].artic_offset),
+		"Cancelling articulation drag must restore (0, 0) offset",
+	)
+	testing.expect(
+		t,
+		score.apply_layout_target_value(&s, &layout, &fonts.music, art0_box_hit, 3.0, 6.0),
+		"Applying numeric 2D offset to Accent should succeed",
+	)
+
+	// Drag Staccato 2D upward (-5.4 pt Y, -1.2 pt X)
+	ld = score.begin_layout_drag(&s, art1_body_hit)
+	score.update_layout_drag(
+		&s,
+		&layout,
+		&fonts.music,
+		&ld,
+		{art1_body_hit.x - 1.2, art1_body_hit.y - 5.4},
+	)
+	testing.expect(
+		t,
+		score.finish_layout_drag(&s, &layout, &ld),
+		"Dragging staccato glyph in 2D should commit",
+	)
+
+	// 3. History clone & TOML save/load round-trip
+	cloned := score.clone_score(&s)
+	defer score.destroy(&cloned)
+	testing.expect(
+		t,
+		cloned.parts[0].staves[0].measures[0].voices[0].entries[0].artic_offset ==
+			v0.entries[0].artic_offset &&
+		cloned.parts[0].staves[0].measures[0].voices[0].entries[0].notes[0].acc_offset ==
+			v0.entries[0].notes[0].acc_offset,
+		"clone_score must preserve both acc_offset and artic_offset for Undo/Redo",
+	)
+
+	tmp_path := "/tmp/prelude_test_acc_artic_offsets.toml"
+	defer os.remove(tmp_path)
+	testing.expect(
+		t,
+		score.save(&s, tmp_path),
+		"Saving score with accidental and articulation offsets should succeed",
+	)
+	loaded, l_ok := score.load(tmp_path)
+	testing.expect(t, l_ok, "Reloading score with accidental and articulation offsets should succeed")
+	defer score.destroy(&loaded)
+
+	lv0 := &loaded.parts[0].staves[0].measures[0].voices[0]
+	testing.expect(
+		t,
+		abs(lv0.entries[0].notes[0].acc_offset.x - v0.entries[0].notes[0].acc_offset.x) < 0.005 &&
+		abs(lv0.entries[0].notes[0].acc_offset.y - v0.entries[0].notes[0].acc_offset.y) < 0.005,
+		"Accidental 2D offset must round-trip via TOML",
+	)
+	testing.expect(
+		t,
+		abs(lv0.entries[0].artic_offset.x - v0.entries[0].artic_offset.x) < 0.005 &&
+		abs(lv0.entries[0].artic_offset.y - v0.entries[0].artic_offset.y) < 0.005 &&
+		abs(lv0.entries[1].artic_offset.x - v0.entries[1].artic_offset.x) < 0.005 &&
+		abs(lv0.entries[1].artic_offset.y - v0.entries[1].artic_offset.y) < 0.005,
+		"Articulation 2D offsets must round-trip via TOML",
+	)
+
+	// 4. Resetting restores default (0, 0) offsets and omits bracket/paren suffixes on save
+	loaded_layout := score.compute_score_layout(&loaded, &fonts.music)
+	testing.expect(
+		t,
+		score.reset_layout_target(&loaded, &loaded_layout, acc_box_hit) &&
+		score.reset_layout_target(&loaded, &loaded_layout, art0_box_hit) &&
+		score.reset_layout_target(&loaded, &loaded_layout, art1_body_hit),
+		"Resetting accidental and articulation targets must succeed",
+	)
+	testing.expect(t, score.save(&loaded, tmp_path), "Saving reset score should succeed")
+	saved_bytes, read_err := os.read_entire_file(tmp_path, context.allocator)
+	testing.expect(t, read_err == nil, "Saved TOML should be readable")
+	defer delete(saved_bytes)
+	saved_str := string(saved_bytes)
+	testing.expect(
+		t,
+		!strings.contains(saved_str, "F#4[") && !strings.contains(saved_str, "!accent("),
+		"Reset accidental and articulation offsets must be omitted on save (sparse defaults)",
+	)
+}

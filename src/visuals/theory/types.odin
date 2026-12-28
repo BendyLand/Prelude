@@ -203,10 +203,11 @@ Articulation_Kind :: enum u8 {
 }
 
 Note :: struct {
-	pitch:     Pitch,
-	tie_start: bool,
-	tie_end:   bool,
-	tie_arch:  f32,
+	pitch:      Pitch,
+	tie_start:  bool,
+	tie_end:    bool,
+	tie_arch:   f32,
+	acc_offset: [2]f32,
 }
 
 // A single rhythmic slot in a voice. Empty `notes` array = Rest.
@@ -215,6 +216,7 @@ Entry :: struct {
 	notes:        [dynamic]Note,
 	x_offset:     f32,
 	articulation: Articulation_Kind,
+	artic_offset: [2]f32,
 }
 
 Voice :: struct {

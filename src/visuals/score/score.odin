@@ -238,6 +238,7 @@ clear_selection_range :: proc(s: ^Score, sel: Selection) -> bool {
 									   abs(entry.x_offset) >= 0.0005 {
 										clear(&entry.notes)
 										entry.articulation = .None
+										entry.artic_offset = {0.0, 0.0}
 										entry.x_offset = 0.0
 										v_changed = true
 									}

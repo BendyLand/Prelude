@@ -310,7 +310,7 @@ Each key other than `meta` in `voices` defines a polyphonic voice stream on that
 Every entry token follows this strict left-to-right component order (no internal spaces):
 
 ```text
-<body_or_rest>[:<num>/<den>][!<articulation>][@<x_offset>]
+<body_or_rest>[:<num>/<den>][!<articulation>[(<dx>,<dy>)]][@<x_offset>]
 ```
 
 > **Suffix Ordering Rule:** Because the parser strips `@<x_offset>` from the right first, then `!<articulation>`, and finally splits `<body_or_rest>` from `:<num>/<den>`, any present suffixes **must** appear in the order `:duration` → `!articulation` → `@x_offset`. Each of the three suffixes is independently optional.
@@ -326,7 +326,7 @@ Every entry token follows this strict left-to-right component order (no internal
 #### 2. Note Token Grammar (`<note>`)
 
 ```text
-[~[(<arch>)]]<Step>[<Accidental>]<Octave>[~[(<arch>)]]
+[~[(<arch>)]]<Step>[<Accidental>]<Octave>[[<acc_dx>,<acc_dy>]][~[(<arch>)]]
 ```
 
 | Part | Required | Valid Symbols | Description |
@@ -335,7 +335,8 @@ Every entry token follows this strict left-to-right component order (no internal
 | `<Step>` | **Yes** | `C`, `D`, `E`, `F`, `G`, `A`, `B` | Diatonic pitch class (serialized uppercase; lowercase `a`–`g` accepted on load). |
 | `<Accidental>` | No | `bb`, `b`, `#`, `##` | Absolute concert chromatic alteration: `bb` = `-2`, `b` = `-1`, *(omitted)* = `0` (natural), `#` = `+1`, `##` = `+2`. |
 | `<Octave>` | **Yes** | Signed integer (`-1`..`9`) | Scientific pitch octave where **Middle C = `C4`** (MIDI note 60; `A4` = 440 Hz = MIDI 69). |
-| Trailing `~` | No | `~` | **Outgoing tie (`tie_start`):** Marks this note as tied forward into the next entry. Must appear immediately after `<Octave>` (before `:duration`). |
+| `[<acc_dx>,<acc_dy>]` | No | 2D float pair | Manual 2D offset in staff spaces (`+x` right, `+y` down) for this note's accidental glyph; omitted when `0,0`. |
+| Trailing `~` | No | `~` | **Outgoing tie (`tie_start`):** Marks this note as tied forward into the next entry. Must appear after `<Octave>` (and any `[<acc_dx>,<acc_dy>]`), before `:duration`. |
 
 - **Tie Chaining & Chord Ties:** A note sustained across three entries has a trailing `~` on the first, *both* leading and trailing `~` on the middle, and a leading `~` on the last:
   ```text
@@ -385,7 +386,7 @@ Attaches an articulation mark to a note or chord entry (ignored on rests; omitte
 | `tenuto_accent` | `accent_tenuto`, `ten_acc` | Tenuto + Accent |
 | `marcato_tenuto` | `tenuto_marcato`, `marc_ten` | Marcato + Tenuto |
 
-*Examples:* `A4:1/4!staccato`, `D5!accent` (inherits sticky duration), `C4+E4:1/2!tenuto_accent`.
+*Examples:* `A4:1/4!staccato`, `D5!accent` (inherits sticky duration), `C4+E4:1/2!tenuto_accent`, `G4:1/4!accent(0.2,-0.5)` (with manual 2D offset `(dx,dy)` in staff spaces).
 
 #### 5. Horizontal Offset (`@<x_offset>`)
 

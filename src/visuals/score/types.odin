@@ -78,6 +78,8 @@ Layout_Target_Kind :: enum {
 	Margin_Bottom,
 	System_Pos,
 	Staff_Spacing,
+	Accidental,
+	Articulation_Mark,
 }
 
 // ---------------------------------------------------------------------------

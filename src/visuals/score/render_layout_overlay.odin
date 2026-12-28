@@ -56,11 +56,24 @@ draw_text_layout_handle :: proc(
 			layer.draw_rect(l, tg.handle_x - 0.5, y0, 1.0, frame.y - y0, stem_col)
 		}
 	}
-	else {
+	else if tg.handle_y > frame.y + frame.h {
 		y0 := frame.y + frame.h
 		y1 := tg.handle_y - h_sz
 		if y1 > y0 {
 			layer.draw_rect(l, tg.handle_x - 0.5, y0, 1.0, y1 - y0, stem_col)
+		}
+	}
+	else if tg.handle_x < frame.x {
+		x0 := tg.handle_x + h_sz
+		if frame.x > x0 {
+			layer.draw_rect(l, x0, tg.handle_y - 0.5, frame.x - x0, 1.0, stem_col)
+		}
+	}
+	else if tg.handle_x > frame.x + frame.w {
+		x0 := frame.x + frame.w
+		x1 := tg.handle_x - h_sz
+		if x1 > x0 {
+			layer.draw_rect(l, x0, tg.handle_y - 0.5, x1 - x0, 1.0, stem_col)
 		}
 	}
 	draw_handle_box(l, tg.handle_x, tg.handle_y, h_sz, border_thick, fill, bord)
@@ -494,6 +507,7 @@ draw_layout_overlay :: proc(
 							beam_stems[:span_n],
 							beam_segs[:],
 						)
+						bar_acc := theory.bar_accidentals_init(mf.written_key)
 						for e_idx in 0 ..< span_n {
 							entry := &voice.entries[e_idx]
 							cx := spans[e_idx].cx
@@ -553,6 +567,129 @@ draw_layout_overlay :: proc(
 							}
 
 							draw_handle_box(l, cx, hy, h_sz, border_thick, fill, bord)
+
+							// Accidental reposition handles on pitched notes in this entry
+							for note, n_idx in entry.notes {
+								disp_note := note
+								disp_note.pitch = theory.transpose_pitch(
+									note.pitch,
+									mf.d_to_written,
+									mf.c_to_written,
+								)
+								shows_acc := theory.should_draw_accidental(&bar_acc, disp_note)
+								if !shows_acc {
+									continue
+								}
+								ag := compute_note_accidental_geometry(
+									atlas,
+									entry,
+									n_idx,
+									staff.clef,
+									true,
+									cx,
+									top_center_y,
+									space,
+									mf.d_to_written,
+									mf.c_to_written,
+									mf.bar_x,
+									mf.bar_w,
+								)
+								if !ag.visible {
+									continue
+								}
+								acc_active :=
+									(drag.active &&
+										drag.target.kind == .Accidental &&
+										drag.target.part_idx == p_idx &&
+										drag.target.staff_idx == s_idx &&
+										drag.target.measure_idx == m_idx &&
+										drag.target.voice_idx == v_idx &&
+										drag.target.entry_idx == e_idx &&
+										drag.target.note_idx == n_idx) ||
+									(popup_target.kind == .Accidental &&
+											popup_target.part_idx == p_idx &&
+											popup_target.staff_idx == s_idx &&
+											popup_target.measure_idx == m_idx &&
+											popup_target.voice_idx == v_idx &&
+											popup_target.entry_idx == e_idx &&
+											popup_target.note_idx == n_idx) ||
+									(!drag.active &&
+											hovered.kind == .Accidental &&
+											hovered.part_idx == p_idx &&
+											hovered.staff_idx == s_idx &&
+											hovered.measure_idx == m_idx &&
+											hovered.voice_idx == v_idx &&
+											hovered.entry_idx == e_idx &&
+											hovered.note_idx == n_idx)
+								draw_text_layout_handle(
+									l,
+									ag,
+									space * 0.86,
+									border_thick,
+									acc_active,
+									has_vec2_offset(note.acc_offset),
+									idle_fill,
+									idle_border,
+									custom_fill,
+									custom_border,
+									hot_fill,
+									hot_border,
+								)
+							}
+
+							// Style / articulation mark reposition handle on this entry
+							if entry.articulation != .None && len(entry.notes) > 0 {
+								art_g := compute_entry_articulation_geometry(
+									atlas,
+									entry,
+									staff.clef,
+									cx,
+									top_center_y,
+									space,
+									mf.d_to_written,
+									mf.c_to_written,
+									beam_stems[e_idx],
+									mf.bar_x,
+									mf.bar_w,
+								)
+								if art_g.visible {
+									art_active :=
+										(drag.active &&
+											drag.target.kind == .Articulation_Mark &&
+											drag.target.part_idx == p_idx &&
+											drag.target.staff_idx == s_idx &&
+											drag.target.measure_idx == m_idx &&
+											drag.target.voice_idx == v_idx &&
+											drag.target.entry_idx == e_idx) ||
+										(popup_target.kind == .Articulation_Mark &&
+												popup_target.part_idx == p_idx &&
+												popup_target.staff_idx == s_idx &&
+												popup_target.measure_idx == m_idx &&
+												popup_target.voice_idx == v_idx &&
+												popup_target.entry_idx == e_idx) ||
+										(!drag.active &&
+												hovered.kind == .Articulation_Mark &&
+												hovered.part_idx == p_idx &&
+												hovered.staff_idx == s_idx &&
+												hovered.measure_idx == m_idx &&
+												hovered.voice_idx == v_idx &&
+												hovered.entry_idx == e_idx)
+									draw_text_layout_handle(
+										l,
+										art_g,
+										space * 0.86,
+										border_thick,
+										art_active,
+										has_vec2_offset(entry.artic_offset),
+										idle_fill,
+										idle_border,
+										custom_fill,
+										custom_border,
+										hot_fill,
+										hot_border,
+									)
+								}
+							}
 						}
 
 						// Tie curve peak handles for this voice in this measure

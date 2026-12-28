@@ -87,6 +87,33 @@ check_text_body_hit :: proc(
 	}
 }
 
+@(private = "file")
+make_note_mark_layout_target :: proc(
+	kind: Layout_Target_Kind,
+	sys_idx, part_idx, staff_idx, measure_idx, voice_idx, entry_idx, note_idx: int,
+	tg: Text_Element_Geometry,
+	anchor: [2]f32,
+) -> Layout_Target {
+	cur_dx_pt := tg.draw_x - tg.base_x
+	cur_dy_pt := tg.draw_y - tg.base_y
+	return Layout_Target {
+		kind        = kind,
+		sys_idx     = sys_idx,
+		part_idx    = part_idx,
+		staff_idx   = staff_idx,
+		measure_idx = measure_idx,
+		voice_idx   = voice_idx,
+		entry_idx   = entry_idx,
+		note_idx    = note_idx,
+		x           = anchor.x,
+		y           = anchor.y,
+		min_x       = anchor.x + (tg.min_dx - cur_dx_pt),
+		max_x       = anchor.x + (tg.max_dx - cur_dx_pt),
+		min_y       = anchor.y + (tg.min_dy - cur_dy_pt),
+		max_y       = anchor.y + (tg.max_dy - cur_dy_pt),
+	}
+}
+
 hit_test_layout_box :: proc(
 	s: ^Score,
 	layout: ^Score_Layout,
@@ -415,11 +442,11 @@ hit_test_layout_box :: proc(
 						}
 					}
 				}
-				if world_pos.y >= staff_y - space * 8.0 &&
-				   world_pos.y <= staff_y + layout.staff_h + space * 7.5 {
+				if world_pos.y >= staff_y - space * 12.0 &&
+				   world_pos.y <= staff_y + layout.staff_h + space * 12.0 {
 					for m_idx in sys.start_measure ..< min(sys.end_measure, len(staff.measures)) {
 						bx, bw := measure_x_and_w(layout, m_idx)
-						if world_pos.x < bx - space * 2.5 || world_pos.x > bx + bw + space * 4.5 {
+						if world_pos.x < bx - space * 8.5 || world_pos.x > bx + bw + space * 8.5 {
 							continue
 						}
 						sm := &staff.measures[m_idx]
@@ -513,6 +540,95 @@ hit_test_layout_box :: proc(
 											max_y       = arc.max_arch_delta_pt - cur_arch_pt,
 											norm_x      = arc.down_nx,
 											norm_y      = arc.down_ny,
+										}
+									}
+								}
+							}
+							bar_acc := theory.bar_accidentals_init(mf.written_key)
+							for e_idx in 0 ..< n {
+								entry := &voice.entries[e_idx]
+								cx := spans[e_idx].cx
+								for note, n_idx in entry.notes {
+									disp_note := note
+									disp_note.pitch = theory.transpose_pitch(
+										note.pitch,
+										mf.d_to_written,
+										mf.c_to_written,
+									)
+									if !theory.should_draw_accidental(&bar_acc, disp_note) {
+										continue
+									}
+									ag := compute_note_accidental_geometry(
+										atlas,
+										entry,
+										n_idx,
+										staff.clef,
+										true,
+										cx,
+										top_center_y,
+										space,
+										mf.d_to_written,
+										mf.c_to_written,
+										mf.bar_x,
+										mf.bar_w,
+									)
+									if ag.visible {
+										dx := abs(world_pos.x - ag.handle_x)
+										dy := abs(world_pos.y - ag.handle_y)
+										if dx <= box_tol && dy <= box_tol {
+											dist_sq := dx * dx + dy * dy
+											if dist_sq < best_dist_sq {
+												best_dist_sq = dist_sq
+												best_target = make_note_mark_layout_target(
+													.Accidental,
+													sys_idx,
+													p_idx,
+													s_idx,
+													m_idx,
+													v_idx,
+													e_idx,
+													n_idx,
+													ag,
+													{ag.handle_x, ag.handle_y},
+												)
+											}
+										}
+									}
+								}
+								if entry.articulation != .None && len(entry.notes) > 0 {
+									art_g := compute_entry_articulation_geometry(
+										atlas,
+										entry,
+										staff.clef,
+										cx,
+										top_center_y,
+										space,
+										mf.d_to_written,
+										mf.c_to_written,
+										beam_stems[e_idx],
+										mf.bar_x,
+										mf.bar_w,
+									)
+									if art_g.visible {
+										dx := abs(world_pos.x - art_g.handle_x)
+										dy := abs(world_pos.y - art_g.handle_y)
+										if dx <= box_tol && dy <= box_tol {
+											dist_sq := dx * dx + dy * dy
+											if dist_sq < best_dist_sq {
+												best_dist_sq = dist_sq
+												best_target = make_note_mark_layout_target(
+													.Articulation_Mark,
+													sys_idx,
+													p_idx,
+													s_idx,
+													m_idx,
+													v_idx,
+													e_idx,
+													0,
+													art_g,
+													{art_g.handle_x, art_g.handle_y},
+												)
+											}
 										}
 									}
 								}
@@ -655,8 +771,8 @@ resolve_layout_target :: proc(
 	best_note_dist_sq := max(f32)
 	for sys_idx in 0 ..< layout.system_count {
 		sys := layout.systems[sys_idx]
-		if world_pos.y < sys.y - space * 5.5 ||
-		   world_pos.y > sys.y + layout.system_h + space * 5.5 {
+		if world_pos.y < sys.y - space * 12.0 ||
+		   world_pos.y > sys.y + layout.system_h + space * 12.0 {
 			continue
 		}
 		flat_s := 0
@@ -665,12 +781,12 @@ resolve_layout_target :: proc(
 			part := &s.parts[p_idx]
 			for &staff, s_idx in part.staves {
 				staff_y := staff_y_in_system(layout, sys_idx, flat_s)
-				if world_pos.y >= staff_y - space * 5.5 &&
-				   world_pos.y <= staff_y + layout.staff_h + space * 5.5 {
+				if world_pos.y >= staff_y - space * 12.0 &&
+				   world_pos.y <= staff_y + layout.staff_h + space * 12.0 {
 					top_center_y := staff_y + layout.line_thick * 0.5
 					for m_idx in sys.start_measure ..< min(sys.end_measure, len(staff.measures)) {
 						bx, bw := measure_x_and_w(layout, m_idx)
-						if world_pos.x < bx - space * 1.5 || world_pos.x > bx + bw + space * 1.5 {
+						if world_pos.x < bx - space * 8.5 || world_pos.x > bx + bw + space * 8.5 {
 							continue
 						}
 						sm := &staff.measures[m_idx]
@@ -712,9 +828,110 @@ resolve_layout_target :: proc(
 								beam_stems[:n],
 								beam_segs[:],
 							)
+							bar_acc := theory.bar_accidentals_init(mf.written_key)
+							mark_pad := space * 0.22
 							for e_idx in 0 ..< n {
 								entry := &voice.entries[e_idx]
 								cx := spans[e_idx].cx
+								// Direct glyph body hit-test for accidentals and articulations
+								hit_mark := false
+								for note, n_idx in entry.notes {
+									disp_note := note
+									disp_note.pitch = theory.transpose_pitch(
+										note.pitch,
+										mf.d_to_written,
+										mf.c_to_written,
+									)
+									if !theory.should_draw_accidental(&bar_acc, disp_note) {
+										continue
+									}
+									ag := compute_note_accidental_geometry(
+										atlas,
+										entry,
+										n_idx,
+										staff.clef,
+										true,
+										cx,
+										top_center_y,
+										space,
+										mf.d_to_written,
+										mf.c_to_written,
+										mf.bar_x,
+										mf.bar_w,
+									)
+									if ag.visible &&
+									   world_pos.x >= ag.box.x - mark_pad &&
+									   world_pos.x <= ag.box.x + ag.box.w + mark_pad &&
+									   world_pos.y >= ag.box.y - mark_pad &&
+									   world_pos.y <= ag.box.y + ag.box.h + mark_pad {
+										mcx := ag.box.x + ag.box.w * 0.5
+										mcy := ag.box.y + ag.box.h * 0.5
+										mdx := world_pos.x - mcx
+										mdy := world_pos.y - mcy
+										dist_sq := mdx * mdx + mdy * mdy
+										if dist_sq < best_note_dist_sq {
+											best_note_dist_sq = dist_sq
+											best_note = make_note_mark_layout_target(
+												.Accidental,
+												sys_idx,
+												p_idx,
+												s_idx,
+												m_idx,
+												v_idx,
+												e_idx,
+												n_idx,
+												ag,
+												world_pos,
+											)
+											hit_mark = true
+										}
+									}
+								}
+								if entry.articulation != .None && len(entry.notes) > 0 {
+									art_g := compute_entry_articulation_geometry(
+										atlas,
+										entry,
+										staff.clef,
+										cx,
+										top_center_y,
+										space,
+										mf.d_to_written,
+										mf.c_to_written,
+										beam_stems[e_idx],
+										mf.bar_x,
+										mf.bar_w,
+									)
+									if art_g.visible &&
+									   world_pos.x >= art_g.box.x - mark_pad &&
+									   world_pos.x <= art_g.box.x + art_g.box.w + mark_pad &&
+									   world_pos.y >= art_g.box.y - mark_pad &&
+									   world_pos.y <= art_g.box.y + art_g.box.h + mark_pad {
+										mcx := art_g.box.x + art_g.box.w * 0.5
+										mcy := art_g.box.y + art_g.box.h * 0.5
+										mdx := world_pos.x - mcx
+										mdy := world_pos.y - mcy
+										dist_sq := mdx * mdx + mdy * mdy
+										if dist_sq < best_note_dist_sq {
+											best_note_dist_sq = dist_sq
+											best_note = make_note_mark_layout_target(
+												.Articulation_Mark,
+												sys_idx,
+												p_idx,
+												s_idx,
+												m_idx,
+												v_idx,
+												e_idx,
+												0,
+												art_g,
+												world_pos,
+											)
+											hit_mark = true
+										}
+									}
+								}
+								if hit_mark {
+									continue
+								}
 								kind, dots := theory.classify_duration(entry.duration)
 								hy := entry_handle_y(
 									entry,

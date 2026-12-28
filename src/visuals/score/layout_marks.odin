@@ -73,7 +73,10 @@ staff_dynamic_y :: proc(
 						space,
 						space * 4.0,
 					); ok {
-						low_obstruction = max(low_obstruction, art_bot)
+						low_obstruction = max(
+							low_obstruction,
+							art_bot + entry.artic_offset.y * space,
+						)
 					}
 				}
 			}
@@ -1408,6 +1411,303 @@ compute_text_layout_geometry :: proc(
 			text_atlas,
 			target.sys_idx,
 			target.measure_idx,
+		)
+	}
+	return {}
+}
+
+compute_note_accidental_geometry :: proc(
+	atlas: ^layer.Glyph_Atlas,
+	entry: ^theory.Entry,
+	note_idx: int,
+	clef: theory.Clef,
+	shows_acc: bool,
+	cx, top_center_y, space: f32,
+	d_to_written, c_to_written: int,
+	bar_x, bar_w: f32,
+) -> Text_Element_Geometry {
+	if !shows_acc || entry == nil || note_idx < 0 || note_idx >= len(entry.notes) {
+		return {}
+	}
+	note := entry.notes[note_idx]
+	disp_p := theory.transpose_pitch(note.pitch, d_to_written, c_to_written)
+	em_size := space * 4.0
+	kind, _ := theory.classify_duration(entry.duration)
+	head_w := layer.glyph_advance(atlas, theory.notehead_glyph(kind), em_size)
+	head_x := cx - head_w * 0.5
+	acc_cp := theory.accidental_glyph(disp_p.alter)
+	acc_w := max(space * 0.72, layer.glyph_advance(atlas, acc_cp, em_size))
+	st := theory.pitch_to_staff_step(disp_p, clef)
+	base_x := head_x - acc_w - space * 0.25
+	base_y := top_center_y + f32(st) * (space * 0.5)
+	off := note.acc_offset
+	draw_x := base_x + off.x * space
+	draw_y := base_y + off.y * space
+
+	bx := draw_x
+	bw := acc_w
+	by := draw_y - space * 0.95
+	bh := space * 1.90
+	if atlas != nil {
+		if g, has_g := atlas.glyphs[acc_cp]; has_g && g.x1 > g.x0 && g.y1 > g.y0 {
+			bx = draw_x + g.x0 * em_size
+			bw = max(space * 0.55, (g.x1 - g.x0) * em_size)
+			by = draw_y + g.y0 * em_size
+			bh = max(space * 0.85, (g.y1 - g.y0) * em_size)
+		}
+	}
+	box := layer.Rect {
+		x = bx,
+		y = by,
+		w = bw,
+		h = bh,
+	}
+	handle_x := box.x - space * 0.52
+	handle_y := box.y + box.h * 0.5
+	min_dx := min(-space * 8.0, (bar_x - space * 1.5) - base_x)
+	max_dx := max(space * 6.0, (bar_x + bar_w) - base_x)
+	min_dy := -space * 8.0
+	max_dy := space * 8.0
+	return Text_Element_Geometry {
+		visible  = true,
+		base_x   = base_x,
+		base_y   = base_y,
+		draw_x   = draw_x,
+		draw_y   = draw_y,
+		box      = box,
+		handle_x = handle_x,
+		handle_y = handle_y,
+		min_dx   = min_dx,
+		max_dx   = max_dx,
+		min_dy   = min_dy,
+		max_dy   = max_dy,
+	}
+}
+
+compute_entry_articulation_geometry :: proc(
+	atlas: ^layer.Glyph_Atlas,
+	entry: ^theory.Entry,
+	clef: theory.Clef,
+	cx, top_center_y, space: f32,
+	d_to_written, c_to_written: int,
+	beam_stem: Entry_Beam_Stem,
+	bar_x, bar_w: f32,
+) -> Text_Element_Geometry {
+	if entry == nil || len(entry.notes) == 0 || entry.articulation == .None {
+		return {}
+	}
+	min_step := max(int)
+	max_step := min(int)
+	for note in entry.notes {
+		disp_p := theory.transpose_pitch(note.pitch, d_to_written, c_to_written)
+		st := theory.pitch_to_staff_step(disp_p, clef)
+		if st < min_step {min_step = st}
+		if st > max_step {max_step = st}
+	}
+	kind, _ := theory.classify_duration(entry.duration)
+	eff_stem_up := (max_step - 4) > (4 - min_step)
+	if kind != .Whole {
+		if beam_stem.beamed {
+			eff_stem_up = beam_stem.stem_up
+		}
+		else {
+			eff_stem_up, _, _, _, _ = layer.stem_geometry(
+				min_step,
+				max_step,
+				0.0,
+				space,
+				top_center_y,
+				space,
+			)
+		}
+	}
+	em_size := space * 4.0
+	cp, ox, oy, top_y, bot_y, ok := layer.articulation_placement(
+		atlas,
+		entry.articulation,
+		min_step,
+		max_step,
+		eff_stem_up,
+		cx,
+		top_center_y,
+		space,
+		em_size,
+	)
+	if !ok {
+		return {}
+	}
+	off := entry.artic_offset
+	dx_pt := off.x * space
+	dy_pt := off.y * space
+	draw_x := ox + dx_pt
+	draw_y := oy + dy_pt
+
+	art_w := max(
+		space * 0.80,
+		atlas != nil ? layer.glyph_advance(atlas, cp, em_size) : space * 0.90,
+	)
+	bx := cx + dx_pt - art_w * 0.5
+	bw := art_w
+	by := top_y + dy_pt
+	bh := max(space * 0.55, bot_y - top_y)
+	if atlas != nil {
+		if g, has_g := atlas.glyphs[cp]; has_g && g.x1 > g.x0 && g.y1 > g.y0 {
+			bx = draw_x + g.x0 * em_size
+			bw = max(space * 0.55, (g.x1 - g.x0) * em_size)
+			by = draw_y + g.y0 * em_size
+			bh = max(space * 0.50, (g.y1 - g.y0) * em_size)
+		}
+	}
+	box := layer.Rect {
+		x = bx,
+		y = by,
+		w = bw,
+		h = bh,
+	}
+	above := !eff_stem_up
+	handle_x := above ? (box.x + box.w + space * 0.52) : (box.x + box.w * 0.5)
+	handle_y := above ? (box.y + box.h * 0.5) : (box.y + box.h + space * 0.52)
+	min_dx := min(-space * 8.0, (bar_x - space * 1.5) - ox)
+	max_dx := max(space * 8.0, (bar_x + bar_w + space * 1.5) - ox)
+	min_dy := -space * 10.0
+	max_dy := space * 10.0
+	return Text_Element_Geometry {
+		visible  = true,
+		base_x   = ox,
+		base_y   = oy,
+		draw_x   = draw_x,
+		draw_y   = draw_y,
+		box      = box,
+		handle_x = handle_x,
+		handle_y = handle_y,
+		min_dx   = min_dx,
+		max_dx   = max_dx,
+		min_dy   = min_dy,
+		max_dy   = max_dy,
+	}
+}
+
+compute_note_mark_layout_geometry :: proc(
+	s: ^Score,
+	layout: ^Score_Layout,
+	atlas: ^layer.Glyph_Atlas,
+	target: Layout_Target,
+) -> Text_Element_Geometry {
+	entry_ptr, entry_ok := lookup_entry(
+		s,
+		target.part_idx,
+		target.staff_idx,
+		target.measure_idx,
+		target.voice_idx,
+		target.entry_idx,
+	)
+	if !entry_ok || len(entry_ptr.notes) == 0 {
+		return {}
+	}
+	sys_idx, sys_ok := find_system_index_for_measure(layout, target.measure_idx)
+	if !sys_ok {
+		return {}
+	}
+	flat_s, flat_ok := staff_flat_index(s, target.part_idx, target.staff_idx)
+	if !flat_ok {
+		return {}
+	}
+	space := layout.space
+	staff_y := staff_y_in_system(layout, sys_idx, flat_s)
+	top_center_y := staff_y + layout.line_thick * 0.5
+	staff := &s.parts[target.part_idx].staves[target.staff_idx]
+	sm := &staff.measures[target.measure_idx]
+	voice := &sm.voices[target.voice_idx]
+	mf := compute_staff_measure_frame(
+		s,
+		layout,
+		atlas,
+		target.part_idx,
+		target.staff_idx,
+		sys_idx,
+		target.measure_idx,
+	)
+	spans: [MAX_VOICE_ENTRIES]Entry_Span
+	span_n := compute_voice_entry_spans(
+		voice.entries[:],
+		mf.notes_x0,
+		mf.usable_w,
+		space,
+		mf.cap,
+		staff.clef,
+		mf.written_key,
+		mf.d_to_written,
+		mf.c_to_written,
+		atlas,
+		spans[:],
+	)
+	if target.entry_idx >= span_n {
+		return {}
+	}
+	cx := spans[target.entry_idx].cx
+	if target.kind == .Accidental {
+		if target.note_idx < 0 || target.note_idx >= len(entry_ptr.notes) {
+			return {}
+		}
+		bar_acc := theory.accidental_state_before(
+			mf.written_key,
+			voice.entries[:],
+			target.entry_idx,
+			mf.d_to_written,
+			mf.c_to_written,
+		)
+		shows_acc := false
+		for n_i in 0 ..= target.note_idx {
+			dn := entry_ptr.notes[n_i]
+			dn.pitch = theory.transpose_pitch(dn.pitch, mf.d_to_written, mf.c_to_written)
+			drawn := theory.should_draw_accidental(&bar_acc, dn)
+			if n_i == target.note_idx {
+				shows_acc = drawn
+			}
+		}
+		return compute_note_accidental_geometry(
+			atlas,
+			entry_ptr,
+			target.note_idx,
+			staff.clef,
+			shows_acc,
+			cx,
+			top_center_y,
+			space,
+			mf.d_to_written,
+			mf.c_to_written,
+			mf.bar_x,
+			mf.bar_w,
+		)
+	}
+	if target.kind == .Articulation_Mark {
+		beam_stems: [MAX_VOICE_ENTRIES]Entry_Beam_Stem
+		beam_segs: [MAX_BEAM_SEGMENTS]Beam_Segment
+		compute_voice_beams(
+			voice.entries[:span_n],
+			spans[:span_n],
+			sm.meta.time_sig,
+			staff.clef,
+			top_center_y,
+			space,
+			mf.d_to_written,
+			mf.c_to_written,
+			atlas,
+			beam_stems[:span_n],
+			beam_segs[:],
+		)
+		return compute_entry_articulation_geometry(
+			atlas,
+			entry_ptr,
+			staff.clef,
+			cx,
+			top_center_y,
+			space,
+			mf.d_to_written,
+			mf.c_to_written,
+			beam_stems[target.entry_idx],
+			mf.bar_x,
+			mf.bar_w,
 		)
 	}
 	return {}

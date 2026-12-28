@@ -1095,6 +1095,28 @@ layout_target_metrics :: proc(
 				world_pos = {st.x, st.y},
 			},
 			true
+	case .Accidental, .Articulation_Mark:
+		mg := compute_note_mark_layout_geometry(s, layout, atlas, target)
+		if !mg.visible {
+			return {}, false
+		}
+		off, off_ok := get_note_mark_layout_offset(s, target)
+		if !off_ok {
+			return {}, false
+		}
+		return Layout_Target_Metrics {
+				cur_val = off.x * space,
+				default_val = 0.0,
+				min_val = mg.min_dx,
+				max_val = mg.max_dx,
+				has_y = true,
+				cur_val_y = off.y * space,
+				default_val_y = 0.0,
+				min_val_y = mg.min_dy,
+				max_val_y = mg.max_dy,
+				world_pos = {mg.handle_x, mg.handle_y},
+			},
+			true
 	}
 	return {}, false
 }

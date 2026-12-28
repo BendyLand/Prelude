@@ -79,6 +79,7 @@ clone_score :: proc(src: ^Score) -> Score {
 												notes        = clone_slice_to_dynamic(se.notes[:]),
 												x_offset     = se.x_offset,
 												articulation = se.articulation,
+												artic_offset = se.artic_offset,
 											}
 										}
 									}

@@ -477,6 +477,76 @@ is_staff_position_layout_kind :: proc "contextless" (kind: Layout_Target_Kind) -
 	return kind == .System_Pos || kind == .Staff_Spacing
 }
 
+is_note_mark_layout_kind :: proc "contextless" (kind: Layout_Target_Kind) -> bool {
+	return kind == .Accidental || kind == .Articulation_Mark
+}
+
+get_note_mark_layout_offset :: proc(s: ^Score, target: Layout_Target) -> ([2]f32, bool) {
+	#partial switch target.kind {
+	case .Accidental:
+		_, note_ptr, ok := lookup_note(
+			s,
+			target.part_idx,
+			target.staff_idx,
+			target.measure_idx,
+			target.voice_idx,
+			target.entry_idx,
+			target.note_idx,
+		)
+		if !ok {
+			return {}, false
+		}
+		return note_ptr.acc_offset, true
+	case .Articulation_Mark:
+		entry_ptr, ok := lookup_entry(
+			s,
+			target.part_idx,
+			target.staff_idx,
+			target.measure_idx,
+			target.voice_idx,
+			target.entry_idx,
+		)
+		if !ok || len(entry_ptr.notes) == 0 || entry_ptr.articulation == .None {
+			return {}, false
+		}
+		return entry_ptr.artic_offset, true
+	}
+	return {}, false
+}
+
+lookup_note_mark_layout_offset_mut :: proc(s: ^Score, target: Layout_Target) -> (^[2]f32, bool) {
+	#partial switch target.kind {
+	case .Accidental:
+		_, note_ptr, ok := lookup_note(
+			s,
+			target.part_idx,
+			target.staff_idx,
+			target.measure_idx,
+			target.voice_idx,
+			target.entry_idx,
+			target.note_idx,
+		)
+		if !ok {
+			return nil, false
+		}
+		return &note_ptr.acc_offset, true
+	case .Articulation_Mark:
+		entry_ptr, ok := lookup_entry(
+			s,
+			target.part_idx,
+			target.staff_idx,
+			target.measure_idx,
+			target.voice_idx,
+			target.entry_idx,
+		)
+		if !ok || len(entry_ptr.notes) == 0 || entry_ptr.articulation == .None {
+			return nil, false
+		}
+		return &entry_ptr.artic_offset, true
+	}
+	return nil, false
+}
+
 staff_y_in_system :: proc "contextless" (layout: ^Score_Layout, sys_idx, flat_staff: int) -> f32 {
 	base_y := layout.first_staff_y
 	if sys_idx >= 0 && sys_idx < layout.system_count {

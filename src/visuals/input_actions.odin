@@ -107,6 +107,7 @@ open_target_popup :: proc(
 	is_peak := score.is_curve_peak_layout_kind(target.kind)
 	is_margin := score.is_page_margin_layout_kind(target.kind)
 	is_staff_pos := score.is_staff_position_layout_kind(target.kind)
+	is_note_mark := score.is_note_mark_layout_kind(target.kind)
 	unit_lbl := ""
 	if is_margin {
 		unit_lbl = "Margin"
@@ -128,6 +129,56 @@ open_target_popup :: proc(
 	else if target.kind == .Staff_Spacing {
 		unit_lbl = "Gap Offset (+wider)"
 		title_str = fmt.bprintf(title_buf[:], "Staff %d Vertical Spacing", target.flat_staff + 1)
+	}
+	else if target.kind == .Accidental {
+		p_buf: [16]u8
+		pname := "Note"
+		if _, note_ptr, n_ok := score.lookup_note(
+			s,
+			target.part_idx,
+			target.staff_idx,
+			target.measure_idx,
+			target.voice_idx,
+			target.entry_idx,
+			target.note_idx,
+		); n_ok {
+			part := &s.parts[target.part_idx]
+			sm := &part.staves[target.staff_idx].measures[target.measure_idx]
+			d_to_w, c_to_w, _ := theory.effective_transposition(
+				part.transpose,
+				sm.meta.key_sig,
+				!s.concert_pitch,
+			)
+			pname = theory.format_pitch_name(
+				p_buf[:],
+				theory.transpose_pitch(note_ptr.pitch, d_to_w, c_to_w),
+			)
+		}
+		title_str = fmt.bprintf(
+			title_buf[:],
+			"Accidental Offset (%s, Bar %d)",
+			pname,
+			target.measure_idx + 1,
+		)
+	}
+	else if target.kind == .Articulation_Mark {
+		alabel := "Articulation"
+		if entry_ptr, e_ok := score.lookup_entry(
+			s,
+			target.part_idx,
+			target.staff_idx,
+			target.measure_idx,
+			target.voice_idx,
+			target.entry_idx,
+		); e_ok && entry_ptr.articulation != .None {
+			alabel = theory.articulation_label(entry_ptr.articulation)
+		}
+		title_str = fmt.bprintf(
+			title_buf[:],
+			"%s Offset (Bar %d)",
+			alabel,
+			target.measure_idx + 1,
+		)
 	}
 	else if target.kind == .Tie_Peak {
 		title_str = fmt.bprintf(title_buf[:], "Tie Arch (Bar %d)", target.measure_idx + 1)
@@ -291,7 +342,7 @@ open_target_popup :: proc(
 		metrics.default_val_y,
 		metrics.min_val_y,
 		metrics.max_val_y,
-		is_dyn || is_phr || is_txt || is_peak || is_staff_pos,
+		is_dyn || is_phr || is_txt || is_peak || is_staff_pos || is_note_mark,
 		unit_lbl,
 	)
 	return true

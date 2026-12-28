@@ -23,6 +23,20 @@ write_compact_f32 :: proc(b: ^strings.Builder, val: f32) {
 }
 
 @(private = "file")
+parse_compact_vec2 :: proc(raw: string) -> ([2]f32, bool) {
+	comma := strings.index_byte(raw, ',')
+	if comma <= 0 || comma + 1 >= len(raw) {
+		return {}, false
+	}
+	vx, ok_x := strconv.parse_f32(strings.trim_space(raw[:comma]))
+	vy, ok_y := strconv.parse_f32(strings.trim_space(raw[comma + 1:]))
+	if !ok_x || !ok_y {
+		return {}, false
+	}
+	return {vx, vy}, true
+}
+
+@(private = "file")
 write_dynamic_anchor :: proc(b: ^strings.Builder, m_idx: int, beat: Rational) {
 	norm := rational_reduce(beat)
 	if norm.num <= 0 || norm.den <= 0 {
@@ -304,6 +318,13 @@ write_note :: proc(b: ^strings.Builder, n: Note) {
 		strings.write_string(b, "##")
 	}
 	fmt.sbprintf(b, "%d", n.pitch.octave)
+	if abs(n.acc_offset.x) >= 0.0005 || abs(n.acc_offset.y) >= 0.0005 {
+		strings.write_byte(b, '[')
+		write_compact_f32(b, n.acc_offset.x)
+		strings.write_byte(b, ',')
+		write_compact_f32(b, n.acc_offset.y)
+		strings.write_byte(b, ']')
+	}
 	if n.tie_start {
 		strings.write_byte(b, '~')
 		if abs(n.tie_arch) >= 0.0005 {
@@ -343,6 +364,14 @@ parse_note :: proc(tok: string) -> (n: Note, ok: bool) {
 	else if len(s) > 0 && s[len(s) - 1] == '~' {
 		n.tie_start = true
 		s = s[:len(s) - 1]
+	}
+	if len(s) > 4 && s[len(s) - 1] == ']' {
+		if lb := strings.last_index_byte(s, '['); lb > 1 {
+			if pair, p_ok := parse_compact_vec2(s[lb + 1:len(s) - 1]); p_ok {
+				n.acc_offset = {clamp(pair.x, -16.0, 16.0), clamp(pair.y, -16.0, 16.0)}
+			}
+			s = s[:lb]
+		}
 	}
 	if len(s) < 2 {
 		return {}, false
@@ -405,6 +434,13 @@ write_entry :: proc(b: ^strings.Builder, entry: ^Entry, include_dur: bool) {
 	if len(entry.notes) > 0 && entry.articulation != .None {
 		strings.write_byte(b, '!')
 		strings.write_string(b, articulation_to_string(entry.articulation))
+		if abs(entry.artic_offset.x) >= 0.0005 || abs(entry.artic_offset.y) >= 0.0005 {
+			strings.write_byte(b, '(')
+			write_compact_f32(b, entry.artic_offset.x)
+			strings.write_byte(b, ',')
+			write_compact_f32(b, entry.artic_offset.y)
+			strings.write_byte(b, ')')
+		}
 	}
 	if abs(entry.x_offset) >= 0.0005 {
 		strings.write_byte(b, '@')
@@ -429,8 +465,18 @@ parse_bar :: proc(bar_text: string, voice: ^Voice) {
 			raw_tok = raw_tok[:at]
 		}
 		artic: Articulation_Kind = .None
+		artic_off := [2]f32{0.0, 0.0}
 		if bang := strings.last_index_byte(raw_tok, '!'); bang >= 0 {
-			if parsed_artic, ok := string_to_articulation(raw_tok[bang + 1:]); ok {
+			art_raw := raw_tok[bang + 1:]
+			if len(art_raw) > 3 && art_raw[len(art_raw) - 1] == ')' {
+				if lp := strings.index_byte(art_raw, '('); lp > 0 {
+					if pair, p_ok := parse_compact_vec2(art_raw[lp + 1:len(art_raw) - 1]); p_ok {
+						artic_off = {clamp(pair.x, -16.0, 16.0), clamp(pair.y, -16.0, 16.0)}
+					}
+					art_raw = art_raw[:lp]
+				}
+			}
+			if parsed_artic, ok := string_to_articulation(art_raw); ok {
 				artic = parsed_artic
 			}
 			raw_tok = raw_tok[:bang]
@@ -449,15 +495,28 @@ parse_bar :: proc(bar_text: string, voice: ^Voice) {
 			x_offset = x_off,
 		}
 		if body != "r" && body != "R" {
-			note_rest := body
-			for note_tok in strings.split_iterator(&note_rest, "+") {
-				if note, ok := parse_note(note_tok); ok {
-					append(&entry.notes, note)
+			depth := 0
+			seg_start := 0
+			for idx in 0 ..= len(body) {
+				if idx == len(body) || (body[idx] == '+' && depth == 0) {
+					if idx > seg_start {
+						if note, ok := parse_note(body[seg_start:idx]); ok {
+							append(&entry.notes, note)
+						}
+					}
+					seg_start = idx + 1
+				}
+				else if body[idx] == '[' || body[idx] == '(' {
+					depth += 1
+				}
+				else if (body[idx] == ']' || body[idx] == ')') && depth > 0 {
+					depth -= 1
 				}
 			}
 		}
-		if len(entry.notes) > 0 {
+		if len(entry.notes) > 0 && artic != .None {
 			entry.articulation = artic
+			entry.artic_offset = artic_off
 		}
 		append(&voice.entries, entry)
 	}

@@ -102,7 +102,7 @@ entry_handle_geometry :: proc(
 			}
 		}
 	}
-	if entry.articulation != .None && !eff_stem_up {
+	if entry.articulation != .None {
 		if _, _, _, art_top, _, ok := layer.articulation_placement(
 			nil,
 			entry.articulation,
@@ -114,7 +114,7 @@ entry_handle_geometry :: proc(
 			space,
 			space * 4.0,
 		); ok {
-			note_top_y = min(note_top_y, art_top)
+			note_top_y = min(note_top_y, art_top + entry.artic_offset.y * space)
 		}
 	}
 	handle_y = min(staff_y - space * 1.25, note_top_y - space * 0.90)

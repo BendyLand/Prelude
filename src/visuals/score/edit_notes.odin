@@ -72,6 +72,7 @@ remove_note_at :: proc(
 	if len(entry.notes) == 0 {
 		entry.x_offset = 0.0
 		entry.articulation = .None
+		entry.artic_offset = {0.0, 0.0}
 		all_tail_empty := true
 		for tail_i in entry_idx ..< len(v.entries) {
 			if len(v.entries[tail_i].notes) > 0 {
@@ -558,6 +559,7 @@ apply_note_target :: proc(
 			clear(&entry.notes)
 			entry.x_offset = 0.0
 			entry.articulation = .None
+			entry.artic_offset = {0.0, 0.0}
 			sanitize_staff_ties(staff)
 			return true, {}
 		}
@@ -577,6 +579,7 @@ apply_note_target :: proc(
 			placed_entry := &v.entries[target.entry_idx]
 			placed_entry.x_offset = 0.0
 			placed_entry.articulation = artic
+			placed_entry.artic_offset = {0.0, 0.0}
 			tied_in :=
 				is_tied &&
 				link_incoming_tie_if_matching(
@@ -685,6 +688,9 @@ apply_selected_note_articulation :: proc(
 		return false
 	}
 	entry_ptr.articulation = next_kind
+	if next_kind == .None {
+		entry_ptr.artic_offset = {0.0, 0.0}
+	}
 	return true
 }
 
@@ -718,6 +724,9 @@ apply_articulation_target :: proc(
 		return false, entry_ptr.articulation
 	}
 	entry_ptr.articulation = next_kind
+	if next_kind == .None {
+		entry_ptr.artic_offset = {0.0, 0.0}
+	}
 	return true, next_kind
 }
 
@@ -746,6 +755,7 @@ clear_selection_articulations :: proc(s: ^Score, sel: Selection) -> bool {
 							   compare_dynamic_pos(m, cur, m_hi, end_b) < 0 &&
 							   entry.articulation != .None {
 								entry.articulation = .None
+								entry.artic_offset = {0.0, 0.0}
 								changed = true
 							}
 							cur = theory.rational_add(cur, entry.duration)
