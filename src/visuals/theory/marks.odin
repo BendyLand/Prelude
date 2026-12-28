@@ -418,5 +418,10 @@ phrase_is_slur :: proc(kind: Phrase_Kind) -> bool {
 }
 
 phrase_has_custom_offset :: proc(pm: Phrase_Mark) -> bool {
-	return abs(pm.start_dx) >= 0.0005 || abs(pm.end_dx) >= 0.0005 || abs(pm.dy) >= 0.0005
+	return(
+		abs(pm.start_dx) >= 0.0005 ||
+		abs(pm.end_dx) >= 0.0005 ||
+		abs(pm.dy) >= 0.0005 ||
+		abs(pm.arch) >= 0.0005 \
+	)
 }

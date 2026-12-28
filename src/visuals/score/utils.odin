@@ -442,10 +442,167 @@ is_dynamic_layout_kind :: proc(kind: Layout_Target_Kind) -> bool {
 
 is_phrase_layout_kind :: proc(kind: Layout_Target_Kind) -> bool {
 	#partial switch kind {
-	case .Phrase_Start, .Phrase_End, .Phrase_Body:
+	case .Phrase_Start, .Phrase_End, .Phrase_Body, .Phrase_Peak:
 		return true
 	}
 	return false
+}
+
+is_curve_peak_layout_kind :: proc(kind: Layout_Target_Kind) -> bool {
+	return kind == .Phrase_Peak || kind == .Tie_Peak
+}
+
+is_text_layout_kind :: proc(kind: Layout_Target_Kind) -> bool {
+	#partial switch kind {
+	case .Title_Text,
+	     .Subtitle_Text,
+	     .Composer_Text,
+	     .Part_Header_Text,
+	     .Part_Label_Text,
+	     .Tempo_Mark:
+		return true
+	}
+	return false
+}
+
+has_vec2_offset :: proc "contextless" (v: [2]f32) -> bool {
+	return abs(v.x) >= 0.0005 || abs(v.y) >= 0.0005
+}
+
+ensure_vec2_slice_len :: proc(arr: ^[dynamic][2]f32, total: int) {
+	for len(arr^) < total {
+		append(arr, [2]f32{0.0, 0.0})
+	}
+}
+
+active_tempo_offsets_ptr :: proc(s: ^Score) -> ^[dynamic][2]f32 {
+	if p_idx, ok := isolated_part_index(s); ok {
+		return &s.parts[p_idx].tempo_offsets
+	}
+	return &s.tempo_offsets
+}
+
+active_tempo_offsets :: proc(s: ^Score) -> [][2]f32 {
+	return active_tempo_offsets_ptr(s)[:]
+}
+
+active_tempo_offset_at :: proc(s: ^Score, m_idx: int) -> [2]f32 {
+	offs := active_tempo_offsets(s)
+	if m_idx >= 0 && m_idx < len(offs) {
+		return offs[m_idx]
+	}
+	return {0.0, 0.0}
+}
+
+part_label_offset_at :: proc(part: ^Part, sys_idx: int) -> [2]f32 {
+	if part != nil && sys_idx >= 0 && sys_idx < len(part.label_offsets) {
+		return part.label_offsets[sys_idx]
+	}
+	return {0.0, 0.0}
+}
+
+measure_has_visible_tempo_mark :: proc(s: ^Score, m_idx: int) -> bool {
+	if m_idx < 0 || m_idx >= measure_count(s) {
+		return false
+	}
+	meta := measure_meta_at(s, m_idx)
+	if meta.tempo_bpm <= 0.0 {
+		return false
+	}
+	if m_idx == 0 {
+		return true
+	}
+	prev_meta := measure_meta_at(s, m_idx - 1)
+	return abs(meta.tempo_bpm - prev_meta.tempo_bpm) >= 0.05
+}
+
+get_text_layout_offset :: proc(s: ^Score, target: Layout_Target) -> ([2]f32, bool) {
+	#partial switch target.kind {
+	case .Title_Text:
+		if len(s.title) == 0 {
+			return {}, false
+		}
+		return s.title_offset, true
+	case .Subtitle_Text:
+		if len(s.subtitle) == 0 {
+			return {}, false
+		}
+		return s.subtitle_offset, true
+	case .Composer_Text:
+		if len(s.composer) == 0 {
+			return {}, false
+		}
+		return s.composer_offset, true
+	case .Part_Header_Text:
+		iso_idx, is_iso := isolated_part_index(s)
+		if !is_iso || target.part_idx != iso_idx || len(s.parts[iso_idx].name) == 0 {
+			return {}, false
+		}
+		return s.parts[iso_idx].header_offset, true
+	case .Part_Label_Text:
+		_, is_iso := isolated_part_index(s)
+		if is_iso ||
+		   target.part_idx < 0 ||
+		   target.part_idx >= len(s.parts) ||
+		   target.sys_idx < 0 ||
+		   target.sys_idx >= MAX_SYSTEMS ||
+		   len(s.parts[target.part_idx].name) == 0 {
+			return {}, false
+		}
+		return part_label_offset_at(&s.parts[target.part_idx], target.sys_idx), true
+	case .Tempo_Mark:
+		if !measure_has_visible_tempo_mark(s, target.measure_idx) {
+			return {}, false
+		}
+		return active_tempo_offset_at(s, target.measure_idx), true
+	}
+	return {}, false
+}
+
+lookup_text_layout_offset_mut :: proc(s: ^Score, target: Layout_Target) -> (^[2]f32, bool) {
+	#partial switch target.kind {
+	case .Title_Text:
+		if len(s.title) == 0 {
+			return nil, false
+		}
+		return &s.title_offset, true
+	case .Subtitle_Text:
+		if len(s.subtitle) == 0 {
+			return nil, false
+		}
+		return &s.subtitle_offset, true
+	case .Composer_Text:
+		if len(s.composer) == 0 {
+			return nil, false
+		}
+		return &s.composer_offset, true
+	case .Part_Header_Text:
+		iso_idx, is_iso := isolated_part_index(s)
+		if !is_iso || target.part_idx != iso_idx || len(s.parts[iso_idx].name) == 0 {
+			return nil, false
+		}
+		return &s.parts[iso_idx].header_offset, true
+	case .Part_Label_Text:
+		_, is_iso := isolated_part_index(s)
+		if is_iso ||
+		   target.part_idx < 0 ||
+		   target.part_idx >= len(s.parts) ||
+		   target.sys_idx < 0 ||
+		   target.sys_idx >= MAX_SYSTEMS ||
+		   len(s.parts[target.part_idx].name) == 0 {
+			return nil, false
+		}
+		ensure_vec2_slice_len(&s.parts[target.part_idx].label_offsets, target.sys_idx + 1)
+		return &s.parts[target.part_idx].label_offsets[target.sys_idx], true
+	case .Tempo_Mark:
+		if !measure_has_visible_tempo_mark(s, target.measure_idx) {
+			return nil, false
+		}
+		offs := active_tempo_offsets_ptr(s)
+		ensure_vec2_slice_len(offs, target.measure_idx + 1)
+		return &offs[target.measure_idx], true
+	}
+	return nil, false
 }
 
 lookup_phrase :: proc(
@@ -665,6 +822,10 @@ sanitize_staff_ties :: proc(staff: ^Staff) -> bool {
 							note.tie_start = false
 							changed = true
 						}
+					}
+					if !note.tie_start && !note.tie_end && abs(note.tie_arch) >= 0.0005 {
+						note.tie_arch = 0.0
+						changed = true
 					}
 				}
 			}

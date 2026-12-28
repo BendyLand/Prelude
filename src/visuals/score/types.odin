@@ -57,6 +57,14 @@ Layout_Target_Kind :: enum {
 	Phrase_Start,
 	Phrase_End,
 	Phrase_Body,
+	Phrase_Peak,
+	Tie_Peak,
+	Title_Text,
+	Subtitle_Text,
+	Composer_Text,
+	Part_Header_Text,
+	Part_Label_Text,
+	Tempo_Mark,
 }
 
 // ---------------------------------------------------------------------------
@@ -139,6 +147,7 @@ Layout_Target :: struct {
 	measure_idx: int,
 	voice_idx:   int,
 	entry_idx:   int,
+	note_idx:    int,
 	dynamic_idx: int,
 	phrase_idx:  int,
 	x:           f32,
@@ -147,6 +156,8 @@ Layout_Target :: struct {
 	max_x:       f32,
 	min_y:       f32,
 	max_y:       f32,
+	norm_x:      f32,
+	norm_y:      f32,
 }
 
 Layout_Drag :: struct {
@@ -172,6 +183,21 @@ Layout_Target_Metrics :: struct {
 	min_val_y:     f32,
 	max_val_y:     f32,
 	world_pos:     [2]f32,
+}
+
+Text_Element_Geometry :: struct {
+	visible:  bool,
+	base_x:   f32,
+	base_y:   f32,
+	draw_x:   f32,
+	draw_y:   f32,
+	box:      layer.Rect,
+	handle_x: f32,
+	handle_y: f32,
+	min_dx:   f32,
+	max_dx:   f32,
+	min_dy:   f32,
+	max_dy:   f32,
 }
 
 Dynamic_Sys_Geometry :: struct {
@@ -206,26 +232,58 @@ Phrase_Note_Anchor :: struct {
 
 MAX_PHRASE_PORT_SEGS :: 32
 MAX_PHRASE_ANCHORS :: 96
+MAX_MEASURE_TIE_ARCS :: 128
 
 Phrase_Sys_Geometry :: struct {
-	visible:       bool,
-	starts_on_sys: bool,
-	ends_on_sys:   bool,
-	above:         bool,
-	is_portamento: bool,
-	base_x0:       f32,
-	base_x1:       f32,
-	base_y0:       f32,
-	base_y1:       f32,
-	x0:            f32,
-	y0:            f32,
-	x1:            f32,
-	y1:            f32,
-	arch_h:        f32,
-	min_y:         f32,
-	max_y:         f32,
-	port_segs:     [MAX_PHRASE_PORT_SEGS]Phrase_Port_Seg,
-	port_seg_cnt:  int,
+	visible:           bool,
+	starts_on_sys:     bool,
+	ends_on_sys:       bool,
+	above:             bool,
+	default_above:     bool,
+	is_portamento:     bool,
+	base_x0:           f32,
+	base_x1:           f32,
+	base_y0:           f32,
+	base_y1:           f32,
+	x0:                f32,
+	y0:                f32,
+	x1:                f32,
+	y1:                f32,
+	default_arch_h:    f32,
+	arch_h:            f32,
+	peak_x:            f32,
+	peak_y:            f32,
+	down_nx:           f32,
+	down_ny:           f32,
+	min_arch_delta_pt: f32,
+	max_arch_delta_pt: f32,
+	min_y:             f32,
+	max_y:             f32,
+	port_segs:         [MAX_PHRASE_PORT_SEGS]Phrase_Port_Seg,
+	port_seg_cnt:      int,
+}
+
+Tie_Arc_Geometry :: struct {
+	part_idx:          int,
+	staff_idx:         int,
+	sys_idx:           int,
+	measure_idx:       int,
+	voice_idx:         int,
+	entry_idx:         int,
+	note_idx:          int,
+	x0:                f32,
+	y0:                f32,
+	x1:                f32,
+	y1:                f32,
+	above:             bool,
+	arch_h:            f32,
+	peak_x:            f32,
+	peak_y:            f32,
+	down_nx:           f32,
+	down_ny:           f32,
+	min_arch_delta_pt: f32,
+	max_arch_delta_pt: f32,
+	is_custom:         bool,
 }
 
 Selected_Note :: struct {
@@ -386,6 +444,9 @@ Part :: struct {
 	breaks:          [dynamic]Measure_Break,
 	measure_weights: [dynamic]f32,
 	sys_widths:      [dynamic]f32,
+	header_offset:   [2]f32,
+	label_offsets:   [dynamic][2]f32,
+	tempo_offsets:   [dynamic][2]f32,
 }
 
 Score :: struct {
@@ -394,6 +455,9 @@ Score :: struct {
 	title:           string,
 	subtitle:        string,
 	composer:        string,
+	title_offset:    [2]f32,
+	subtitle_offset: [2]f32,
+	composer_offset: [2]f32,
 	page:            layer.Page_Setup,
 	parts:           [dynamic]Part,
 	breaks:          [dynamic]Measure_Break,
@@ -401,6 +465,7 @@ Score :: struct {
 	barlines:        [dynamic]theory.Barline_Style,
 	measure_weights: [dynamic]f32,
 	sys_widths:      [dynamic]f32,
+	tempo_offsets:   [dynamic][2]f32,
 	concert_pitch:   bool,
 	view_mode:       View_Mode,
 	isolate_part:    bool,

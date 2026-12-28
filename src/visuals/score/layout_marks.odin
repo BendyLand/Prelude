@@ -2,6 +2,8 @@ package score
 
 import "../layer"
 import "../theory"
+import "core:fmt"
+import "core:math"
 
 staff_dynamic_y :: proc(
 	staff: ^Staff,
@@ -632,40 +634,73 @@ compute_phrase_system_geometry :: proc(
 	y1 := clamp(base_y1 + dy_pt, min_y, max_y)
 
 	span_x := x1 - x0
-	arch_h := clamp(space * 0.85 + span_x * 0.055, space * 0.90, space * 2.75)
+	default_arch_h := clamp(space * 0.85 + span_x * 0.055, space * 0.90, space * 2.75)
 	if anchor_cnt > 0 && pm.kind != .Portamento {
 		mid_y := (y0 + y1) * 0.5
 		if above {
 			need := (mid_y - (highest_y + dy_pt - space * 0.75))
-			if need > arch_h {
-				arch_h = min(space * 3.8, need)
+			if need > default_arch_h {
+				default_arch_h = min(space * 3.8, need)
 			}
 		}
 		else {
 			need := ((lowest_y + dy_pt + space * 0.75) - mid_y)
-			if need > arch_h {
-				arch_h = min(space * 3.8, need)
+			if need > default_arch_h {
+				default_arch_h = min(space * 3.8, need)
 			}
 		}
 	}
 
+	eff_above := above
+	eff_arch_h := default_arch_h
+	peak_x := (x0 + x1) * 0.5
+	peak_y := (y0 + y1) * 0.5
+	down_nx: f32 = 0.0
+	down_ny: f32 = 1.0
+	min_arch_d: f32 = 0.0
+	max_arch_d: f32 = 0.0
+	if pm.kind != .Portamento {
+		mid_thick := max(0.95, space * 0.24)
+		eff_above, eff_arch_h, peak_x, peak_y, down_nx, down_ny, min_arch_d, max_arch_d =
+			compute_ribbon_arch_and_peak(
+				x0,
+				y0,
+				x1,
+				y1,
+				above,
+				default_arch_h,
+				pm.arch,
+				space,
+				mid_thick * 0.55,
+				space * 8.0,
+			)
+	}
+
 	pg := Phrase_Sys_Geometry {
-		visible       = true,
-		starts_on_sys = starts_on_sys,
-		ends_on_sys   = ends_on_sys,
-		above         = above,
-		is_portamento = pm.kind == .Portamento,
-		base_x0       = base_x0,
-		base_x1       = base_x1,
-		base_y0       = base_y0,
-		base_y1       = base_y1,
-		x0            = x0,
-		y0            = y0,
-		x1            = x1,
-		y1            = y1,
-		arch_h        = arch_h,
-		min_y         = min_y,
-		max_y         = max_y,
+		visible           = true,
+		starts_on_sys     = starts_on_sys,
+		ends_on_sys       = ends_on_sys,
+		above             = eff_above,
+		default_above     = above,
+		is_portamento     = pm.kind == .Portamento,
+		base_x0           = base_x0,
+		base_x1           = base_x1,
+		base_y0           = base_y0,
+		base_y1           = base_y1,
+		x0                = x0,
+		y0                = y0,
+		x1                = x1,
+		y1                = y1,
+		default_arch_h    = default_arch_h,
+		arch_h            = eff_arch_h,
+		peak_x            = peak_x,
+		peak_y            = peak_y,
+		down_nx           = down_nx,
+		down_ny           = down_ny,
+		min_arch_delta_pt = min_arch_d,
+		max_arch_delta_pt = max_arch_d,
+		min_y             = min_y,
+		max_y             = max_y,
 	}
 
 	if pm.kind == .Portamento {
@@ -702,4 +737,676 @@ compute_phrase_system_geometry :: proc(
 	}
 
 	return pg
+}
+
+compute_ribbon_arch_and_peak :: proc(
+	x0, y0, x1, y1: f32,
+	default_above: bool,
+	default_arch_h: f32,
+	arch_offset_sp: f32,
+	space, min_arch_pt, max_arch_pt: f32,
+) -> (
+	eff_above: bool,
+	eff_arch_h: f32,
+	peak_x, peak_y: f32,
+	down_nx, down_ny: f32,
+	min_delta_pt, max_delta_pt: f32,
+) {
+	dx := x1 - x0
+	dy := y1 - y0
+	span := math.sqrt_f32(dx * dx + dy * dy)
+	if span <= 0.001 {
+		down_nx = 0.0
+		down_ny = 1.0
+	}
+	else {
+		down_nx = -dy / span
+		down_ny = dx / span
+	}
+	default_signed := default_above ? (-default_arch_h) : default_arch_h
+	signed_pt := clamp(default_signed + arch_offset_sp * space, -max_arch_pt, max_arch_pt)
+	if signed_pt <= 0.0 {
+		eff_above = true
+		eff_arch_h = max(min_arch_pt, -signed_pt)
+	}
+	else {
+		eff_above = false
+		eff_arch_h = max(min_arch_pt, signed_pt)
+	}
+	out_nx := eff_above ? (-down_nx) : down_nx
+	out_ny := eff_above ? (-down_ny) : down_ny
+	mid_x := (x0 + x1) * 0.5
+	mid_y := (y0 + y1) * 0.5
+	peak_x = mid_x + out_nx * eff_arch_h
+	peak_y = mid_y + out_ny * eff_arch_h
+	min_delta_pt = -max_arch_pt - default_signed
+	max_delta_pt = max_arch_pt - default_signed
+	return
+}
+
+collect_voice_measure_tie_arcs :: proc(
+	s: ^Score,
+	layout: ^Score_Layout,
+	atlas: ^layer.Glyph_Atlas,
+	part_idx, staff_idx, sys_idx, m_idx, v_idx: int,
+	mf: Staff_Measure_Frame,
+	spans: []Entry_Span,
+	beam_stems: []Entry_Beam_Stem,
+	top_center_y: f32,
+	out_arcs: []Tie_Arc_Geometry,
+) -> int {
+	staff := &s.parts[part_idx].staves[staff_idx]
+	entries := staff.measures[m_idx].voices[v_idx].entries[:]
+	span_n := min(len(entries), len(spans), len(beam_stems))
+	if span_n <= 0 || len(out_arcs) == 0 {
+		return 0
+	}
+	sys := layout.systems[sys_idx]
+	sys_right_x := sys.x + sys.staff_w
+	space := layout.space
+	em_size := space * 4.0
+	half_space := space * 0.5
+	mid_thick := max(0.92, space * 0.22)
+	min_arch_pt := mid_thick * 0.55
+	max_arch_pt := space * 5.0
+
+	has_next_bar_spans := false
+	next_mf: Staff_Measure_Frame
+	next_spans: [MAX_VOICE_ENTRIES]Entry_Span
+	next_span_n := 0
+
+	arc_cnt := 0
+	for e_idx in 0 ..< span_n {
+		entry := &entries[e_idx]
+		note_cnt := len(entry.notes)
+		if note_cnt == 0 {
+			continue
+		}
+		any_tie := false
+		for note in entry.notes {
+			if note.tie_start || note.tie_end {
+				any_tie = true
+				break
+			}
+		}
+		if !any_tie {
+			continue
+		}
+
+		cx := spans[e_idx].cx
+		kind, dots := theory.classify_duration(entry.duration)
+		head_w := max(
+			space * 1.1,
+			layer.glyph_advance(atlas, theory.notehead_glyph(kind), em_size),
+		)
+		dot_extra := dots > 0 ? (layer.augmentation_dots_span(dots, space) * 0.45) : 0.0
+
+		min_step := max(int)
+		max_step := min(int)
+		for note in entry.notes {
+			wp := theory.transpose_pitch(note.pitch, mf.d_to_written, mf.c_to_written)
+			st := theory.pitch_to_staff_step(wp, staff.clef)
+			min_step = min(min_step, st)
+			max_step = max(max_step, st)
+		}
+		eff_stem_up := (max_step - 4) > (4 - min_step)
+		if kind != .Whole {
+			if beam_stems[e_idx].beamed {
+				eff_stem_up = beam_stems[e_idx].stem_up
+			}
+			else {
+				eff_stem_up, _, _, _, _ = layer.stem_geometry(
+					min_step,
+					max_step,
+					0.0,
+					head_w,
+					top_center_y,
+					space,
+				)
+			}
+		}
+
+		next_m, next_e, next_entry, has_next := next_voice_entry_coords(staff, v_idx, m_idx, e_idx)
+		prev_m, prev_e, prev_entry, has_prev := prev_voice_entry_coords(staff, v_idx, m_idx, e_idx)
+
+		for note, n_idx in entry.notes {
+			wp := theory.transpose_pitch(note.pitch, mf.d_to_written, mf.c_to_written)
+			st := theory.pitch_to_staff_step(wp, staff.clef)
+			cy := top_center_y + f32(st) * half_space
+			default_above := note_cnt == 1 ? (!eff_stem_up) : (n_idx * 2 >= note_cnt)
+
+			if note.tie_start && arc_cnt < len(out_arcs) {
+				matched_next := false
+				if has_next && len(next_entry.notes) > 0 {
+					for nn in next_entry.notes {
+						if nn.pitch == note.pitch && nn.tie_end {
+							matched_next = true
+							break
+						}
+					}
+				}
+				x0 := cx + head_w * 0.38 + dot_extra
+				x1 := x0 + space * 2.0
+				if matched_next && next_m < sys.end_measure {
+					next_cx := x1
+					next_hw := head_w
+					if next_m == m_idx && next_e < span_n {
+						next_cx = spans[next_e].cx
+						nk, _ := theory.classify_duration(entries[next_e].duration)
+						next_hw = max(
+							space * 1.1,
+							layer.glyph_advance(atlas, theory.notehead_glyph(nk), em_size),
+						)
+					}
+					else if next_m == m_idx + 1 && next_m < len(staff.measures) {
+						if !has_next_bar_spans {
+							next_mf = compute_staff_measure_frame(
+								s,
+								layout,
+								atlas,
+								part_idx,
+								staff_idx,
+								sys_idx,
+								next_m,
+							)
+							if v_idx < len(staff.measures[next_m].voices) {
+								next_span_n = compute_voice_entry_spans(
+									staff.measures[next_m].voices[v_idx].entries[:],
+									next_mf.notes_x0,
+									next_mf.usable_w,
+									space,
+									next_mf.cap,
+									staff.clef,
+									next_mf.written_key,
+									next_mf.d_to_written,
+									next_mf.c_to_written,
+									atlas,
+									next_spans[:],
+								)
+							}
+							has_next_bar_spans = true
+						}
+						if next_e < next_span_n {
+							next_cx = next_spans[next_e].cx
+							nk, _ := theory.classify_duration(next_entry.duration)
+							next_hw = max(
+								space * 1.1,
+								layer.glyph_advance(atlas, theory.notehead_glyph(nk), em_size),
+							)
+						}
+					}
+					x1 = next_cx - next_hw * 0.38
+					if x1 <= x0 + space * 0.55 {
+						x0 = cx + head_w * 0.18
+						x1 = max(x0 + space * 0.65, next_cx - next_hw * 0.18)
+					}
+				}
+				else if matched_next && next_m >= sys.end_measure {
+					x1 = max(x0 + space * 1.35, sys_right_x - space * 0.42)
+				}
+				default_arch := clamp(space * 0.46 + (x1 - x0) * 0.045, space * 0.50, space * 1.65)
+				default_signed := default_above ? (-default_arch) : default_arch
+				pre_above := (default_signed + note.tie_arch * space) <= 0.0
+				tie_y := cy + (pre_above ? (-space * 0.48) : (space * 0.48))
+				eff_above, eff_arch, peak_x, peak_y, d_nx, d_ny, min_d, max_d :=
+					compute_ribbon_arch_and_peak(
+						x0,
+						tie_y,
+						x1,
+						tie_y,
+						default_above,
+						default_arch,
+						note.tie_arch,
+						space,
+						min_arch_pt,
+						max_arch_pt,
+					)
+				out_arcs[arc_cnt] = Tie_Arc_Geometry {
+					part_idx          = part_idx,
+					staff_idx         = staff_idx,
+					sys_idx           = sys_idx,
+					measure_idx       = m_idx,
+					voice_idx         = v_idx,
+					entry_idx         = e_idx,
+					note_idx          = n_idx,
+					x0                = x0,
+					y0                = tie_y,
+					x1                = x1,
+					y1                = tie_y,
+					above             = eff_above,
+					arch_h            = eff_arch,
+					peak_x            = peak_x,
+					peak_y            = peak_y,
+					down_nx           = d_nx,
+					down_ny           = d_ny,
+					min_arch_delta_pt = min_d,
+					max_arch_delta_pt = max_d,
+					is_custom         = abs(note.tie_arch) >= 0.0005,
+				}
+				arc_cnt += 1
+			}
+
+			if note.tie_end && arc_cnt < len(out_arcs) {
+				matched_prev := false
+				prev_n_idx := 0
+				if has_prev && len(prev_entry.notes) > 0 {
+					for pn, pn_i in prev_entry.notes {
+						if pn.pitch == note.pitch && pn.tie_start {
+							matched_prev = true
+							prev_n_idx = pn_i
+							break
+						}
+					}
+				}
+				// Draw incoming tie stub only if the tie originated on the previous system (or has no predecessor)
+				if !matched_prev || prev_m < sys.start_measure {
+					x1 := cx - head_w * 0.38
+					x0 :=
+						(matched_prev && prev_m < sys.start_measure) ? min(x1 - space * 1.4, mf.notes_x0 - space * 0.30) : (x1 - space * 1.8)
+					owner_m := matched_prev ? prev_m : m_idx
+					owner_e := matched_prev ? prev_e : e_idx
+					owner_n := matched_prev ? prev_n_idx : n_idx
+					arch_sp := matched_prev ? prev_entry.notes[prev_n_idx].tie_arch : note.tie_arch
+					default_arch := clamp(
+						space * 0.46 + (x1 - x0) * 0.045,
+						space * 0.50,
+						space * 1.35,
+					)
+					default_signed := default_above ? (-default_arch) : default_arch
+					pre_above := (default_signed + arch_sp * space) <= 0.0
+					tie_y := cy + (pre_above ? (-space * 0.48) : (space * 0.48))
+					eff_above, eff_arch, peak_x, peak_y, d_nx, d_ny, min_d, max_d :=
+						compute_ribbon_arch_and_peak(
+							x0,
+							tie_y,
+							x1,
+							tie_y,
+							default_above,
+							default_arch,
+							arch_sp,
+							space,
+							min_arch_pt,
+							max_arch_pt,
+						)
+					out_arcs[arc_cnt] = Tie_Arc_Geometry {
+						part_idx          = part_idx,
+						staff_idx         = staff_idx,
+						sys_idx           = sys_idx,
+						measure_idx       = owner_m,
+						voice_idx         = v_idx,
+						entry_idx         = owner_e,
+						note_idx          = owner_n,
+						x0                = x0,
+						y0                = tie_y,
+						x1                = x1,
+						y1                = tie_y,
+						above             = eff_above,
+						arch_h            = eff_arch,
+						peak_x            = peak_x,
+						peak_y            = peak_y,
+						down_nx           = d_nx,
+						down_ny           = d_ny,
+						min_arch_delta_pt = min_d,
+						max_arch_delta_pt = max_d,
+						is_custom         = abs(arch_sp) >= 0.0005,
+					}
+					arc_cnt += 1
+				}
+			}
+		}
+	}
+	return arc_cnt
+}
+
+@(private = "file")
+measure_text_safe :: proc(
+	text_atlas: ^layer.Glyph_Atlas,
+	str: string,
+	em_size: f32,
+) -> f32 {
+	if text_atlas != nil && len(text_atlas.glyphs) > 0 {
+		return layer.measure_text(text_atlas, str, em_size)
+	}
+	return f32(len(str)) * em_size * 0.52
+}
+
+@(private = "file")
+text_ascent_descent_safe :: proc(text_atlas: ^layer.Glyph_Atlas) -> (ascent, descent: f32) {
+	if text_atlas != nil && text_atlas.ascent > 0.0 {
+		return text_atlas.ascent, text_atlas.descent
+	}
+	return 0.78, -0.22
+}
+
+@(private = "file")
+text_baseline_in_band_safe :: proc(
+	text_atlas: ^layer.Glyph_Atlas,
+	y, h, em_size: f32,
+) -> f32 {
+	asc, desc := text_ascent_descent_safe(text_atlas)
+	return y + h * 0.5 + (asc + desc) * 0.5 * em_size
+}
+
+@(private = "file")
+make_text_element_geometry :: proc(
+	base_x, base_y: f32,
+	off: [2]f32,
+	space, text_w, top_rel, bot_rel: f32,
+	handle_below: bool,
+	bound_x0, bound_x1, bound_y0, bound_y1: f32,
+) -> Text_Element_Geometry {
+	draw_x := base_x + off.x * space
+	draw_y := base_y + off.y * space
+	w := max(space * 1.2, text_w)
+	h := max(space * 0.8, top_rel + bot_rel)
+	box := layer.Rect {
+		x = draw_x,
+		y = draw_y - top_rel,
+		w = w,
+		h = h,
+	}
+	handle_x := box.x + box.w * 0.5
+	handle_y := handle_below ? (box.y + box.h + space * 0.65) : (box.y - space * 0.65)
+	min_dx := bound_x0 - base_x
+	max_dx := max(min_dx, (bound_x1 - w) - base_x)
+	min_dy := (bound_y0 + top_rel) - base_y
+	max_dy := max(min_dy, (bound_y1 - bot_rel) - base_y)
+	return Text_Element_Geometry {
+		visible  = true,
+		base_x   = base_x,
+		base_y   = base_y,
+		draw_x   = draw_x,
+		draw_y   = draw_y,
+		box      = box,
+		handle_x = handle_x,
+		handle_y = handle_y,
+		min_dx   = min_dx,
+		max_dx   = max_dx,
+		min_dy   = min_dy,
+		max_dy   = max_dy,
+	}
+}
+
+@(private = "file")
+header_page_bounds :: proc(s: ^Score, layout: ^Score_Layout) -> (span_w, max_x, max_y: f32) {
+	page := s.page
+	span_w = layout.sheet_w > 0.0 ? min(page.width_pt, layout.sheet_w) : page.width_pt
+	max_x = max(span_w, layout.view_mode == .Scroll ? layout.sheet_w : page.width_pt) - 6.0
+	max_y = max(page.height_pt, layout.view_mode == .Scroll ? layout.sheet_h : page.height_pt) - 6.0
+	return span_w, max_x, max_y
+}
+
+compute_title_geometry :: proc(
+	s: ^Score,
+	layout: ^Score_Layout,
+	text_atlas: ^layer.Glyph_Atlas,
+) -> Text_Element_Geometry {
+	if len(s.title) == 0 {
+		return {}
+	}
+	em: f32 = 20.0
+	tw := measure_text_safe(text_atlas, s.title, em)
+	span_w, max_x, max_y := header_page_bounds(s, layout)
+	base_x := max(s.page.margin_left, (span_w - tw) * 0.5)
+	base_y := s.page.margin_top * 0.65
+	asc, desc := text_ascent_descent_safe(text_atlas)
+	return make_text_element_geometry(
+		base_x,
+		base_y,
+		s.title_offset,
+		layout.space,
+		tw,
+		asc * em,
+		-desc * em,
+		false,
+		6.0,
+		max_x,
+		6.0,
+		max_y,
+	)
+}
+
+compute_subtitle_geometry :: proc(
+	s: ^Score,
+	layout: ^Score_Layout,
+	text_atlas: ^layer.Glyph_Atlas,
+) -> Text_Element_Geometry {
+	if len(s.subtitle) == 0 {
+		return {}
+	}
+	em: f32 = 11.5
+	sw := measure_text_safe(text_atlas, s.subtitle, em)
+	span_w, max_x, max_y := header_page_bounds(s, layout)
+	base_x := max(s.page.margin_left, (span_w - sw) * 0.5)
+	base_y := s.page.margin_top * 0.65 + 16.0
+	asc, desc := text_ascent_descent_safe(text_atlas)
+	return make_text_element_geometry(
+		base_x,
+		base_y,
+		s.subtitle_offset,
+		layout.space,
+		sw,
+		asc * em,
+		-desc * em,
+		true,
+		6.0,
+		max_x,
+		6.0,
+		max_y,
+	)
+}
+
+compute_composer_geometry :: proc(
+	s: ^Score,
+	layout: ^Score_Layout,
+	text_atlas: ^layer.Glyph_Atlas,
+) -> Text_Element_Geometry {
+	if len(s.composer) == 0 {
+		return {}
+	}
+	em: f32 = 10.5
+	cw := measure_text_safe(text_atlas, s.composer, em)
+	span_w, max_x, max_y := header_page_bounds(s, layout)
+	base_x := max(s.page.margin_left, span_w - s.page.margin_right - cw)
+	base_y := layout.first_staff_y - layout.space * 2.2
+	asc, desc := text_ascent_descent_safe(text_atlas)
+	return make_text_element_geometry(
+		base_x,
+		base_y,
+		s.composer_offset,
+		layout.space,
+		cw,
+		asc * em,
+		-desc * em,
+		false,
+		6.0,
+		max_x,
+		6.0,
+		max_y,
+	)
+}
+
+compute_part_header_geometry :: proc(
+	s: ^Score,
+	layout: ^Score_Layout,
+	text_atlas: ^layer.Glyph_Atlas,
+) -> Text_Element_Geometry {
+	iso_idx, is_iso := isolated_part_index(s)
+	if !is_iso || len(s.parts[iso_idx].name) == 0 {
+		return {}
+	}
+	em: f32 = 11.0
+	pw := measure_text_safe(text_atlas, s.parts[iso_idx].name, em)
+	_, max_x, max_y := header_page_bounds(s, layout)
+	base_x := s.page.margin_left
+	base_y := layout.first_staff_y - layout.space * 2.2
+	asc, desc := text_ascent_descent_safe(text_atlas)
+	return make_text_element_geometry(
+		base_x,
+		base_y,
+		s.parts[iso_idx].header_offset,
+		layout.space,
+		pw,
+		asc * em,
+		-desc * em,
+		false,
+		6.0,
+		max_x,
+		6.0,
+		max_y,
+	)
+}
+
+compute_part_label_geometry :: proc(
+	s: ^Score,
+	layout: ^Score_Layout,
+	text_atlas: ^layer.Glyph_Atlas,
+	sys_idx, part_idx: int,
+) -> Text_Element_Geometry {
+	_, is_iso := isolated_part_index(s)
+	if is_iso ||
+	   sys_idx < 0 ||
+	   sys_idx >= layout.system_count ||
+	   part_idx < 0 ||
+	   part_idx >= len(s.parts) {
+		return {}
+	}
+	part := &s.parts[part_idx]
+	part_staff_count := len(part.staves)
+	if part_staff_count <= 0 || len(part.name) == 0 {
+		return {}
+	}
+	sys := layout.systems[sys_idx]
+	space := layout.space
+	part_top_y := sys.y
+	for p_i in 0 ..< part_idx {
+		part_top_y += f32(len(s.parts[p_i].staves)) * layout.staff_step_y
+	}
+	part_bot_y := part_top_y + f32(part_staff_count - 1) * layout.staff_step_y + layout.staff_h
+
+	abbr_buf: [32]u8
+	label := sys_idx == 0 ? part.name : theory.abbreviate_part_name(part.name, abbr_buf[:])
+	name_em: f32 = sys_idx == 0 ? 8.5 : 8.0
+	nw := measure_text_safe(text_atlas, label, name_em)
+	right_edge := sys.x - (part_staff_count > 1 ? space * 1.2 : space * 0.8)
+	min_label_x := sys.page_x + 6.0
+	base_x := max(min_label_x, right_edge - nw)
+	base_y := text_baseline_in_band_safe(
+		text_atlas,
+		part_top_y,
+		part_bot_y - part_top_y,
+		name_em,
+	)
+	off := part_label_offset_at(part, sys_idx)
+	disp_w := has_vec2_offset(off) ? nw : min(nw, max(space, right_edge - min_label_x))
+	asc, desc := text_ascent_descent_safe(text_atlas)
+	return make_text_element_geometry(
+		base_x,
+		base_y,
+		off,
+		space,
+		disp_w,
+		asc * name_em,
+		-desc * name_em,
+		false,
+		sys.page_x + 4.0,
+		sys.x + sys.staff_w - 4.0,
+		max(4.0, sys.y - space * 12.0),
+		sys.y + layout.system_h + space * 12.0,
+	)
+}
+
+compute_tempo_mark_geometry :: proc(
+	s: ^Score,
+	layout: ^Score_Layout,
+	music_atlas: ^layer.Glyph_Atlas,
+	text_atlas: ^layer.Glyph_Atlas,
+	sys_idx, m_idx: int,
+) -> Text_Element_Geometry {
+	if sys_idx < 0 || sys_idx >= layout.system_count {
+		return {}
+	}
+	sys := layout.systems[sys_idx]
+	if m_idx < sys.start_measure ||
+	   m_idx >= min(sys.end_measure, layout.total_measures) ||
+	   !measure_has_visible_tempo_mark(s, m_idx) {
+		return {}
+	}
+	space := layout.space
+	meta := measure_meta_at(s, m_idx)
+	bx, _ := measure_x_and_w(layout, m_idx)
+	base_x := m_idx == sys.start_measure ? max(sys.x, sys.music_x0) : (bx + space * 0.45)
+	base_y := sys.y - space * 2.25
+	text_em := max(8.5, space * 1.65)
+	note_em := space * 2.75
+	bpm_int := int(theory.clamp_tempo_bpm(meta.tempo_bpm) + 0.5)
+	lbl_buf: [24]u8
+	lbl := fmt.bprintf(lbl_buf[:], " = %d", bpm_int)
+
+	note_w := space * 0.58 * 1.45
+	if music_atlas != nil {
+		if _, has_met := music_atlas.glyphs[theory.SMUFL_METRONOME_QUARTER_UP]; has_met {
+			note_w = layer.glyph_advance(
+				music_atlas,
+				theory.SMUFL_METRONOME_QUARTER_UP,
+				note_em,
+			)
+		}
+	}
+	total_w := note_w + measure_text_safe(text_atlas, lbl, text_em)
+	asc, desc := text_ascent_descent_safe(text_atlas)
+	top_rel := max(space * 2.05, asc * text_em)
+	bot_rel := max(space * 0.35, -desc * text_em)
+	off := active_tempo_offset_at(s, m_idx)
+	return make_text_element_geometry(
+		base_x,
+		base_y,
+		off,
+		space,
+		total_w,
+		top_rel,
+		bot_rel,
+		false,
+		sys.page_x + 6.0,
+		sys.x + sys.staff_w + space * 2.0,
+		max(4.0, sys.y - space * 14.0),
+		sys.y + layout.system_h + space * 6.0,
+	)
+}
+
+compute_text_layout_geometry :: proc(
+	s: ^Score,
+	layout: ^Score_Layout,
+	music_atlas: ^layer.Glyph_Atlas,
+	text_atlas: ^layer.Glyph_Atlas,
+	target: Layout_Target,
+) -> Text_Element_Geometry {
+	#partial switch target.kind {
+	case .Title_Text:
+		return compute_title_geometry(s, layout, text_atlas)
+	case .Subtitle_Text:
+		return compute_subtitle_geometry(s, layout, text_atlas)
+	case .Composer_Text:
+		return compute_composer_geometry(s, layout, text_atlas)
+	case .Part_Header_Text:
+		return compute_part_header_geometry(s, layout, text_atlas)
+	case .Part_Label_Text:
+		return compute_part_label_geometry(
+			s,
+			layout,
+			text_atlas,
+			target.sys_idx,
+			target.part_idx,
+		)
+	case .Tempo_Mark:
+		return compute_tempo_mark_geometry(
+			s,
+			layout,
+			music_atlas,
+			text_atlas,
+			target.sys_idx,
+			target.measure_idx,
+		)
+	}
+	return {}
 }

@@ -517,6 +517,18 @@ reset_score_tempo :: proc(s: ^Score, sel: Selection) -> bool {
 				}
 			}
 		}
+		for m in m_lo ..= min(m_hi, len(part.tempo_offsets) - 1) {
+			if has_vec2_offset(part.tempo_offsets[m]) {
+				part.tempo_offsets[m] = {0.0, 0.0}
+				changed = true
+			}
+		}
+	}
+	for m in m_lo ..= min(m_hi, len(s.tempo_offsets) - 1) {
+		if has_vec2_offset(s.tempo_offsets[m]) {
+			s.tempo_offsets[m] = {0.0, 0.0}
+			changed = true
+		}
 	}
 	return changed
 }

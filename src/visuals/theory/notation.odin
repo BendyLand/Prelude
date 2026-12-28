@@ -175,6 +175,10 @@ write_phrase_mark :: proc(b: ^strings.Builder, pm: Phrase_Mark) {
 		write_compact_f32(b, pm.end_dx)
 		strings.write_byte(b, ',')
 		write_compact_f32(b, pm.dy)
+		if abs(pm.arch) >= 0.0005 {
+			strings.write_byte(b, ',')
+			write_compact_f32(b, pm.arch)
+		}
 		strings.write_byte(b, ')')
 	}
 }
@@ -187,6 +191,7 @@ parse_phrase_mark :: proc(tok: string) -> (pm: Phrase_Mark, ok: bool) {
 	start_dx: f32 = 0.0
 	end_dx: f32 = 0.0
 	dy: f32 = 0.0
+	arch: f32 = 0.0
 	work := tok
 	if len(work) > 3 && work[len(work) - 1] == ')' {
 		if lp := strings.last_index_byte(work, '('); lp > dots {
@@ -197,14 +202,32 @@ parse_phrase_mark :: proc(tok: string) -> (pm: Phrase_Mark, ok: bool) {
 				rest := inner[c0 + 1:]
 				c1 := strings.index_byte(rest, ',')
 				if c1 >= 0 {
-					if v0, ok0 := strconv.parse_f32(inner[:c0]); ok0 {
-						start_dx = v0
+					rest2 := rest[c1 + 1:]
+					c2 := strings.index_byte(rest2, ',')
+					if c2 >= 0 {
+						if v0, ok0 := strconv.parse_f32(inner[:c0]); ok0 {
+							start_dx = v0
+						}
+						if v1, ok1 := strconv.parse_f32(rest[:c1]); ok1 {
+							end_dx = v1
+						}
+						if v2, ok2 := strconv.parse_f32(rest2[:c2]); ok2 {
+							dy = v2
+						}
+						if v3, ok3 := strconv.parse_f32(rest2[c2 + 1:]); ok3 {
+							arch = v3
+						}
 					}
-					if v1, ok1 := strconv.parse_f32(rest[:c1]); ok1 {
-						end_dx = v1
-					}
-					if v2, ok2 := strconv.parse_f32(rest[c1 + 1:]); ok2 {
-						dy = v2
+					else {
+						if v0, ok0 := strconv.parse_f32(inner[:c0]); ok0 {
+							start_dx = v0
+						}
+						if v1, ok1 := strconv.parse_f32(rest[:c1]); ok1 {
+							end_dx = v1
+						}
+						if v2, ok2 := strconv.parse_f32(rest2); ok2 {
+							dy = v2
+						}
 					}
 				}
 				else {
@@ -246,6 +269,7 @@ parse_phrase_mark :: proc(tok: string) -> (pm: Phrase_Mark, ok: bool) {
 			start_dx = start_dx,
 			end_dx = end_dx,
 			dy = dy,
+			arch = arch,
 		},
 		true
 }
@@ -253,6 +277,11 @@ parse_phrase_mark :: proc(tok: string) -> (pm: Phrase_Mark, ok: bool) {
 write_note :: proc(b: ^strings.Builder, n: Note) {
 	if n.tie_end {
 		strings.write_byte(b, '~')
+		if !n.tie_start && abs(n.tie_arch) >= 0.0005 {
+			strings.write_byte(b, '(')
+			write_compact_f32(b, n.tie_arch)
+			strings.write_byte(b, ')')
+		}
 	}
 	step_chars := [Step]u8 {
 		.C = 'C',
@@ -277,6 +306,11 @@ write_note :: proc(b: ^strings.Builder, n: Note) {
 	fmt.sbprintf(b, "%d", n.pitch.octave)
 	if n.tie_start {
 		strings.write_byte(b, '~')
+		if abs(n.tie_arch) >= 0.0005 {
+			strings.write_byte(b, '(')
+			write_compact_f32(b, n.tie_arch)
+			strings.write_byte(b, ')')
+		}
 	}
 }
 
@@ -288,8 +322,25 @@ parse_note :: proc(tok: string) -> (n: Note, ok: bool) {
 	if s[0] == '~' {
 		n.tie_end = true
 		s = s[1:]
+		if len(s) > 2 && s[0] == '(' {
+			if rp := strings.index_byte(s, ')'); rp > 1 {
+				if v, v_ok := strconv.parse_f32(s[1:rp]); v_ok {
+					n.tie_arch = v
+				}
+				s = s[rp + 1:]
+			}
+		}
 	}
-	if len(s) > 0 && s[len(s) - 1] == '~' {
+	if len(s) > 3 && s[len(s) - 1] == ')' {
+		if tp := strings.last_index(s, "~("); tp > 0 {
+			if v, v_ok := strconv.parse_f32(s[tp + 2:len(s) - 1]); v_ok {
+				n.tie_arch = v
+			}
+			n.tie_start = true
+			s = s[:tp]
+		}
+	}
+	else if len(s) > 0 && s[len(s) - 1] == '~' {
 		n.tie_start = true
 		s = s[:len(s) - 1]
 	}

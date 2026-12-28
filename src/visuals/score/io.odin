@@ -158,6 +158,115 @@ parse_voice_text :: proc(text: string, staff: ^Staff, voice_idx: int) {
 }
 
 @(private = "file")
+write_compact_offset_val :: proc(b: ^strings.Builder, val: f32) {
+	buf: [32]u8
+	raw := fmt.bprintf(buf[:], "%.4f", val)
+	end := len(raw)
+	for end > 0 && raw[end - 1] == '0' {
+		end -= 1
+	}
+	if end > 0 && raw[end - 1] == '.' {
+		end -= 1
+	}
+	if end == 0 || (end == 1 && raw[0] == '-') {
+		strings.write_byte(b, '0')
+		return
+	}
+	strings.write_string(b, raw[:end])
+}
+
+@(private = "file")
+write_vec2_offset_line :: proc(b: ^strings.Builder, key: string, v: [2]f32) {
+	if !has_vec2_offset(v) {
+		return
+	}
+	strings.write_string(b, key)
+	strings.write_string(b, " = \"")
+	write_compact_offset_val(b, v.x)
+	strings.write_byte(b, ',')
+	write_compact_offset_val(b, v.y)
+	strings.write_string(b, "\"\n")
+}
+
+@(private = "file")
+parse_vec2_offset_pair :: proc(raw: string) -> ([2]f32, bool) {
+	comma := strings.index_byte(raw, ',')
+	if comma <= 0 || comma + 1 >= len(raw) {
+		return {}, false
+	}
+	vx, ok_x := strconv.parse_f32(strings.trim_space(raw[:comma]))
+	vy, ok_y := strconv.parse_f32(strings.trim_space(raw[comma + 1:]))
+	if !ok_x || !ok_y {
+		return {}, false
+	}
+	return {vx, vy}, true
+}
+
+@(private = "file")
+has_any_vec2_offsets :: proc(offs: [][2]f32, limit: int) -> bool {
+	for idx in 0 ..< min(len(offs), limit) {
+		if has_vec2_offset(offs[idx]) {
+			return true
+		}
+	}
+	return false
+}
+
+@(private = "file")
+write_indexed_vec2_offsets :: proc(
+	b: ^strings.Builder,
+	key: string,
+	offs: [][2]f32,
+	limit: int,
+) {
+	if !has_any_vec2_offsets(offs, limit) {
+		return
+	}
+	strings.write_string(b, key)
+	strings.write_string(b, " = \"")
+	first := true
+	for idx in 0 ..< min(len(offs), limit) {
+		v := offs[idx]
+		if !has_vec2_offset(v) {
+			continue
+		}
+		if !first {
+			strings.write_byte(b, ' ')
+		}
+		first = false
+		fmt.sbprintf(b, "%d:", idx)
+		write_compact_offset_val(b, v.x)
+		strings.write_byte(b, ',')
+		write_compact_offset_val(b, v.y)
+	}
+	strings.write_string(b, "\"\n")
+}
+
+@(private = "file")
+parse_indexed_vec2_offsets :: proc(raw: string, out: ^[dynamic][2]f32, max_len: int) {
+	if len(raw) == 0 {
+		return
+	}
+	tokens := strings.fields(raw)
+	defer delete(tokens)
+	for tok in tokens {
+		colon := strings.index_byte(tok, ':')
+		if colon <= 0 || colon + 1 >= len(tok) {
+			continue
+		}
+		idx, ok_idx := strconv.parse_int(tok[:colon])
+		v, ok_v := parse_vec2_offset_pair(tok[colon + 1:])
+		if !ok_idx || !ok_v || idx < 0 || idx >= max_len {
+			continue
+		}
+		if has_vec2_offset(v) {
+			ensure_vec2_slice_len(out, idx + 1)
+			out[idx] = v
+		}
+	}
+}
+
+@(private = "file")
 has_layout_overrides :: proc(
 	breaks: []Measure_Break,
 	measure_weights: []f32,
@@ -360,13 +469,21 @@ save :: proc(s: ^Score, path: string) -> bool {
 		}
 	}
 	has_view_mode := s.view_mode != .Page_Vertical
+	has_title_off := has_vec2_offset(s.title_offset)
+	has_sub_off := has_vec2_offset(s.subtitle_offset)
+	has_comp_off := has_vec2_offset(s.composer_offset)
+	has_tempo_offs := has_any_vec2_offsets(s.tempo_offsets[:], total_bars)
 	if has_breaks ||
 	   has_start_barline ||
 	   has_barlines ||
 	   has_widths ||
 	   has_sys_widths ||
 	   s.concert_pitch ||
-	   has_view_mode {
+	   has_view_mode ||
+	   has_title_off ||
+	   has_sub_off ||
+	   has_comp_off ||
+	   has_tempo_offs {
 		strings.write_string(&b, "\n[layout]\n")
 		if has_view_mode {
 			fmt.sbprintfln(&b, "view = \"%s\"", view_mode_to_string(s.view_mode))
@@ -374,6 +491,10 @@ save :: proc(s: ^Score, path: string) -> bool {
 		if s.concert_pitch {
 			strings.write_string(&b, "concert_pitch = true\n")
 		}
+		write_vec2_offset_line(&b, "title_offset", s.title_offset)
+		write_vec2_offset_line(&b, "subtitle_offset", s.subtitle_offset)
+		write_vec2_offset_line(&b, "composer_offset", s.composer_offset)
+		write_indexed_vec2_offsets(&b, "tempo_offsets", s.tempo_offsets[:], total_bars)
 		if has_start_barline {
 			fmt.sbprintfln(
 				&b,
@@ -437,6 +558,9 @@ save :: proc(s: ^Score, path: string) -> bool {
 			p_widths,
 			p_sysw,
 		)
+		write_vec2_offset_line(&b, "header_offset", part.header_offset)
+		write_indexed_vec2_offsets(&b, "label_offsets", part.label_offsets[:], MAX_SYSTEMS)
+		write_indexed_vec2_offsets(&b, "tempo_offsets", part.tempo_offsets[:], total_bars)
 		for &staff in part.staves {
 			strings.write_string(&b, "\n[[parts.staves]]\n")
 			fmt.sbprintfln(&b, "clef = \"%s\"", theory.clef_to_string(staff.clef))
@@ -558,6 +682,20 @@ load :: proc(path: string) -> (s: Score, ok: bool) {
 				transpose = part_tr,
 			}
 			parse_layout_overrides(p_tbl, &part.breaks, &part.measure_weights, &part.sys_widths)
+			if hdr_off, ok_hdr := parse_vec2_offset_pair(toml.get_or(p_tbl, "header_offset", ""));
+			   ok_hdr {
+				part.header_offset = hdr_off
+			}
+			parse_indexed_vec2_offsets(
+				toml.get_or(p_tbl, "label_offsets", ""),
+				&part.label_offsets,
+				MAX_SYSTEMS,
+			)
+			parse_indexed_vec2_offsets(
+				toml.get_or(p_tbl, "tempo_offsets", ""),
+				&part.tempo_offsets,
+				MAX_MEASURES,
+			)
 			if staves_arr, has_staves := toml.get_array(p_tbl, "staves"); has_staves {
 				for st_item in staves_arr.items {
 					st_tbl, is_st_tbl := st_item.(^toml.Table)
@@ -646,6 +784,25 @@ load :: proc(path: string) -> (s: Score, ok: bool) {
 			}
 		}
 		parse_layout_overrides(layout_tbl, &s.breaks, &s.measure_weights, &s.sys_widths)
+		if t_off, ok_t := parse_vec2_offset_pair(toml.get_or(layout_tbl, "title_offset", ""));
+		   ok_t {
+			s.title_offset = t_off
+		}
+		if sub_off, ok_sub := parse_vec2_offset_pair(
+			toml.get_or(layout_tbl, "subtitle_offset", ""),
+		); ok_sub {
+			s.subtitle_offset = sub_off
+		}
+		if comp_off, ok_comp := parse_vec2_offset_pair(
+			toml.get_or(layout_tbl, "composer_offset", ""),
+		); ok_comp {
+			s.composer_offset = comp_off
+		}
+		parse_indexed_vec2_offsets(
+			toml.get_or(layout_tbl, "tempo_offsets", ""),
+			&s.tempo_offsets,
+			MAX_MEASURES,
+		)
 	}
 	s.file_path = strings.clone(path)
 	return s, true

@@ -56,7 +56,7 @@ draw_scene_with_layout :: proc(
 		   mouse.y > layer.TOOLBAR_H &&
 		   mouse.y < win_h - layer.STATUS_H {
 			world_mouse := layer.screen_to_world(cam, win_w, win_h, mouse)
-			hovered = score.resolve_layout_target(s, layout, &fonts.music, world_mouse)
+			hovered = score.resolve_layout_target(s, layout, &fonts.music, world_mouse, &fonts.text)
 		}
 		popup_target := drag.popup.active ? drag.popup_target : score.Layout_Target{}
 		score.draw_layout_overlay(
@@ -67,6 +67,7 @@ draw_scene_with_layout :: proc(
 			drag.layout,
 			hovered,
 			popup_target,
+			&fonts.text,
 		)
 	}
 	else if !wiz_open && tool.mode == .Note_Select && tool.sel_note.active {

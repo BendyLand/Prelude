@@ -206,6 +206,7 @@ Note :: struct {
 	pitch:     Pitch,
 	tie_start: bool,
 	tie_end:   bool,
+	tie_arch:  f32,
 }
 
 // A single rhythmic slot in a voice. Empty `notes` array = Rest.
@@ -300,6 +301,7 @@ Phrase_Mark :: struct {
 	start_dx:      f32,
 	end_dx:        f32,
 	dy:            f32,
+	arch:          f32,
 }
 
 Instrument_Preset :: enum {

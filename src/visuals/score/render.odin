@@ -155,200 +155,39 @@ draw_voice_measure_ties :: proc(
 	top_center_y: f32,
 	color: [4]f32,
 ) {
-	staff := &s.parts[part_idx].staves[staff_idx]
-	entries := staff.measures[m_idx].voices[v_idx].entries[:]
-	span_n := min(len(entries), len(spans), len(beam_stems))
-	if span_n <= 0 {
-		return
-	}
-	sys := layout.systems[sys_idx]
-	sys_right_x := sys.x + sys.staff_w
 	space := layout.space
-	em_size := space * 4.0
-	half_space := space * 0.5
 	tip_thick := max(0.32, space * 0.065)
 	mid_thick := max(0.92, space * 0.22)
-
-	has_next_bar_spans := false
-	next_mf: Staff_Measure_Frame
-	next_spans: [MAX_VOICE_ENTRIES]Entry_Span
-	next_span_n := 0
-
-	for e_idx in 0 ..< span_n {
-		entry := &entries[e_idx]
-		note_cnt := len(entry.notes)
-		if note_cnt == 0 {
-			continue
-		}
-		any_tie := false
-		for note in entry.notes {
-			if note.tie_start || note.tie_end {
-				any_tie = true
-				break
-			}
-		}
-		if !any_tie {
-			continue
-		}
-
-		cx := spans[e_idx].cx
-		kind, dots := theory.classify_duration(entry.duration)
-		head_w := max(
-			space * 1.1,
-			layer.glyph_advance(atlas, theory.notehead_glyph(kind), em_size),
+	arcs: [MAX_MEASURE_TIE_ARCS]Tie_Arc_Geometry
+	arc_cnt := collect_voice_measure_tie_arcs(
+		s,
+		layout,
+		atlas,
+		part_idx,
+		staff_idx,
+		sys_idx,
+		m_idx,
+		v_idx,
+		mf,
+		spans,
+		beam_stems,
+		top_center_y,
+		arcs[:],
+	)
+	for i in 0 ..< arc_cnt {
+		arc := arcs[i]
+		layer.draw_curved_ribbon(
+			l,
+			arc.x0,
+			arc.y0,
+			arc.x1,
+			arc.y1,
+			arc.above,
+			arc.arch_h,
+			tip_thick,
+			mid_thick,
+			color,
 		)
-		dot_extra := dots > 0 ? (layer.augmentation_dots_span(dots, space) * 0.45) : 0.0
-
-		min_step := max(int)
-		max_step := min(int)
-		for note in entry.notes {
-			wp := theory.transpose_pitch(note.pitch, mf.d_to_written, mf.c_to_written)
-			st := theory.pitch_to_staff_step(wp, staff.clef)
-			min_step = min(min_step, st)
-			max_step = max(max_step, st)
-		}
-		eff_stem_up := (max_step - 4) > (4 - min_step)
-		if kind != .Whole {
-			if beam_stems[e_idx].beamed {
-				eff_stem_up = beam_stems[e_idx].stem_up
-			}
-			else {
-				eff_stem_up, _, _, _, _ = layer.stem_geometry(
-					min_step,
-					max_step,
-					0.0,
-					head_w,
-					top_center_y,
-					space,
-				)
-			}
-		}
-
-		next_m, next_e, next_entry, has_next := next_voice_entry_coords(staff, v_idx, m_idx, e_idx)
-		prev_m, _, prev_entry, has_prev := prev_voice_entry_coords(staff, v_idx, m_idx, e_idx)
-
-		for note, n_idx in entry.notes {
-			wp := theory.transpose_pitch(note.pitch, mf.d_to_written, mf.c_to_written)
-			st := theory.pitch_to_staff_step(wp, staff.clef)
-			cy := top_center_y + f32(st) * half_space
-			above := note_cnt == 1 ? (!eff_stem_up) : (n_idx * 2 >= note_cnt)
-			tie_y := cy + (above ? (-space * 0.48) : (space * 0.48))
-
-			if note.tie_start {
-				matched_next := false
-				if has_next && len(next_entry.notes) > 0 {
-					for nn in next_entry.notes {
-						if nn.pitch == note.pitch && nn.tie_end {
-							matched_next = true
-							break
-						}
-					}
-				}
-				x0 := cx + head_w * 0.38 + dot_extra
-				x1 := x0 + space * 2.0
-				if matched_next && next_m < sys.end_measure {
-					next_cx := x1
-					next_hw := head_w
-					if next_m == m_idx && next_e < span_n {
-						next_cx = spans[next_e].cx
-						nk, _ := theory.classify_duration(entries[next_e].duration)
-						next_hw = max(
-							space * 1.1,
-							layer.glyph_advance(atlas, theory.notehead_glyph(nk), em_size),
-						)
-					}
-					else if next_m == m_idx + 1 && next_m < len(staff.measures) {
-						if !has_next_bar_spans {
-							next_mf = compute_staff_measure_frame(
-								s,
-								layout,
-								atlas,
-								part_idx,
-								staff_idx,
-								sys_idx,
-								next_m,
-							)
-							if v_idx < len(staff.measures[next_m].voices) {
-								next_span_n = compute_voice_entry_spans(
-									staff.measures[next_m].voices[v_idx].entries[:],
-									next_mf.notes_x0,
-									next_mf.usable_w,
-									space,
-									next_mf.cap,
-									staff.clef,
-									next_mf.written_key,
-									next_mf.d_to_written,
-									next_mf.c_to_written,
-									atlas,
-									next_spans[:],
-								)
-							}
-							has_next_bar_spans = true
-						}
-						if next_e < next_span_n {
-							next_cx = next_spans[next_e].cx
-							nk, _ := theory.classify_duration(next_entry.duration)
-							next_hw = max(
-								space * 1.1,
-								layer.glyph_advance(atlas, theory.notehead_glyph(nk), em_size),
-							)
-						}
-					}
-					x1 = next_cx - next_hw * 0.38
-					if x1 <= x0 + space * 0.55 {
-						x0 = cx + head_w * 0.18
-						x1 = max(x0 + space * 0.65, next_cx - next_hw * 0.18)
-					}
-				}
-				else if matched_next && next_m >= sys.end_measure {
-					x1 = max(x0 + space * 1.35, sys_right_x - space * 0.42)
-				}
-				arch_h := clamp(space * 0.46 + (x1 - x0) * 0.045, space * 0.50, space * 1.65)
-				layer.draw_curved_ribbon(
-					l,
-					x0,
-					tie_y,
-					x1,
-					tie_y,
-					above,
-					arch_h,
-					tip_thick,
-					mid_thick,
-					color,
-				)
-			}
-
-			if note.tie_end {
-				matched_prev := false
-				if has_prev && len(prev_entry.notes) > 0 {
-					for pn in prev_entry.notes {
-						if pn.pitch == note.pitch && pn.tie_start {
-							matched_prev = true
-							break
-						}
-					}
-				}
-				// Draw incoming tie stub only if the tie originated on the previous system (or has no predecessor)
-				if !matched_prev || prev_m < sys.start_measure {
-					x1 := cx - head_w * 0.38
-					x0 :=
-						(matched_prev && prev_m < sys.start_measure) ? min(x1 - space * 1.4, mf.notes_x0 - space * 0.30) : (x1 - space * 1.8)
-					arch_h := clamp(space * 0.46 + (x1 - x0) * 0.045, space * 0.50, space * 1.35)
-					layer.draw_curved_ribbon(
-						l,
-						x0,
-						tie_y,
-						x1,
-						tie_y,
-						above,
-						arch_h,
-						tip_thick,
-						mid_thick,
-						color,
-					)
-				}
-			}
-		}
 	}
 }
 
@@ -365,25 +204,17 @@ draw_system_tempo_marks :: proc(
 	space := layout.space
 	music_atlas := &fonts.music
 	text_atlas := &fonts.text
-	mark_y := sys.y - space * 2.25
 	text_em := max(8.5, space * 1.65)
 	note_em := space * 2.75
 
 	for m_idx in sys.start_measure ..< min(sys.end_measure, layout.total_measures) {
+		tg := compute_tempo_mark_geometry(s, layout, music_atlas, text_atlas, sys_idx, m_idx)
+		if !tg.visible {
+			continue
+		}
 		meta := measure_meta_at(s, m_idx)
-		if meta.tempo_bpm <= 0.0 {
-			continue
-		}
-		show := m_idx == 0
-		if m_idx > 0 {
-			prev_meta := measure_meta_at(s, m_idx - 1)
-			show = abs(meta.tempo_bpm - prev_meta.tempo_bpm) >= 0.05
-		}
-		if !show {
-			continue
-		}
-		bx, _ := measure_x_and_w(layout, m_idx)
-		tx := m_idx == sys.start_measure ? max(sys.x, sys.music_x0) : (bx + space * 0.45)
+		tx := tg.draw_x
+		mark_y := tg.draw_y
 		bpm_int := int(theory.clamp_tempo_bpm(meta.tempo_bpm) + 0.5)
 		lbl_buf: [24]u8
 		lbl := fmt.bprintf(lbl_buf[:], " = %d", bpm_int)
@@ -457,58 +288,18 @@ draw_score :: proc(l: ^layer.Layer, s: ^Score, layout: ^Score_Layout, fonts: ^la
 	muted_ink := [4]f32{0.22, 0.22, 0.24, 1.0}
 	disp_transposed := !s.concert_pitch
 
-	header_span_w := layout.sheet_w > 0.0 ? min(page.width_pt, layout.sheet_w) : page.width_pt
-	if len(s.title) > 0 {
-		title_em: f32 = 20.0
-		tw := layer.measure_text(text_atlas, s.title, title_em)
-		layer.draw_text(
-			l,
-			text_atlas,
-			s.title,
-			max(page.margin_left, (header_span_w - tw) * 0.5),
-			page.margin_top * 0.65,
-			title_em,
-			ink,
-		)
+	if tg := compute_title_geometry(s, layout, text_atlas); tg.visible {
+		layer.draw_text(l, text_atlas, s.title, tg.draw_x, tg.draw_y, 20.0, ink)
 	}
-	if len(s.subtitle) > 0 {
-		sub_em: f32 = 11.5
-		sw := layer.measure_text(text_atlas, s.subtitle, sub_em)
-		layer.draw_text(
-			l,
-			text_atlas,
-			s.subtitle,
-			max(page.margin_left, (header_span_w - sw) * 0.5),
-			page.margin_top * 0.65 + 16.0,
-			sub_em,
-			muted_ink,
-		)
+	if tg := compute_subtitle_geometry(s, layout, text_atlas); tg.visible {
+		layer.draw_text(l, text_atlas, s.subtitle, tg.draw_x, tg.draw_y, 11.5, muted_ink)
 	}
-	if len(s.composer) > 0 {
-		comp_em: f32 = 10.5
-		cw := layer.measure_text(text_atlas, s.composer, comp_em)
-		layer.draw_text(
-			l,
-			text_atlas,
-			s.composer,
-			max(page.margin_left, header_span_w - page.margin_right - cw),
-			layout.first_staff_y - space * 2.2,
-			comp_em,
-			ink,
-		)
+	if tg := compute_composer_geometry(s, layout, text_atlas); tg.visible {
+		layer.draw_text(l, text_atlas, s.composer, tg.draw_x, tg.draw_y, 10.5, ink)
 	}
 	iso_idx, is_iso := isolated_part_index(s)
-	if is_iso && len(s.parts[iso_idx].name) > 0 {
-		part_hdr_em: f32 = 11.0
-		layer.draw_text(
-			l,
-			text_atlas,
-			s.parts[iso_idx].name,
-			page.margin_left,
-			layout.first_staff_y - space * 2.2,
-			part_hdr_em,
-			ink,
-		)
+	if tg := compute_part_header_geometry(s, layout, text_atlas); tg.visible {
+		layer.draw_text(l, text_atlas, s.parts[iso_idx].name, tg.draw_x, tg.draw_y, 11.0, ink)
 	}
 
 	p_lo, p_hi := visible_part_range(s)
@@ -877,32 +668,31 @@ draw_score :: proc(l: ^layer.Layer, s: ^Score, layout: ^Score_Layout, fonts: ^la
 						)
 					}
 				}
-				if !is_iso && len(part.name) > 0 {
+				if tg := compute_part_label_geometry(s, layout, text_atlas, sys_idx, p_idx);
+				   tg.visible {
 					abbr_buf: [32]u8
 					label :=
 						sys_idx == 0 ? part.name : theory.abbreviate_part_name(part.name, abbr_buf[:])
 					name_em: f32 = sys_idx == 0 ? 8.5 : 8.0
 					label_col := sys_idx == 0 ? ink : muted_ink
-					nw := layer.measure_text(text_atlas, label, name_em)
-					right_edge := sys.x - (part_staff_count > 1 ? space * 1.2 : space * 0.8)
-					min_label_x := sys.page_x + 6.0
-					nx := max(min_label_x, right_edge - nw)
-					ny := layer.text_baseline_in_rect(
-						text_atlas,
-						part_top_y,
-						part_bot_y - part_top_y,
-						name_em,
-					)
-					layer.draw_text_clipped(
-						l,
-						text_atlas,
-						label,
-						nx,
-						ny,
-						max(0.0, right_edge - min_label_x),
-						name_em,
-						label_col,
-					)
+					off := part_label_offset_at(part, sys_idx)
+					if has_vec2_offset(off) {
+						layer.draw_text(l, text_atlas, label, tg.draw_x, tg.draw_y, name_em, label_col)
+					}
+					else {
+						right_edge := sys.x - (part_staff_count > 1 ? space * 1.2 : space * 0.8)
+						min_label_x := sys.page_x + 6.0
+						layer.draw_text_clipped(
+							l,
+							text_atlas,
+							label,
+							tg.draw_x,
+							tg.draw_y,
+							max(0.0, right_edge - min_label_x),
+							name_em,
+							label_col,
+						)
+					}
 				}
 			}
 		}

@@ -93,8 +93,9 @@ open_target_popup :: proc(
 	layout: ^score.Score_Layout,
 	atlas: ^layer.Glyph_Atlas,
 	target: score.Layout_Target,
+	text_atlas: ^layer.Glyph_Atlas = nil,
 ) -> bool {
-	metrics, ok := score.layout_target_metrics(s, layout, atlas, target)
+	metrics, ok := score.layout_target_metrics(s, layout, atlas, target, text_atlas)
 	if !ok {
 		return false
 	}
@@ -102,7 +103,44 @@ open_target_popup :: proc(
 	title_str: string
 	is_dyn := score.is_dynamic_layout_kind(target.kind)
 	is_phr := score.is_phrase_layout_kind(target.kind)
-	if is_phr {
+	is_txt := score.is_text_layout_kind(target.kind)
+	is_peak := score.is_curve_peak_layout_kind(target.kind)
+	if target.kind == .Tie_Peak {
+		title_str = fmt.bprintf(title_buf[:], "Tie Arch (Bar %d)", target.measure_idx + 1)
+	}
+	else if is_txt {
+		#partial switch target.kind {
+		case .Title_Text:
+			title_str = "Title Offset"
+		case .Subtitle_Text:
+			title_str = "Subtitle Offset"
+		case .Composer_Text:
+			title_str = "Composer Offset"
+		case .Part_Header_Text:
+			title_str = "Part Header Offset"
+		case .Part_Label_Text:
+			abbr_buf: [24]u8
+			pname := "Part"
+			if target.part_idx >= 0 &&
+			   target.part_idx < len(s.parts) &&
+			   len(s.parts[target.part_idx].name) > 0 {
+				pname = theory.abbreviate_part_name(s.parts[target.part_idx].name, abbr_buf[:])
+			}
+			title_str = fmt.bprintf(
+				title_buf[:],
+				"%s Label (Sys %d)",
+				pname,
+				target.sys_idx + 1,
+			)
+		case .Tempo_Mark:
+			title_str = fmt.bprintf(
+				title_buf[:],
+				"Tempo Mark (Bar %d)",
+				target.measure_idx + 1,
+			)
+		}
+	}
+	else if is_phr {
 		plabel := "Slur"
 		if pm_ptr, pm_ok := score.lookup_phrase(
 			s,
@@ -124,6 +162,13 @@ open_target_popup :: proc(
 			title_str = fmt.bprintf(
 				title_buf[:],
 				"%s End (Bar %d)",
+				plabel,
+				target.measure_idx + 1,
+			)
+		case .Phrase_Peak:
+			title_str = fmt.bprintf(
+				title_buf[:],
+				"%s Arch (Bar %d)",
 				plabel,
 				target.measure_idx + 1,
 			)
@@ -210,7 +255,7 @@ open_target_popup :: proc(
 		metrics.default_val_y,
 		metrics.min_val_y,
 		metrics.max_val_y,
-		is_dyn || is_phr,
+		is_dyn || is_phr || is_txt || is_peak,
 	)
 	return true
 }
@@ -983,6 +1028,7 @@ apply_popup_event_result :: proc(
 			drag.popup_target,
 			pres.value,
 			pres.value_y,
+			&fonts.text,
 		) {
 			res.score_dirty = true
 		}
@@ -1005,9 +1051,9 @@ apply_popup_event_result :: proc(
 		   pres.click_pos.y < win_h - layer.STATUS_H {
 			layout := score.compute_score_layout(s, &fonts.music)
 			world := layer.screen_to_world(cam^, win_w, win_h, pres.click_pos)
-			box_target := score.hit_test_layout_box(s, &layout, &fonts.music, world)
+			box_target := score.hit_test_layout_box(s, &layout, &fonts.music, world, &fonts.text)
 			if box_target.kind != .None {
-				open_target_popup(drag, s, &layout, &fonts.music, box_target)
+				open_target_popup(drag, s, &layout, &fonts.music, box_target, &fonts.text)
 			}
 		}
 		res.redraw = true

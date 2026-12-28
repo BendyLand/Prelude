@@ -224,6 +224,7 @@ step_selected_note_pitch :: proc(s: ^Score, sn: ^Selected_Note, delta_staff_step
 	note_ptr.pitch = new_concert
 	note_ptr.tie_start = false
 	note_ptr.tie_end = false
+	note_ptr.tie_arch = 0.0
 	theory.sort_chord_notes(entry_ptr.notes[:])
 	sn.note_idx = find_note_pitch_index(entry_ptr.notes[:], new_concert)
 	sanitize_staff_ties(staff)
@@ -298,6 +299,7 @@ apply_selected_note_accidental :: proc(
 	note_ptr.pitch = new_concert
 	note_ptr.tie_start = false
 	note_ptr.tie_end = false
+	note_ptr.tie_arch = 0.0
 	theory.sort_chord_notes(entry_ptr.notes[:])
 	sn.note_idx = find_note_pitch_index(entry_ptr.notes[:], new_concert)
 	sanitize_staff_ties(staff)
@@ -607,6 +609,7 @@ apply_note_target :: proc(
 					n.pitch = target.pitch
 					n.tie_start = false
 					n.tie_end = false
+					n.tie_arch = 0.0
 					theory.sort_chord_notes(entry.notes[:])
 					sel_idx = find_note_pitch_index(entry.notes[:], target.pitch)
 					sanitize_staff_ties(staff)
@@ -837,6 +840,9 @@ toggle_selected_note_tie :: proc(s: ^Score, sn: Selected_Note) -> bool {
 				want_tie := !(note_ptr.tie_start && nn.tie_end)
 				note_ptr.tie_start = want_tie
 				nn.tie_end = want_tie
+				if !want_tie {
+					note_ptr.tie_arch = 0.0
+				}
 				return true
 			}
 		}
@@ -857,13 +863,20 @@ toggle_selected_note_tie :: proc(s: ^Score, sn: Selected_Note) -> bool {
 			for &pn in prev_e.notes {
 				if pn.pitch == pitch {
 					pn.tie_start = false
+					pn.tie_arch = 0.0
 				}
 			}
 		}
 		note_ptr.tie_end = false
+		if !note_ptr.tie_start {
+			note_ptr.tie_arch = 0.0
+		}
 		return true
 	}
 	note_ptr.tie_start = !note_ptr.tie_start
+	if !note_ptr.tie_start {
+		note_ptr.tie_arch = 0.0
+	}
 	return true
 }
 
@@ -967,6 +980,7 @@ apply_selection_ties :: proc(s: ^Score, sel: Selection) -> bool {
 										if n.tie_start || n.tie_end {
 											n.tie_start = false
 											n.tie_end = false
+											n.tie_arch = 0.0
 											changed = true
 										}
 									}

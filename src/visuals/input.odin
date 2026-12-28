@@ -77,10 +77,16 @@ handle_editor_event_core :: proc(
 			if tool.mode == .Layout && my > layer.TOOLBAR_H && my < win_h - layer.STATUS_H {
 				layout := score.compute_score_layout(s, &fonts.music)
 				world := layer.screen_to_world(cam^, win_w, win_h, {mx, my})
-				box_target := score.hit_test_layout_box(s, &layout, &fonts.music, world)
+				box_target := score.hit_test_layout_box(
+					s,
+					&layout,
+					&fonts.music,
+					world,
+					&fonts.text,
+				)
 				if box_target.kind != .None {
 					score.cancel_layout_drag(s, &drag.layout)
-					if open_target_popup(drag, s, &layout, &fonts.music, box_target) {
+					if open_target_popup(drag, s, &layout, &fonts.music, box_target, &fonts.text) {
 						return {redraw = true}
 					}
 				}

@@ -3,11 +3,96 @@ package score
 import "../layer"
 import "../theory"
 
+@(private = "file")
+make_text_layout_target :: proc(
+	kind: Layout_Target_Kind,
+	sys_idx, part_idx, measure_idx: int,
+	tg: Text_Element_Geometry,
+	anchor: [2]f32,
+) -> Layout_Target {
+	cur_dx_pt := tg.draw_x - tg.base_x
+	cur_dy_pt := tg.draw_y - tg.base_y
+	return Layout_Target {
+		kind        = kind,
+		sys_idx     = sys_idx,
+		part_idx    = part_idx,
+		measure_idx = measure_idx,
+		x           = anchor.x,
+		y           = anchor.y,
+		min_x       = anchor.x + (tg.min_dx - cur_dx_pt),
+		max_x       = anchor.x + (tg.max_dx - cur_dx_pt),
+		min_y       = anchor.y + (tg.min_dy - cur_dy_pt),
+		max_y       = anchor.y + (tg.max_dy - cur_dy_pt),
+	}
+}
+
+@(private = "file")
+check_text_handle_box :: proc(
+	world_pos: [2]f32,
+	box_tol: f32,
+	kind: Layout_Target_Kind,
+	sys_idx, part_idx, measure_idx: int,
+	tg: Text_Element_Geometry,
+	best_dist_sq: ^f32,
+	best_target: ^Layout_Target,
+) {
+	if !tg.visible {
+		return
+	}
+	dx := abs(world_pos.x - tg.handle_x)
+	dy := abs(world_pos.y - tg.handle_y)
+	if dx <= box_tol && dy <= box_tol {
+		dist_sq := dx * dx + dy * dy
+		if dist_sq < best_dist_sq^ {
+			best_dist_sq^ = dist_sq
+			best_target^ = make_text_layout_target(
+				kind,
+				sys_idx,
+				part_idx,
+				measure_idx,
+				tg,
+				{tg.handle_x, tg.handle_y},
+			)
+		}
+	}
+}
+
+@(private = "file")
+check_text_body_hit :: proc(
+	world_pos: [2]f32,
+	pad: f32,
+	kind: Layout_Target_Kind,
+	sys_idx, part_idx, measure_idx: int,
+	tg: Text_Element_Geometry,
+	best_dist_sq: ^f32,
+	best_target: ^Layout_Target,
+) {
+	if !tg.visible {
+		return
+	}
+	if world_pos.x < tg.box.x - pad ||
+	   world_pos.x > tg.box.x + tg.box.w + pad ||
+	   world_pos.y < tg.box.y - pad ||
+	   world_pos.y > tg.box.y + tg.box.h + pad {
+		return
+	}
+	cx := tg.box.x + tg.box.w * 0.5
+	cy := tg.box.y + tg.box.h * 0.5
+	dx := world_pos.x - cx
+	dy := world_pos.y - cy
+	dist_sq := dx * dx + dy * dy
+	if dist_sq < best_dist_sq^ {
+		best_dist_sq^ = dist_sq
+		best_target^ = make_text_layout_target(kind, sys_idx, part_idx, measure_idx, tg, world_pos)
+	}
+}
+
 hit_test_layout_box :: proc(
 	s: ^Score,
 	layout: ^Score_Layout,
 	atlas: ^layer.Glyph_Atlas,
 	world_pos: [2]f32,
+	text_atlas: ^layer.Glyph_Atlas = nil,
 ) -> Layout_Target {
 	space := layout.space
 	disp_transposed := !s.concert_pitch
@@ -17,8 +102,86 @@ hit_test_layout_box :: proc(
 	best_target := Layout_Target{}
 	best_dist_sq := max(f32)
 
+	check_text_handle_box(
+		world_pos,
+		box_tol,
+		.Title_Text,
+		0,
+		0,
+		0,
+		compute_title_geometry(s, layout, text_atlas),
+		&best_dist_sq,
+		&best_target,
+	)
+	check_text_handle_box(
+		world_pos,
+		box_tol,
+		.Subtitle_Text,
+		0,
+		0,
+		0,
+		compute_subtitle_geometry(s, layout, text_atlas),
+		&best_dist_sq,
+		&best_target,
+	)
+	check_text_handle_box(
+		world_pos,
+		box_tol,
+		.Composer_Text,
+		0,
+		0,
+		0,
+		compute_composer_geometry(s, layout, text_atlas),
+		&best_dist_sq,
+		&best_target,
+	)
+	if iso_idx, is_iso := isolated_part_index(s); is_iso {
+		check_text_handle_box(
+			world_pos,
+			box_tol,
+			.Part_Header_Text,
+			0,
+			iso_idx,
+			0,
+			compute_part_header_geometry(s, layout, text_atlas),
+			&best_dist_sq,
+			&best_target,
+		)
+	}
+
 	for sys_idx in 0 ..< layout.system_count {
 		sys := layout.systems[sys_idx]
+		if world_pos.y < sys.y - space * 15.0 ||
+		   world_pos.y > sys.y + layout.system_h + space * 13.0 {
+			continue
+		}
+		for m_idx in sys.start_measure ..< min(sys.end_measure, layout.total_measures) {
+			check_text_handle_box(
+				world_pos,
+				box_tol,
+				.Tempo_Mark,
+				sys_idx,
+				0,
+				m_idx,
+				compute_tempo_mark_geometry(s, layout, atlas, text_atlas, sys_idx, m_idx),
+				&best_dist_sq,
+				&best_target,
+			)
+		}
+		p_lo_lbl, p_hi_lbl := visible_part_range(s)
+		for p_idx in p_lo_lbl ..< p_hi_lbl {
+			check_text_handle_box(
+				world_pos,
+				box_tol,
+				.Part_Label_Text,
+				sys_idx,
+				p_idx,
+				0,
+				compute_part_label_geometry(s, layout, text_atlas, sys_idx, p_idx),
+				&best_dist_sq,
+				&best_target,
+			)
+		}
 		if world_pos.y < sys.y - space * 8.0 ||
 		   world_pos.y > sys.y + layout.system_h + space * 10.5 {
 			continue
@@ -191,11 +354,37 @@ hit_test_layout_box :: proc(
 							}
 						}
 					}
+					if !pg.is_portamento {
+						dx := abs(world_pos.x - pg.peak_x)
+						dy := abs(world_pos.y - pg.peak_y)
+						if dx <= box_tol && dy <= box_tol {
+							dist_sq := dx * dx + dy * dy
+							if dist_sq < best_dist_sq {
+								best_dist_sq = dist_sq
+								cur_arch_pt := pm.arch * space
+								best_target = Layout_Target {
+									kind        = .Phrase_Peak,
+									sys_idx     = sys_idx,
+									part_idx    = p_idx,
+									staff_idx   = s_idx,
+									measure_idx = pm.start_measure,
+									phrase_idx  = pr_idx,
+									x           = pg.peak_x,
+									y           = pg.peak_y,
+									min_y       = pg.min_arch_delta_pt - cur_arch_pt,
+									max_y       = pg.max_arch_delta_pt - cur_arch_pt,
+									norm_x      = pg.down_nx,
+									norm_y      = pg.down_ny,
+								}
+							}
+						}
+					}
 				}
-				if world_pos.y >= staff_y - space * 8.0 && world_pos.y <= staff_y + space * 1.0 {
+				if world_pos.y >= staff_y - space * 8.0 &&
+				   world_pos.y <= staff_y + layout.staff_h + space * 7.5 {
 					for m_idx in sys.start_measure ..< min(sys.end_measure, len(staff.measures)) {
 						bx, bw := measure_x_and_w(layout, m_idx)
-						if world_pos.x < bx - space * 1.5 || world_pos.x > bx + bw + space * 1.5 {
+						if world_pos.x < bx - space * 2.5 || world_pos.x > bx + bw + space * 4.5 {
 							continue
 						}
 						sm := &staff.measures[m_idx]
@@ -238,6 +427,64 @@ hit_test_layout_box :: proc(
 								beam_stems[:n],
 								beam_segs[:],
 							)
+							tie_arcs: [MAX_MEASURE_TIE_ARCS]Tie_Arc_Geometry
+							tie_arc_n := collect_voice_measure_tie_arcs(
+								s,
+								layout,
+								atlas,
+								p_idx,
+								s_idx,
+								sys_idx,
+								m_idx,
+								v_idx,
+								mf,
+								spans[:n],
+								beam_stems[:n],
+								top_center_y,
+								tie_arcs[:],
+							)
+							for t_i in 0 ..< tie_arc_n {
+								arc := tie_arcs[t_i]
+								dx := abs(world_pos.x - arc.peak_x)
+								dy := abs(world_pos.y - arc.peak_y)
+								if dx <= box_tol && dy <= box_tol {
+									dist_sq := dx * dx + dy * dy
+									if dist_sq < best_dist_sq {
+										cur_arch_pt: f32 = 0.0
+										if _, note_ptr, n_ok := lookup_note(
+											s,
+											arc.part_idx,
+											arc.staff_idx,
+											arc.measure_idx,
+											arc.voice_idx,
+											arc.entry_idx,
+											arc.note_idx,
+										); n_ok {
+											cur_arch_pt = note_ptr.tie_arch * space
+										}
+										best_dist_sq = dist_sq
+										best_target = Layout_Target {
+											kind        = .Tie_Peak,
+											sys_idx     = sys_idx,
+											part_idx    = arc.part_idx,
+											staff_idx   = arc.staff_idx,
+											measure_idx = arc.measure_idx,
+											voice_idx   = arc.voice_idx,
+											entry_idx   = arc.entry_idx,
+											note_idx    = arc.note_idx,
+											x           = arc.peak_x,
+											y           = arc.peak_y,
+											min_y       = arc.min_arch_delta_pt - cur_arch_pt,
+											max_y       = arc.max_arch_delta_pt - cur_arch_pt,
+											norm_x      = arc.down_nx,
+											norm_y      = arc.down_ny,
+										}
+									}
+								}
+							}
+							if world_pos.y > staff_y + space * 1.0 {
+								continue
+							}
 							for e_idx in 0 ..< n {
 								entry := &voice.entries[e_idx]
 								if len(entry.notes) == 0 {
@@ -361,8 +608,10 @@ resolve_layout_target :: proc(
 	layout: ^Score_Layout,
 	atlas: ^layer.Glyph_Atlas,
 	world_pos: [2]f32,
+	text_atlas: ^layer.Glyph_Atlas = nil,
 ) -> Layout_Target {
-	if box_hit := hit_test_layout_box(s, layout, atlas, world_pos); box_hit.kind != .None {
+	if box_hit := hit_test_layout_box(s, layout, atlas, world_pos, text_atlas);
+	   box_hit.kind != .None {
 		return box_hit
 	}
 
@@ -665,6 +914,94 @@ resolve_layout_target :: proc(
 	}
 	if best_phr.kind != .None {
 		return best_phr
+	}
+
+	// Hit-test title, subtitle, composer, part header/label, and tempo mark bodies directly for 2D dragging
+	best_txt := Layout_Target{}
+	best_txt_dist_sq := max(f32)
+	txt_pad := space * 0.32
+	check_text_body_hit(
+		world_pos,
+		txt_pad,
+		.Title_Text,
+		0,
+		0,
+		0,
+		compute_title_geometry(s, layout, text_atlas),
+		&best_txt_dist_sq,
+		&best_txt,
+	)
+	check_text_body_hit(
+		world_pos,
+		txt_pad,
+		.Subtitle_Text,
+		0,
+		0,
+		0,
+		compute_subtitle_geometry(s, layout, text_atlas),
+		&best_txt_dist_sq,
+		&best_txt,
+	)
+	check_text_body_hit(
+		world_pos,
+		txt_pad,
+		.Composer_Text,
+		0,
+		0,
+		0,
+		compute_composer_geometry(s, layout, text_atlas),
+		&best_txt_dist_sq,
+		&best_txt,
+	)
+	if iso_idx, is_iso := isolated_part_index(s); is_iso {
+		check_text_body_hit(
+			world_pos,
+			txt_pad,
+			.Part_Header_Text,
+			0,
+			iso_idx,
+			0,
+			compute_part_header_geometry(s, layout, text_atlas),
+			&best_txt_dist_sq,
+			&best_txt,
+		)
+	}
+	for sys_idx in 0 ..< layout.system_count {
+		sys := layout.systems[sys_idx]
+		if world_pos.y < sys.y - space * 15.0 ||
+		   world_pos.y > sys.y + layout.system_h + space * 13.0 {
+			continue
+		}
+		for m_idx in sys.start_measure ..< min(sys.end_measure, layout.total_measures) {
+			check_text_body_hit(
+				world_pos,
+				txt_pad,
+				.Tempo_Mark,
+				sys_idx,
+				0,
+				m_idx,
+				compute_tempo_mark_geometry(s, layout, atlas, text_atlas, sys_idx, m_idx),
+				&best_txt_dist_sq,
+				&best_txt,
+			)
+		}
+		p_lo_lbl, p_hi_lbl := visible_part_range(s)
+		for p_idx in p_lo_lbl ..< p_hi_lbl {
+			check_text_body_hit(
+				world_pos,
+				txt_pad,
+				.Part_Label_Text,
+				sys_idx,
+				p_idx,
+				0,
+				compute_part_label_geometry(s, layout, text_atlas, sys_idx, p_idx),
+				&best_txt_dist_sq,
+				&best_txt,
+			)
+		}
+	}
+	if best_txt.kind != .None {
+		return best_txt
 	}
 
 	bar_tol := space * 1.15

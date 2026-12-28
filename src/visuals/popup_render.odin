@@ -649,7 +649,7 @@ draw_layout_popup :: proc(
 	else if popup.is_offset_xy {
 		info_str = fmt.bprintf(
 			info_buf[:],
-			"X Offset: %+.1f pt | %.1f..%.1f pt",
+			popup.has_y ? "X Offset: %+.1f pt | %.1f..%.1f pt" : "Arch Offset: %+.1f pt (+down) | %.1f..%.1f pt",
 			popup.cur_val,
 			popup.min_val,
 			popup.max_val,

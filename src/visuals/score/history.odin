@@ -20,12 +20,16 @@ clone_score :: proc(src: ^Score) -> Score {
 		title           = len(src.title) > 0 ? strings.clone(src.title) : "",
 		subtitle        = len(src.subtitle) > 0 ? strings.clone(src.subtitle) : "",
 		composer        = len(src.composer) > 0 ? strings.clone(src.composer) : "",
+		title_offset    = src.title_offset,
+		subtitle_offset = src.subtitle_offset,
+		composer_offset = src.composer_offset,
 		page            = src.page,
 		breaks          = clone_slice_to_dynamic(src.breaks[:]),
 		start_barline   = src.start_barline,
 		barlines        = clone_slice_to_dynamic(src.barlines[:]),
 		measure_weights = clone_slice_to_dynamic(src.measure_weights[:]),
 		sys_widths      = clone_slice_to_dynamic(src.sys_widths[:]),
+		tempo_offsets   = clone_slice_to_dynamic(src.tempo_offsets[:]),
 		concert_pitch   = src.concert_pitch,
 		view_mode       = src.view_mode,
 		isolate_part    = src.isolate_part,
@@ -41,6 +45,9 @@ clone_score :: proc(src: ^Score) -> Score {
 				breaks          = clone_slice_to_dynamic(sp.breaks[:]),
 				measure_weights = clone_slice_to_dynamic(sp.measure_weights[:]),
 				sys_widths      = clone_slice_to_dynamic(sp.sys_widths[:]),
+				header_offset   = sp.header_offset,
+				label_offsets   = clone_slice_to_dynamic(sp.label_offsets[:]),
+				tempo_offsets   = clone_slice_to_dynamic(sp.tempo_offsets[:]),
 			}
 			if len(sp.staves) > 0 {
 				dp.staves = make([dynamic]Staff, len(sp.staves))

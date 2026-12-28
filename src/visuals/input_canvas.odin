@@ -197,19 +197,19 @@ handle_canvas_mouse_down :: proc(
 	}
 	else if tool.mode == .Layout {
 		if e.clicks >= 2 {
-			box_target := score.hit_test_layout_box(s, &layout, &fonts.music, world)
+			box_target := score.hit_test_layout_box(s, &layout, &fonts.music, world, &fonts.text)
 			if box_target.kind != .None {
 				score.cancel_layout_drag(s, &drag.layout)
-				if open_target_popup(drag, s, &layout, &fonts.music, box_target) {
+				if open_target_popup(drag, s, &layout, &fonts.music, box_target, &fonts.text) {
 					res.redraw = true
 					return res
 				}
 			}
 		}
-		target := score.resolve_layout_target(s, &layout, &fonts.music, world)
+		target := score.resolve_layout_target(s, &layout, &fonts.music, world, &fonts.text)
 		if target.kind != .None {
 			if target.kind == .Barline && target.measure_idx == -1 {
-				if open_target_popup(drag, s, &layout, &fonts.music, target) {
+				if open_target_popup(drag, s, &layout, &fonts.music, target, &fonts.text) {
 					res.redraw = true
 					return res
 				}

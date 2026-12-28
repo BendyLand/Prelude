@@ -110,6 +110,10 @@ Holds score-wide display preferences, barline styles, and full-score system/meas
 | `breaks` | String | `""` (all `Auto`) | Written if any break `!= Auto` | Whitespace-separated `<measure_idx>:<tag>` system-break rules for the full score. |
 | `widths` | String | `""` (all `1.0`) | Written if any `\|w - 1.0\| >= 0.0005` | Whitespace-separated `<measure_idx>:<weight>` horizontal width multipliers for the full score. |
 | `sys_widths` | String | `""` (all `1.0`) | Written if any `\|sw - 1.0\| >= 0.0005` | Whitespace-separated `<system_idx>:<ratio>` system width ratios for the full score. |
+| `title_offset` | String | `""` (`0,0`) | Written if non-zero | Manual 2D offset `"<dx>,<dy>"` in staff spaces for the page-1 title. |
+| `subtitle_offset` | String | `""` (`0,0`) | Written if non-zero | Manual 2D offset `"<dx>,<dy>"` in staff spaces for the page-1 subtitle. |
+| `composer_offset` | String | `""` (`0,0`) | Written if non-zero | Manual 2D offset `"<dx>,<dy>"` in staff spaces for the page-1 composer credit. |
+| `tempo_offsets` | String | `""` (all `0,0`) | Written if any measure non-zero | Whitespace-separated `<measure_idx>:<dx>,<dy>` 2D offsets in staff spaces for full-score tempo markings. |
 
 #### View Modes (`[layout].view`)
 
@@ -173,6 +177,9 @@ Each `[[parts]]` entry defines one instrument or vocal part, ordered from top to
 | `breaks` | String | `""` | Written if non-default | Isolated-part system breaks (`<measure_idx>:<tag>`), same syntax as `[layout].breaks`. |
 | `widths` | String | `""` | Written if non-default | Isolated-part measure width weights (`<measure_idx>:<weight>`), same syntax as `[layout].widths`. |
 | `sys_widths` | String | `""` | Written if non-default | Isolated-part system width ratios (`<system_idx>:<ratio>`), same syntax as `[layout].sys_widths`. |
+| `header_offset` | String | `""` (`0,0`) | Written if non-zero | Isolated-part top-left header 2D offset `"<dx>,<dy>"` in staff spaces. |
+| `label_offsets` | String | `""` (all `0,0`) | Written if any system non-zero | Whitespace-separated `<system_idx>:<dx>,<dy>` 2D offsets in staff spaces for full-score left-margin part labels. |
+| `tempo_offsets` | String | `""` (all `0,0`) | Written if any measure non-zero | Whitespace-separated `<measure_idx>:<dx>,<dy>` 2D offsets in staff spaces for isolated-part tempo markings. |
 
 #### Sound Identifiers (`[[parts]].sound`)
 
@@ -218,7 +225,7 @@ Nested beneath its owning `[[parts]]` entry. Single-staff instruments have one `
 | :--- | :--- | :--- | :--- | :--- |
 | `clef` | String | `"treble"` | Always written | Staff clef (see **Clef Values** below). |
 | `dynamics` | String | `""` | Written if staff has $\ge 1$ dynamic mark | Whitespace-separated dynamic mark tokens (see **Section 5**). |
-| `slurs` | String | `""` | Written if staff has $\ge 1$ slur/portamento | Whitespace-separated slur & portamento phrase tokens (`<start>..<end>:<kind>[(start_dx,end_dx,dy)]`, where `<kind>` is `slur`, `above`, `below`, or `portamento`). |
+| `slurs` | String | `""` | Written if staff has $\ge 1$ slur/portamento | Whitespace-separated slur & portamento phrase tokens (`<start>..<end>:<kind>[(start_dx,end_dx,dy[,arch])]`, where `<kind>` is `slur`, `above`, `below`, or `portamento`). |
 | `voices` | Table | `{}` | Always written | Inline table containing `meta` and polyphonic voice streams `v1`, `v2`, ... (see **Section 4**). Written as `voices = {}` if the staff has 0 measures. |
 
 #### Clef Values (`[[parts.staves]].clef`)
@@ -315,7 +322,7 @@ Every entry token follows this strict left-to-right component order (no internal
 #### 2. Note Token Grammar (`<note>`)
 
 ```text
-[~]<Step>[<Accidental>]<Octave>[~]
+[~[(<arch>)]]<Step>[<Accidental>]<Octave>[~[(<arch>)]]
 ```
 
 | Part | Required | Valid Symbols | Description |

@@ -304,7 +304,13 @@ handle_editor_key_down :: proc(
 			if mouse.y > layer.TOOLBAR_H && mouse.y < win_h - layer.STATUS_H {
 				layout := score.compute_score_layout(s, &fonts.music)
 				world := layer.screen_to_world(cam^, win_w, win_h, mouse)
-				ltarget := score.resolve_layout_target(s, &layout, &fonts.music, world)
+				ltarget := score.resolve_layout_target(
+					s,
+					&layout,
+					&fonts.music,
+					world,
+					&fonts.text,
+				)
 				if score.reset_layout_target(s, &layout, ltarget) {
 					res.score_dirty = true
 					res.redraw = true

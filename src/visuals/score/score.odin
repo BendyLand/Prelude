@@ -90,6 +90,8 @@ destroy_part :: proc(part: ^Part) {
 	delete(part.breaks)
 	delete(part.measure_weights)
 	delete(part.sys_widths)
+	delete(part.label_offsets)
+	delete(part.tempo_offsets)
 	part^ = {}
 }
 
@@ -106,6 +108,7 @@ destroy_score :: proc(s: ^Score) {
 	delete(s.barlines)
 	delete(s.measure_weights)
 	delete(s.sys_widths)
+	delete(s.tempo_offsets)
 }
 
 destroy :: proc {
@@ -353,6 +356,10 @@ insert_measure :: proc(s: ^Score, at_idx: int) -> bool {
 			ensure_weights_slice_len(&part.measure_weights, total)
 			inject_at(&part.measure_weights, idx, 1.0)
 		}
+		if len(part.tempo_offsets) > 0 {
+			ensure_vec2_slice_len(&part.tempo_offsets, total)
+			inject_at(&part.tempo_offsets, idx, [2]f32{0.0, 0.0})
+		}
 	}
 	if len(s.barlines) > 0 {
 		ensure_barlines_len(s, total)
@@ -367,6 +374,10 @@ insert_measure :: proc(s: ^Score, at_idx: int) -> bool {
 	if len(s.measure_weights) > 0 {
 		ensure_weights_len(s, total)
 		inject_at(&s.measure_weights, idx, 1.0)
+	}
+	if len(s.tempo_offsets) > 0 {
+		ensure_vec2_slice_len(&s.tempo_offsets, total)
+		inject_at(&s.tempo_offsets, idx, [2]f32{0.0, 0.0})
 	}
 	return true
 }
@@ -452,6 +463,9 @@ remove_measure :: proc(s: ^Score, at_idx: int) -> bool {
 		if at_idx < len(part.measure_weights) {
 			ordered_remove(&part.measure_weights, at_idx)
 		}
+		if at_idx < len(part.tempo_offsets) {
+			ordered_remove(&part.tempo_offsets, at_idx)
+		}
 	}
 	if at_idx < len(s.barlines) {
 		removed_style := s.barlines[at_idx]
@@ -465,6 +479,9 @@ remove_measure :: proc(s: ^Score, at_idx: int) -> bool {
 	}
 	if at_idx < len(s.measure_weights) {
 		ordered_remove(&s.measure_weights, at_idx)
+	}
+	if at_idx < len(s.tempo_offsets) {
+		ordered_remove(&s.tempo_offsets, at_idx)
 	}
 	return true
 }

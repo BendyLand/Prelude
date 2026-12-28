@@ -343,6 +343,7 @@ layout_target_metrics :: proc(
 	layout: ^Score_Layout,
 	atlas: ^layer.Glyph_Atlas,
 	target: Layout_Target,
+	text_atlas: ^layer.Glyph_Atlas = nil,
 ) -> (
 	m: Layout_Target_Metrics,
 	ok: bool,
@@ -548,6 +549,154 @@ layout_target_metrics :: proc(
 				world_pos = {anchor_x, dg.handle_y},
 			},
 			true
+	case .Phrase_Peak:
+		pm_ptr, pm_ok := lookup_phrase(s, target.part_idx, target.staff_idx, target.phrase_idx)
+		if !pm_ok || target.sys_idx < 0 || target.sys_idx >= layout.system_count {
+			return {}, false
+		}
+		flat_s, flat_ok := staff_flat_index(s, target.part_idx, target.staff_idx)
+		if !flat_ok {
+			return {}, false
+		}
+		sys := layout.systems[target.sys_idx]
+		staff_y := sys.y + f32(flat_s) * layout.staff_step_y
+		pg := compute_phrase_system_geometry(
+			s,
+			layout,
+			atlas,
+			target.part_idx,
+			target.staff_idx,
+			target.sys_idx,
+			staff_y,
+			pm_ptr^,
+		)
+		if !pg.visible || pg.is_portamento {
+			return {}, false
+		}
+		return Layout_Target_Metrics {
+				cur_val = pm_ptr.arch * space,
+				default_val = 0.0,
+				min_val = pg.min_arch_delta_pt,
+				max_val = pg.max_arch_delta_pt,
+				has_y = false,
+				world_pos = {pg.peak_x, pg.peak_y},
+			},
+			true
+	case .Tie_Peak:
+		_, note_ptr, n_ok := lookup_note(
+			s,
+			target.part_idx,
+			target.staff_idx,
+			target.measure_idx,
+			target.voice_idx,
+			target.entry_idx,
+			target.note_idx,
+		)
+		if !n_ok || (!note_ptr.tie_start && !note_ptr.tie_end) {
+			return {}, false
+		}
+		flat_s, flat_ok := staff_flat_index(s, target.part_idx, target.staff_idx)
+		if !flat_ok {
+			return {}, false
+		}
+		sys_idx := target.sys_idx
+		if sys_idx < 0 || sys_idx >= layout.system_count {
+			found_sys, sys_ok := find_system_index_for_measure(layout, target.measure_idx)
+			if !sys_ok {
+				return {}, false
+			}
+			sys_idx = found_sys
+		}
+		sys := layout.systems[sys_idx]
+		staff_y := sys.y + f32(flat_s) * layout.staff_step_y
+		top_center_y := staff_y + layout.line_thick * 0.5
+		staff := &s.parts[target.part_idx].staves[target.staff_idx]
+		spans: [MAX_VOICE_ENTRIES]Entry_Span
+		beam_stems: [MAX_VOICE_ENTRIES]Entry_Beam_Stem
+		beam_segs: [MAX_BEAM_SEGMENTS]Beam_Segment
+		tie_arcs: [MAX_MEASURE_TIE_ARCS]Tie_Arc_Geometry
+		for m_idx in sys.start_measure ..< min(sys.end_measure, len(staff.measures)) {
+			sm := &staff.measures[m_idx]
+			if target.voice_idx < 0 || target.voice_idx >= len(sm.voices) {
+				continue
+			}
+			mf := compute_staff_measure_frame(
+				s,
+				layout,
+				atlas,
+				target.part_idx,
+				target.staff_idx,
+				sys_idx,
+				m_idx,
+			)
+			voice := &sm.voices[target.voice_idx]
+			n := compute_voice_entry_spans(
+				voice.entries[:],
+				mf.notes_x0,
+				mf.usable_w,
+				space,
+				mf.cap,
+				staff.clef,
+				mf.written_key,
+				mf.d_to_written,
+				mf.c_to_written,
+				atlas,
+				spans[:],
+			)
+			compute_voice_beams(
+				voice.entries[:n],
+				spans[:n],
+				sm.meta.time_sig,
+				staff.clef,
+				top_center_y,
+				space,
+				mf.d_to_written,
+				mf.c_to_written,
+				atlas,
+				beam_stems[:n],
+				beam_segs[:],
+			)
+			arc_n := collect_voice_measure_tie_arcs(
+				s,
+				layout,
+				atlas,
+				target.part_idx,
+				target.staff_idx,
+				sys_idx,
+				m_idx,
+				target.voice_idx,
+				mf,
+				spans[:n],
+				beam_stems[:n],
+				top_center_y,
+				tie_arcs[:],
+			)
+			for i in 0 ..< arc_n {
+				arc := tie_arcs[i]
+				if arc.measure_idx == target.measure_idx &&
+				   arc.entry_idx == target.entry_idx &&
+				   arc.note_idx == target.note_idx {
+					return Layout_Target_Metrics {
+							cur_val = note_ptr.tie_arch * space,
+							default_val = 0.0,
+							min_val = arc.min_arch_delta_pt,
+							max_val = arc.max_arch_delta_pt,
+							has_y = false,
+							world_pos = {arc.peak_x, arc.peak_y},
+						},
+						true
+				}
+			}
+		}
+		return Layout_Target_Metrics {
+				cur_val = note_ptr.tie_arch * space,
+				default_val = 0.0,
+				min_val = -space * 5.0,
+				max_val = space * 5.0,
+				has_y = false,
+				world_pos = {target.x, target.y},
+			},
+			true
 	case .Phrase_Start, .Phrase_End, .Phrase_Body:
 		pm_ptr, pm_ok := lookup_phrase(s, target.part_idx, target.staff_idx, target.phrase_idx)
 		if !pm_ok || target.sys_idx < 0 || target.sys_idx >= layout.system_count {
@@ -599,6 +748,33 @@ layout_target_metrics :: proc(
 				min_val_y = pg.min_y - base_y,
 				max_val_y = pg.max_y - base_y,
 				world_pos = {anchor_x, anchor_y},
+			},
+			true
+	case .Title_Text,
+	     .Subtitle_Text,
+	     .Composer_Text,
+	     .Part_Header_Text,
+	     .Part_Label_Text,
+	     .Tempo_Mark:
+		tg := compute_text_layout_geometry(s, layout, atlas, text_atlas, target)
+		if !tg.visible {
+			return {}, false
+		}
+		off, off_ok := get_text_layout_offset(s, target)
+		if !off_ok {
+			return {}, false
+		}
+		return Layout_Target_Metrics {
+				cur_val = off.x * space,
+				default_val = 0.0,
+				min_val = tg.min_dx,
+				max_val = tg.max_dx,
+				has_y = true,
+				cur_val_y = off.y * space,
+				default_val_y = 0.0,
+				min_val_y = tg.min_dy,
+				max_val_y = tg.max_dy,
+				world_pos = {tg.handle_x, tg.handle_y},
 			},
 			true
 	}
