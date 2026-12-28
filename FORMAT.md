@@ -184,8 +184,12 @@ Matched case-insensitively on load. Omitting `sound` (or providing an empty/unkn
 
 Transposition is stored as a `(diatonic, chromatic)` vector representing **Written → Concert**:
 
+```math
 $$\text{Concert Pitch} = \text{Written Pitch} + (\text{transpose\_diatonic},\ \text{transpose\_chromatic})$$
+```
+```math
 $$\text{Written Pitch} = \text{Concert Pitch} - (\text{transpose\_diatonic},\ \text{transpose\_chromatic})$$
+```
 
 For example, a written `C4` on a B♭ Trumpet sounds a Major 2nd lower (`Bb3` concert: `-1` diatonic step from C to B, `-2` chromatic semitones), so its transposition is `transpose_diatonic = -1`, `transpose_chromatic = -2`.
 
