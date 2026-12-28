@@ -18,11 +18,12 @@ toggle_accidental :: proc(tool: ^Editor_Tool, target: theory.Accidental_Override
 
 toggle_dot :: proc(tool: ^Editor_Tool) {
 	tool.sel_note = {}
-	if tool.mode != .Note_Entry {
+	if tool.mode != .Note_Entry && tool.mode != .Note_Select {
 		tool.mode = .Note_Entry
 		tool.is_dotted = true
 	}
 	else {
+		tool.mode = .Note_Entry
 		tool.is_dotted = !tool.is_dotted
 	}
 }
@@ -369,6 +370,109 @@ step_selected_note_horizontal :: proc(s: ^Score, sn: ^Selected_Note, dir: int) -
 	return false
 }
 
+entry_max_resizable_duration :: proc(
+	entries: []theory.Entry,
+	cap: theory.Rational,
+	entry_idx: int,
+) -> theory.Rational {
+	if entry_idx < 0 || entry_idx >= len(entries) {
+		return {0, 1}
+	}
+	avail := entries[entry_idx].duration
+	for i in entry_idx + 1 ..< len(entries) {
+		if len(entries[i].notes) > 0 {
+			return avail
+		}
+		avail = theory.rational_add(avail, entries[i].duration)
+	}
+	used := theory.voice_duration_sum(entries)
+	if theory.rational_cmp(cap, used) > 0 {
+		avail = theory.rational_add(avail, theory.rational_sub(cap, used))
+	}
+	return avail
+}
+
+can_resize_entry_duration :: proc(
+	entries: []theory.Entry,
+	cap: theory.Rational,
+	entry_idx: int,
+	new_dur: theory.Rational,
+) -> bool {
+	if entry_idx < 0 || entry_idx >= len(entries) || new_dur.num <= 0 || new_dur.den <= 0 {
+		return false
+	}
+	max_dur := entry_max_resizable_duration(entries, cap, entry_idx)
+	return theory.rational_cmp(new_dur, max_dur) <= 0
+}
+
+resize_voice_entry_duration :: proc(
+	v: ^theory.Voice,
+	cap: theory.Rational,
+	entry_idx: int,
+	new_dur: theory.Rational,
+	coalesce_following_rests: bool = true,
+) -> bool {
+	if v == nil || !can_resize_entry_duration(v.entries[:], cap, entry_idx, new_dur) {
+		return false
+	}
+	old_dur := v.entries[entry_idx].duration
+	cmp := theory.rational_cmp(new_dur, old_dur)
+	if cmp == 0 {
+		return false
+	}
+	if cmp < 0 {
+		rem := theory.rational_sub(old_dur, new_dur)
+		if coalesce_following_rests {
+			rest_cnt := 0
+			for i in entry_idx + 1 ..< len(v.entries) {
+				if len(v.entries[i].notes) > 0 {
+					break
+				}
+				rem = theory.rational_add(rem, v.entries[i].duration)
+				rest_cnt += 1
+			}
+			for _ in 0 ..< rest_cnt {
+				removed := v.entries[entry_idx + 1]
+				delete(removed.notes)
+				ordered_remove(&v.entries, entry_idx + 1)
+			}
+		}
+		v.entries[entry_idx].duration = new_dur
+		v.entries[entry_idx].x_offset = 0.0
+		theory.inject_remainder_rests(&v.entries, entry_idx + 1, rem)
+		return true
+	}
+
+	needed := theory.rational_sub(new_dur, old_dur)
+	freed := theory.Rational{0, 1}
+	consume_count := 0
+	for i in entry_idx + 1 ..< len(v.entries) {
+		e := v.entries[i]
+		// hit another note; no space
+		if len(e.notes) > 0 {
+			break
+		}
+		freed = theory.rational_add(freed, e.duration)
+		consume_count += 1
+		if theory.rational_cmp(freed, needed) >= 0 {
+			// already have enough space
+			break
+		}
+	}
+	for _ in 0 ..< consume_count {
+		removed := v.entries[entry_idx + 1]
+		delete(removed.notes)
+		ordered_remove(&v.entries, entry_idx + 1)
+	}
+	v.entries[entry_idx].duration = new_dur
+	v.entries[entry_idx].x_offset = 0.0
+	if theory.rational_cmp(freed, needed) > 0 {
+		leftover := theory.rational_sub(freed, needed)
+		theory.inject_remainder_rests(&v.entries, entry_idx + 1, leftover)
+	}
+	return true
+}
+
 @(private = "file")
 link_incoming_tie_if_matching :: proc(
 	staff: ^Staff,
@@ -416,7 +520,15 @@ apply_note_target :: proc(
 		}
 		if !is_rest {
 			new_e_idx := len(sm.voices[0].entries)
-			tied_in := is_tied && link_incoming_tie_if_matching(staff, 0, target.measure_idx, new_e_idx, target.pitch)
+			tied_in :=
+				is_tied &&
+				link_incoming_tie_if_matching(
+					staff,
+					0,
+					target.measure_idx,
+					new_e_idx,
+					target.pitch,
+				)
 			append(&entry.notes, theory.Note{pitch = target.pitch, tie_end = tied_in})
 		}
 		append(&sm.voices[0].entries, entry)
@@ -428,17 +540,21 @@ apply_note_target :: proc(
 		if len(sm.voices) == 0 || target.entry_idx >= len(sm.voices[0].entries) {
 			return false, {}
 		}
+		cap := theory.measure_capacity(sm.meta)
 		v := &sm.voices[0]
 		entry := &v.entries[target.entry_idx]
 		req_dur := theory.note_kind_to_rational(tool_dur, is_dotted)
 		if is_rest {
 			if len(entry.notes) == 0 {
-				old_dur := entry.duration
-				if theory.rational_cmp(req_dur, old_dur) < 0 {
-					entry.duration = req_dur
-					entry.x_offset = 0.0
-					rem := theory.rational_sub(old_dur, req_dur)
-					theory.inject_remainder_rests(&v.entries, target.entry_idx + 1, rem)
+				cmp := theory.rational_cmp(req_dur, entry.duration)
+				if cmp != 0 &&
+				   resize_voice_entry_duration(
+					   v,
+					   cap,
+					   target.entry_idx,
+					   req_dur,
+					   cmp > 0,
+				   ) {
 					return true, {}
 				}
 				return false, {}
@@ -450,20 +566,33 @@ apply_note_target :: proc(
 			return true, {}
 		}
 		if len(entry.notes) == 0 {
-			old_dur := entry.duration
-			entry.x_offset = 0.0
-			entry.articulation = artic
-			tied_in := is_tied && link_incoming_tie_if_matching(staff, 0, target.measure_idx, target.entry_idx, target.pitch)
-			new_note := theory.Note{pitch = target.pitch, tie_end = tied_in}
-			if theory.rational_cmp(req_dur, old_dur) < 0 {
-				entry.duration = req_dur
-				append(&entry.notes, new_note)
-				rem := theory.rational_sub(old_dur, req_dur)
-				theory.inject_remainder_rests(&v.entries, target.entry_idx + 1, rem)
+			max_avail := entry_max_resizable_duration(v.entries[:], cap, target.entry_idx)
+			place_dur := entry.duration
+			if theory.rational_cmp(req_dur, max_avail) <= 0 {
+				place_dur = req_dur
 			}
-			else {
-				append(&entry.notes, new_note)
+			else if fit_dur, fit_ok := theory.largest_standard_dur_le(max_avail, is_dotted); fit_ok {
+				place_dur = fit_dur
 			}
+			if theory.rational_cmp(place_dur, entry.duration) != 0 {
+				resize_voice_entry_duration(v, cap, target.entry_idx, place_dur, false)
+			}
+			placed_entry := &v.entries[target.entry_idx]
+			placed_entry.x_offset = 0.0
+			placed_entry.articulation = artic
+			tied_in :=
+				is_tied &&
+				link_incoming_tie_if_matching(
+					staff,
+					0,
+					target.measure_idx,
+					target.entry_idx,
+					target.pitch,
+				)
+			append(
+				&placed_entry.notes,
+				theory.Note{pitch = target.pitch, tie_end = tied_in},
+			)
 			return true, {}
 		}
 		d_to_written, c_to_written, _ := theory.effective_transposition(
@@ -475,6 +604,11 @@ apply_note_target :: proc(
 			disp_p := theory.transpose_pitch(n.pitch, d_to_written, c_to_written)
 			if disp_p.step == target.written_pitch.step &&
 			   disp_p.octave == target.written_pitch.octave {
+				cmp := theory.rational_cmp(req_dur, entry.duration)
+				if cmp != 0 &&
+				   !can_resize_entry_duration(v.entries[:], cap, target.entry_idx, req_dur) {
+					return false, {}
+				}
 				mut := false
 				sel_idx := n_idx
 				if acc_override != .None && disp_p.alter != target.written_pitch.alter {
@@ -490,21 +624,38 @@ apply_note_target :: proc(
 					entry.articulation = artic
 					mut = true
 				}
-				return mut, Selected_Note {
-					active      = true,
-					part_idx    = target.part_idx,
-					staff_idx   = target.staff_idx,
-					measure_idx = target.measure_idx,
-					voice_idx   = 0,
-					entry_idx   = target.entry_idx,
-					note_idx    = sel_idx,
+				if cmp == 0 {
+					// same duration; select the note
+					return mut, Selected_Note {
+						active      = true,
+						part_idx    = target.part_idx,
+						staff_idx   = target.staff_idx,
+						measure_idx = target.measure_idx,
+						voice_idx   = 0,
+						entry_idx   = target.entry_idx,
+						note_idx    = sel_idx,
+					}
 				}
+				// different duration; update entry duration in place
+				if resize_voice_entry_duration(v, cap, target.entry_idx, req_dur, true) {
+					sanitize_staff_ties(staff)
+					return true, {}
+				}
+				return mut, {}
 			}
 		}
 		if artic != .None && entry.articulation == .None {
 			entry.articulation = artic
 		}
-		tied_in := is_tied && link_incoming_tie_if_matching(staff, 0, target.measure_idx, target.entry_idx, target.pitch)
+		tied_in :=
+			is_tied &&
+			link_incoming_tie_if_matching(
+				staff,
+				0,
+				target.measure_idx,
+				target.entry_idx,
+				target.pitch,
+			)
 		append(&entry.notes, theory.Note{pitch = target.pitch, tie_end = tied_in})
 		theory.sort_chord_notes(entry.notes[:])
 		return true, {}
@@ -765,7 +916,8 @@ apply_selection_ties :: proc(s: ^Score, sel: Selection) -> bool {
 									}
 									if has_next && next_m <= m_hi {
 										for nn in next_e.notes {
-											if nn.pitch == n.pitch && !(n.tie_start && nn.tie_end) {
+											if nn.pitch == n.pitch &&
+											   !(n.tie_start && nn.tie_end) {
 												can_add_tie = true
 											}
 										}
@@ -808,7 +960,8 @@ apply_selection_ties :: proc(s: ^Score, sel: Selection) -> bool {
 									if has_next && next_m <= m_hi {
 										for &n in entry.notes {
 											for &nn in next_e.notes {
-												if nn.pitch == n.pitch && !(n.tie_start && nn.tie_end) {
+												if nn.pitch == n.pitch &&
+												   !(n.tie_start && nn.tie_end) {
 													n.tie_start = true
 													nn.tie_end = true
 													changed = true

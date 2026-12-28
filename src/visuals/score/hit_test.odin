@@ -350,9 +350,28 @@ resolve_note_target :: proc(
 		target.entry_idx = best_idx
 		target.cx = best_cx
 		entry_dur := entries[best_idx].duration
-		if len(entries[best_idx].notes) == 0 &&
-		   theory.rational_cmp(req_dur, entry_dur) < 0 {
-			target.effective_dur = req_dur
+		if len(entries[best_idx].notes) == 0 {
+			if is_rest {
+				if theory.rational_cmp(req_dur, entry_dur) != 0 &&
+				   can_resize_entry_duration(entries, cap, best_idx, req_dur) {
+					target.effective_dur = req_dur
+				}
+				else {
+					target.effective_dur = entry_dur
+				}
+			}
+			else {
+				max_avail := entry_max_resizable_duration(entries, cap, best_idx)
+				if theory.rational_cmp(req_dur, max_avail) <= 0 {
+					target.effective_dur = req_dur
+				}
+				else if fit_dur, fit_ok := theory.largest_standard_dur_le(max_avail, is_dotted); fit_ok {
+					target.effective_dur = fit_dur
+				}
+				else {
+					target.effective_dur = entry_dur
+				}
+			}
 		}
 		else {
 			target.effective_dur = entry_dur
@@ -406,13 +425,29 @@ resolve_note_target :: proc(
 	target.pitch = theory.transpose_pitch(target.written_pitch, -d_to_written, -c_to_written)
 	target.draw_acc = !is_rest && (written_alter != active_alter)
 	if target.kind == .Existing_Entry && !is_rest {
+		entry_dur := entries[target.entry_idx].duration
 		for n, n_idx in entries[target.entry_idx].notes {
 			disp_p := theory.transpose_pitch(n.pitch, d_to_written, c_to_written)
 			if disp_p.step == target.written_pitch.step &&
 			   disp_p.octave == target.written_pitch.octave {
 				target.match_note_idx = n_idx
-				if acc_override == .None || disp_p.alter == target.written_pitch.alter {
-					target.will_select = true
+				if acc_override == .None {
+					target.pitch = n.pitch
+					target.written_pitch = disp_p
+					target.draw_acc = disp_p.alter != active_alter
+				}
+				cmp := theory.rational_cmp(req_dur, entry_dur)
+				if cmp == 0 {
+					if acc_override == .None || disp_p.alter == target.written_pitch.alter {
+						target.will_select = true
+					}
+				}
+				else if can_resize_entry_duration(entries, cap, target.entry_idx, req_dur) {
+					target.effective_dur = req_dur
+					target.will_select = false
+				}
+				else {
+					return {}
 				}
 				break
 			}

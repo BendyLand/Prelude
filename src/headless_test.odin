@@ -383,3 +383,198 @@ test_measure_limit_256_and_history_phrases :: proc(t: ^testing.T) {
 	}
 	testing.expect(t, score.measure_count(&s) == 80, "Score should reach 80 measures")
 }
+
+@(test)
+test_note_duration_update_and_selection :: proc(t: ^testing.T) {
+	s := score.make_demo()
+	defer score.destroy(&s)
+
+	font_bytes, font_err := os.read_entire_file("Bravura.otf", context.allocator)
+	testing.expect(t, font_err == nil, "Bravura.otf should be readable")
+	defer delete(font_bytes)
+	fonts := layer.Fonts{}
+	fonts.music.font_bytes = font_bytes
+	defer {
+		fonts.music.font_bytes = nil
+	}
+
+	c4 := theory.Pitch{step = .C, octave = 4, alter = 0}
+	d4 := theory.Pitch{step = .D, octave = 4, alter = 0}
+	fs4 := theory.Pitch{step = .F, octave = 4, alter = 1}
+
+	// 1. Place a single quarter note C4 in an empty 4/4 measure (implicit trailing capacity = 3/4)
+	mut0, sel0 := score.apply_note_target(
+		&s,
+		score.Note_Target{
+			kind          = .Append_Entry,
+			part_idx      = 0,
+			staff_idx     = 0,
+			measure_idx   = 0,
+			pitch         = c4,
+			written_pitch = c4,
+			effective_dur = {1, 4},
+		},
+		.Quarter,
+		false,
+		false,
+		.None,
+	)
+	testing.expect(t, mut0 && !sel0.active, "Appending C4 quarter should mutate without selecting")
+
+	existing_c4 := score.Note_Target {
+		kind          = .Existing_Entry,
+		part_idx      = 0,
+		staff_idx     = 0,
+		measure_idx   = 0,
+		entry_idx     = 0,
+		pitch         = c4,
+		written_pitch = c4,
+	}
+
+	// 2. Clicking C4 with matching duration (Quarter, not dotted) selects it without mutating
+	mut_same, sel_same := score.apply_note_target(&s, existing_c4, .Quarter, false, false, .None)
+	testing.expect(t, !mut_same && sel_same.active && sel_same.entry_idx == 0 && sel_same.note_idx == 0, "Matching duration click must select note")
+
+	// 3. Adding a dot (Quarter + dotted -> 3/8) updates C4 into implicit trailing measure capacity without selecting
+	mut_dot, sel_dot := score.apply_note_target(&s, existing_c4, .Quarter, true, false, .None)
+	v0 := &s.parts[0].staves[0].measures[0].voices[0]
+	testing.expect(t, mut_dot && !sel_dot.active, "Adding dot should mutate without selecting")
+	testing.expect(t, len(v0.entries) == 1 && len(v0.entries[0].notes) == 1, "C4 must remain a single note entry")
+	testing.expect(t, theory.rational_cmp(v0.entries[0].duration, {3, 8}) == 0, "C4 duration should become 3/8")
+
+	// Clicking again with Dotted Quarter (now matching 3/8) selects it
+	mut_dot_sel, sel_dot_sel := score.apply_note_target(&s, existing_c4, .Quarter, true, false, .None)
+	testing.expect(t, !mut_dot_sel && sel_dot_sel.active, "Matching dotted duration click must select note")
+
+	// 4. Removing the dot (Quarter, not dotted -> 1/4) shortens C4 and injects 1/8 remainder rest
+	mut_undot, sel_undot := score.apply_note_target(&s, existing_c4, .Quarter, false, false, .None)
+	testing.expect(t, mut_undot && !sel_undot.active, "Removing dot should mutate without selecting")
+	testing.expect(t, len(v0.entries) == 2, "Expected C4 (1/4) followed by 1/8 rest")
+	testing.expect(
+		t,
+		theory.rational_cmp(v0.entries[0].duration, {1, 4}) == 0 &&
+			len(v0.entries[1].notes) == 0 &&
+			theory.rational_cmp(v0.entries[1].duration, {1, 8}) == 0,
+		"Shortening 3/8 -> 1/4 should inject 1/8 rest",
+	)
+
+	// 5. Lengthening C4 to Half (1/2) consumes the 1/8 rest plus 1/8 implicit capacity
+	mut_half, sel_half := score.apply_note_target(&s, existing_c4, .Half, false, false, .None)
+	testing.expect(t, mut_half && !sel_half.active, "Lengthening to 1/2 should succeed")
+	testing.expect(t, len(v0.entries) == 1 && theory.rational_cmp(v0.entries[0].duration, {1, 2}) == 0, "C4 should now be 1/2 with rest consumed")
+
+	// 6. Test explicit rest consumption, rest coalescing, and blocking by a subsequent note in measure 1
+	// Populate measure 1 with: F#4 (1/4), r (1/4), D4 (1/2)
+	score.apply_note_target(
+		&s,
+		score.Note_Target{kind = .Append_Entry, part_idx = 0, staff_idx = 0, measure_idx = 1, pitch = fs4, written_pitch = fs4, effective_dur = {1, 4}},
+		.Quarter,
+		false,
+		false,
+		.Sharp,
+	)
+	score.apply_note_target(
+		&s,
+		score.Note_Target{kind = .Append_Entry, part_idx = 0, staff_idx = 0, measure_idx = 1, effective_dur = {1, 4}},
+		.Quarter,
+		false,
+		true,
+		.None,
+	)
+	score.apply_note_target(
+		&s,
+		score.Note_Target{kind = .Append_Entry, part_idx = 0, staff_idx = 0, measure_idx = 1, pitch = d4, written_pitch = d4, effective_dur = {1, 2}},
+		.Half,
+		false,
+		false,
+		.None,
+	)
+
+	v1 := &s.parts[0].staves[0].measures[1].voices[0]
+	existing_fs4 := score.Note_Target {
+		kind          = .Existing_Entry,
+		part_idx      = 0,
+		staff_idx     = 0,
+		measure_idx   = 1,
+		entry_idx     = 0,
+		pitch         = theory.Pitch{step = .F, octave = 4, alter = 0},
+		written_pitch = theory.Pitch{step = .F, octave = 4, alter = 0},
+	}
+
+	// Dotted Half (3/4) on F#4 is blocked by D4 at beat 3 (only 1/2 available before D4)
+	mut_blk, sel_blk := score.apply_note_target(&s, existing_fs4, .Half, true, false, .None)
+	testing.expect(t, !mut_blk && !sel_blk.active, "Blocked duration update must be a no-op")
+	testing.expect(t, len(v1.entries[0].notes) == 1 && theory.rational_cmp(v1.entries[0].duration, {1, 4}) == 0, "Blocked click must not duplicate note or alter duration")
+
+	// Dotted Quarter (3/8) on F#4 consumes 1/8 of the 1/4 rest, leaving 1/8 rest before D4 (1/2)
+	mut_dq, _ := score.apply_note_target(&s, existing_fs4, .Quarter, true, false, .None)
+	testing.expect(t, mut_dq, "Lengthening F#4 to 3/8 into 1/4 rest should succeed")
+	testing.expect(
+		t,
+		len(v1.entries) == 3 &&
+			theory.rational_cmp(v1.entries[0].duration, {3, 8}) == 0 &&
+			v1.entries[0].notes[0].pitch == fs4 &&
+			len(v1.entries[1].notes) == 0 &&
+			theory.rational_cmp(v1.entries[1].duration, {1, 8}) == 0 &&
+			theory.rational_cmp(v1.entries[2].duration, {1, 2}) == 0,
+		"Measure 1 should be [F#4:3/8, r:1/8, D4:1/2]",
+	)
+
+	// Removing dot back to Quarter (1/4) coalesces freed 1/8 with following 1/8 rest into a single 1/4 rest
+	mut_q, _ := score.apply_note_target(&s, existing_fs4, .Quarter, false, false, .None)
+	testing.expect(t, mut_q, "Shortening F#4 back to 1/4 should succeed")
+	testing.expect(
+		t,
+		len(v1.entries) == 3 &&
+			theory.rational_cmp(v1.entries[0].duration, {1, 4}) == 0 &&
+			len(v1.entries[1].notes) == 0 &&
+			theory.rational_cmp(v1.entries[1].duration, {1, 4}) == 0 &&
+			theory.rational_cmp(v1.entries[2].duration, {1, 2}) == 0,
+		"Coalesced remainder rest should be a single 1/4 rest before D4:1/2",
+	)
+
+	// Verify resolve_note_target hover behavior on F#4:
+	// - Quarter (matching): will_select = true, preserves F#4 pitch
+	// - Half (fits into 1/4 rest): will_select = false, effective_dur = 1/2, preserves F#4 pitch
+	// - Whole (blocked by D4): target.kind == .None
+	layout := score.compute_score_layout(&s, &fonts.music)
+	mf := score.compute_staff_measure_frame(&s, &layout, &fonts.music, 0, 0, 0, 1)
+	spans: [score.MAX_VOICE_ENTRIES]score.Entry_Span
+	score.compute_voice_entry_spans(
+		v1.entries[:],
+		mf.notes_x0,
+		mf.usable_w,
+		layout.space,
+		mf.cap,
+		.Treble,
+		mf.written_key,
+		mf.d_to_written,
+		mf.c_to_written,
+		&fonts.music,
+		spans[:],
+	)
+	fs4_step := theory.pitch_to_staff_step(fs4, .Treble)
+	top_cy := layout.systems[0].y + layout.line_thick * 0.5
+	fs4_world := [2]f32{spans[0].cx, top_cy + f32(fs4_step) * (layout.space * 0.5)}
+
+	t_match := score.resolve_note_target(&s, &layout, &fonts.music, .Quarter, false, false, .None, fs4_world)
+	testing.expect(t, t_match.kind == .Existing_Entry && t_match.will_select && t_match.pitch == fs4, "Hover with matching duration must set will_select and preserve F#4")
+
+	t_grow := score.resolve_note_target(&s, &layout, &fonts.music, .Half, false, false, .None, fs4_world)
+	testing.expect(
+		t,
+		t_grow.kind == .Existing_Entry &&
+			!t_grow.will_select &&
+			theory.rational_cmp(t_grow.effective_dur, {1, 2}) == 0 &&
+			t_grow.pitch == fs4,
+		"Hover with valid new duration must preview new duration and preserve F#4",
+	)
+
+	t_blocked := score.resolve_note_target(&s, &layout, &fonts.music, .Whole, false, false, .None, fs4_world)
+	testing.expect(t, t_blocked.kind == .None, "Hover with blocked duration must return .None target")
+
+	// Also verify toggle_dot from .Note_Select toggles off when tool.is_dotted was already true
+	tool := score.Editor_Tool{mode = .Note_Select, duration = .Quarter, is_dotted = true}
+	score.toggle_dot(&tool)
+	testing.expect(t, tool.mode == .Note_Entry && !tool.is_dotted, "toggle_dot from .Note_Select should toggle is_dotted off")
+}
