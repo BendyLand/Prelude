@@ -51,14 +51,14 @@ draw_curved_ribbon :: proc(
 		append(
 			l.pdf_cmds,
 			Pdf_Curve {
-				p0       = p0,
-				p3       = p3,
+				p0 = p0,
+				p3 = p3,
 				outer_c1 = outer_c1,
 				outer_c2 = outer_c2,
 				inner_c1 = inner_c1,
 				inner_c2 = inner_c2,
-				tip_n    = tip_n,
-				color    = color,
+				tip_n = tip_n,
+				color = color,
 			},
 		)
 		return
@@ -253,7 +253,8 @@ draw_note_symbol :: proc(
 	if cp, has_cp := theory.articulation_glyph(artic, !stem_up); has_cp {
 		g, has_g := atlas.glyphs[cp]
 		has_box := has_g && g.x1 > g.x0 && g.y1 > g.y0
-		ox := has_box ? (cx - (g.x0 + g.x1) * 0.5 * em_size) : (cx - glyph_advance(atlas, cp, em_size) * 0.5)
+		ox :=
+			has_box ? (cx - (g.x0 + g.x1) * 0.5 * em_size) : (cx - glyph_advance(atlas, cp, em_size) * 0.5)
 		oy: f32
 		if !stem_up {
 			target_bot := cy - space * 0.90
@@ -338,7 +339,17 @@ draw_ledger_lines_step :: proc(
 	head_w, space, line_thick: f32,
 	color: [4]f32,
 ) {
-	draw_ledger_lines_range(l, cx, top_center_y, staff_step, staff_step, head_w, space, line_thick, color)
+	draw_ledger_lines_range(
+		l,
+		cx,
+		top_center_y,
+		staff_step,
+		staff_step,
+		head_w,
+		space,
+		line_thick,
+		color,
+	)
 }
 
 draw_ledger_lines :: proc {

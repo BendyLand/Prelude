@@ -77,7 +77,8 @@ hit_test_layout_box :: proc(
 								dist_sq := dx * dx + dy * dy
 								if dist_sq < best_dist_sq {
 									best_dist_sq = dist_sq
-									hi_x := dg.ends_on_sys ? max(sys.x, dg.x1 - space * 1.4) : (sys_right_x - space * 1.4)
+									hi_x :=
+										dg.ends_on_sys ? max(sys.x, dg.x1 - space * 1.4) : (sys_right_x - space * 1.4)
 									best_target = Layout_Target {
 										kind        = .Dynamic_Start,
 										sys_idx     = sys_idx,
@@ -102,7 +103,8 @@ hit_test_layout_box :: proc(
 								dist_sq := dx * dx + dy * dy
 								if dist_sq < best_dist_sq {
 									best_dist_sq = dist_sq
-									lo_x := dg.starts_on_sys ? min(sys_right_x, dg.x0 + space * 1.4) : (sys.music_x0 + space * 1.4)
+									lo_x :=
+										dg.starts_on_sys ? min(sys_right_x, dg.x0 + space * 1.4) : (sys.music_x0 + space * 1.4)
 									best_target = Layout_Target {
 										kind        = .Dynamic_End,
 										sys_idx     = sys_idx,
@@ -144,7 +146,8 @@ hit_test_layout_box :: proc(
 							dist_sq := dx * dx + dy * dy
 							if dist_sq < best_dist_sq {
 								best_dist_sq = dist_sq
-								hi_x := pg.ends_on_sys ? max(sys.x, pg.x1 - space * 1.4) : (sys_right_x - space * 1.4)
+								hi_x :=
+									pg.ends_on_sys ? max(sys.x, pg.x1 - space * 1.4) : (sys_right_x - space * 1.4)
 								best_target = Layout_Target {
 									kind        = .Phrase_Start,
 									sys_idx     = sys_idx,
@@ -169,7 +172,8 @@ hit_test_layout_box :: proc(
 							dist_sq := dx * dx + dy * dy
 							if dist_sq < best_dist_sq {
 								best_dist_sq = dist_sq
-								lo_x := pg.starts_on_sys ? min(sys_right_x, pg.x0 + space * 1.4) : (sys.music_x0 + space * 1.4)
+								lo_x :=
+									pg.starts_on_sys ? min(sys_right_x, pg.x0 + space * 1.4) : (sys.music_x0 + space * 1.4)
 								best_target = Layout_Target {
 									kind        = .Phrase_End,
 									sys_idx     = sys_idx,
@@ -195,7 +199,15 @@ hit_test_layout_box :: proc(
 							continue
 						}
 						sm := &staff.measures[m_idx]
-						mf := compute_staff_measure_frame(s, layout, atlas, p_idx, s_idx, sys_idx, m_idx)
+						mf := compute_staff_measure_frame(
+							s,
+							layout,
+							atlas,
+							p_idx,
+							s_idx,
+							sys_idx,
+							m_idx,
+						)
 						beam_stems: [MAX_VOICE_ENTRIES]Entry_Beam_Stem
 						beam_segs: [MAX_BEAM_SEGMENTS]Beam_Segment
 						top_center_y := staff_y + layout.line_thick * 0.5
@@ -380,7 +392,15 @@ resolve_layout_target :: proc(
 							continue
 						}
 						sm := &staff.measures[m_idx]
-						mf := compute_staff_measure_frame(s, layout, atlas, p_idx, s_idx, sys_idx, m_idx)
+						mf := compute_staff_measure_frame(
+							s,
+							layout,
+							atlas,
+							p_idx,
+							s_idx,
+							sys_idx,
+							m_idx,
+						)
 						beam_stems: [MAX_VOICE_ENTRIES]Entry_Beam_Stem
 						beam_segs: [MAX_BEAM_SEGMENTS]Beam_Segment
 						for &voice, v_idx in sm.voices {
@@ -603,7 +623,9 @@ resolve_layout_target :: proc(
 						staff_y,
 						pm,
 					)
-					if !pg.visible || world_pos.x < pg.x0 + space * 0.3 || world_pos.x > pg.x1 - space * 0.3 {
+					if !pg.visible ||
+					   world_pos.x < pg.x0 + space * 0.3 ||
+					   world_pos.x > pg.x1 - space * 0.3 {
 						continue
 					}
 					u := clamp((world_pos.x - pg.x0) / max(1.0, pg.x1 - pg.x0), 0.0, 1.0)
@@ -649,8 +671,7 @@ resolve_layout_target :: proc(
 	for sys_idx in 0 ..< layout.system_count {
 		sys := layout.systems[sys_idx]
 		bhy := barline_handle_y(sys.y, space)
-		if world_pos.y < bhy - space * 0.6 ||
-		   world_pos.y > sys.y + layout.system_h + space * 1.0 {
+		if world_pos.y < bhy - space * 0.6 || world_pos.y > sys.y + layout.system_h + space * 1.0 {
 			continue
 		}
 		sys_right_x := sys.x + sys.staff_w
@@ -678,13 +699,13 @@ resolve_layout_target :: proc(
 		if best_m >= 0 {
 			lo_x, hi_x := barline_drag_bounds(s, layout, atlas, sys_idx, best_m)
 			return Layout_Target {
-				kind        = .Barline,
-				sys_idx     = sys_idx,
+				kind = .Barline,
+				sys_idx = sys_idx,
 				measure_idx = best_m,
-				x           = best_bx,
-				y           = bhy,
-				min_x       = lo_x,
-				max_x       = hi_x,
+				x = best_bx,
+				y = bhy,
+				min_x = lo_x,
+				max_x = hi_x,
 			}
 		}
 	}

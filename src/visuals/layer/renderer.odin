@@ -263,11 +263,7 @@ draw_line :: proc(l: ^Layer, x0, y0, x1, y1, thick: f32, color: [4]f32) {
 	)
 }
 
-draw_dashed_hline :: proc(
-	l: ^Layer,
-	x0, x1, y, thick, dash_w, gap_w: f32,
-	color: [4]f32,
-) {
+draw_dashed_hline :: proc(l: ^Layer, x0, x1, y, thick, dash_w, gap_w: f32, color: [4]f32) {
 	if x1 <= x0 || thick <= 0.0 {
 		return
 	}
@@ -284,11 +280,7 @@ draw_dashed_hline :: proc(
 }
 
 @(private)
-draw_dashed_vline :: proc(
-	l: ^Layer,
-	x, top_y, w, span_h, dash_h, gap_h: f32,
-	color: [4]f32,
-) {
+draw_dashed_vline :: proc(l: ^Layer, x, top_y, w, span_h, dash_h, gap_h: f32, color: [4]f32) {
 	if w <= 0.0 || span_h <= 0.0 {
 		return
 	}
@@ -370,11 +362,7 @@ draw_glyph_centered :: proc(
 	draw_glyph(l, atlas, cp, cx - adv * 0.5, cy, em_size, color)
 }
 
-draw_pages :: proc(
-	l: ^Layer,
-	sheet_w, sheet_h, step_x, step_y: f32,
-	sheet_count: int,
-) {
+draw_pages :: proc(l: ^Layer, sheet_w, sheet_h, step_x, step_y: f32, sheet_count: int) {
 	for p in 0 ..< max(1, sheet_count) {
 		px := f32(p) * step_x
 		py := f32(p) * step_y

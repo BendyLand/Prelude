@@ -46,11 +46,7 @@ popup_handle_event :: proc(
 		}
 		popup_close(popup)
 		if e.button == .Right {
-			return {
-				handled   = true,
-				action    = .Outside_Right_Click,
-				click_pos = {mx, my},
-			}
+			return {handled = true, action = .Outside_Right_Click, click_pos = {mx, my}}
 		}
 		return {handled = true, action = .Cancel}
 

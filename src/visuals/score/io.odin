@@ -27,13 +27,7 @@ write_meta_voice :: proc(b: ^strings.Builder, measures: []Staff_Measure) {
 	for &m, i in measures {
 		cur := m.meta
 		if i == 0 {
-			fmt.sbprintf(
-				b,
-				" time:%d/%d key:%d",
-				cur.time_sig.num,
-				cur.time_sig.den,
-				cur.key_sig,
-			)
+			fmt.sbprintf(b, " time:%d/%d key:%d", cur.time_sig.num, cur.time_sig.den, cur.key_sig)
 			if cur.tempo_bpm > 0.0 {
 				fmt.sbprintf(b, " tempo:%g", theory.clamp_tempo_bpm(cur.tempo_bpm))
 			}
@@ -381,7 +375,11 @@ save :: proc(s: ^Score, path: string) -> bool {
 			strings.write_string(&b, "concert_pitch = true\n")
 		}
 		if has_start_barline {
-			fmt.sbprintfln(&b, "start_barline = \"%s\"", theory.barline_style_to_string(s.start_barline))
+			fmt.sbprintfln(
+				&b,
+				"start_barline = \"%s\"",
+				theory.barline_style_to_string(s.start_barline),
+			)
 		}
 		if has_barlines {
 			strings.write_string(&b, "barlines = \"")
@@ -559,12 +557,7 @@ load :: proc(path: string) -> (s: Score, ok: bool) {
 				sound     = part_sound,
 				transpose = part_tr,
 			}
-			parse_layout_overrides(
-				p_tbl,
-				&part.breaks,
-				&part.measure_weights,
-				&part.sys_widths,
-			)
+			parse_layout_overrides(p_tbl, &part.breaks, &part.measure_weights, &part.sys_widths)
 			if staves_arr, has_staves := toml.get_array(p_tbl, "staves"); has_staves {
 				for st_item in staves_arr.items {
 					st_tbl, is_st_tbl := st_item.(^toml.Table)
@@ -652,12 +645,7 @@ load :: proc(path: string) -> (s: Score, ok: bool) {
 				}
 			}
 		}
-		parse_layout_overrides(
-			layout_tbl,
-			&s.breaks,
-			&s.measure_weights,
-			&s.sys_widths,
-		)
+		parse_layout_overrides(layout_tbl, &s.breaks, &s.measure_weights, &s.sys_widths)
 	}
 	s.file_path = strings.clone(path)
 	return s, true

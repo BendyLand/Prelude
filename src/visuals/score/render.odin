@@ -42,7 +42,15 @@ draw_dynamic_mark_on_system :: proc(
 	if !theory.dynamic_is_spanner(dm.kind) {
 		if cp, ok := theory.dynamic_glyph(dm.kind); ok {
 			gw := layer.glyph_advance(music_atlas, cp, dyn_em)
-			layer.draw_glyph(l, music_atlas, cp, dg.x0 - gw * 0.5, dg.cy + space * 0.35, dyn_em, color)
+			layer.draw_glyph(
+				l,
+				music_atlas,
+				cp,
+				dg.x0 - gw * 0.5,
+				dg.cy + space * 0.35,
+				dyn_em,
+				color,
+			)
 		}
 		return
 	}
@@ -185,7 +193,10 @@ draw_voice_measure_ties :: proc(
 
 		cx := spans[e_idx].cx
 		kind, dots := theory.classify_duration(entry.duration)
-		head_w := max(space * 1.1, layer.glyph_advance(atlas, theory.notehead_glyph(kind), em_size))
+		head_w := max(
+			space * 1.1,
+			layer.glyph_advance(atlas, theory.notehead_glyph(kind), em_size),
+		)
 		dot_extra := dots > 0 ? (layer.augmentation_dots_span(dots, space) * 0.45) : 0.0
 
 		min_step := max(int)
@@ -392,7 +403,16 @@ draw_system_tempo_marks :: proc(
 		}
 		else {
 			mini_sp := space * 0.58
-			layer.draw_note_symbol(l, music_atlas, .Quarter, true, tx + mini_sp * 0.7, mark_y - mini_sp * 0.35, mini_sp, color)
+			layer.draw_note_symbol(
+				l,
+				music_atlas,
+				.Quarter,
+				true,
+				tx + mini_sp * 0.7,
+				mark_y - mini_sp * 0.35,
+				mini_sp,
+				color,
+			)
 			layer.draw_text(l, text_atlas, lbl, tx + mini_sp * 1.45, mark_y, text_em, color)
 		}
 	}
@@ -407,14 +427,7 @@ draw_measure_barline_strokes :: proc(
 	is_opening: bool,
 	color: [4]f32,
 ) {
-	left_x, _, _ := barline_geometry(
-		style,
-		boundary_x,
-		sys_right_x,
-		space,
-		is_sys_end,
-		is_opening,
-	)
+	left_x, _, _ := barline_geometry(style, boundary_x, sys_right_x, space, is_sys_end, is_opening)
 	layer.draw_barline_strokes(l, style, left_x, top_y, span_h, space, color)
 }
 
@@ -428,23 +441,11 @@ draw_measure_barline_dots :: proc(
 	is_opening: bool,
 	color: [4]f32,
 ) {
-	left_x, _, _ := barline_geometry(
-		style,
-		boundary_x,
-		sys_right_x,
-		space,
-		is_sys_end,
-		is_opening,
-	)
+	left_x, _, _ := barline_geometry(style, boundary_x, sys_right_x, space, is_sys_end, is_opening)
 	layer.draw_barline_dots(l, atlas, style, left_x, top_center_y, space, em_size, color)
 }
 
-draw_score :: proc(
-	l: ^layer.Layer,
-	s: ^Score,
-	layout: ^Score_Layout,
-	fonts: ^layer.Fonts,
-) {
+draw_score :: proc(l: ^layer.Layer, s: ^Score, layout: ^Score_Layout, fonts: ^layer.Fonts) {
 	atlas := &fonts.music
 	text_atlas := &fonts.text
 	page := s.page
@@ -844,14 +845,7 @@ draw_score :: proc(
 				if part_staff_count > 1 {
 					span_h := part_bot_y - part_top_y
 					layer.draw_rect(l, sys.x, part_top_y, bar_thick, span_h, ink)
-					layer.draw_rect(
-						l,
-						sys.x - space * 0.65,
-						part_top_y,
-						space * 0.32,
-						span_h,
-						ink,
-					)
+					layer.draw_rect(l, sys.x - space * 0.65, part_top_y, space * 0.32, span_h, ink)
 					if has_open {
 						draw_measure_barline_strokes(
 							l,
@@ -890,8 +884,7 @@ draw_score :: proc(
 					name_em: f32 = sys_idx == 0 ? 8.5 : 8.0
 					label_col := sys_idx == 0 ? ink : muted_ink
 					nw := layer.measure_text(text_atlas, label, name_em)
-					right_edge :=
-						sys.x - (part_staff_count > 1 ? space * 1.2 : space * 0.8)
+					right_edge := sys.x - (part_staff_count > 1 ? space * 1.2 : space * 0.8)
 					min_label_x := sys.page_x + 6.0
 					nx := max(min_label_x, right_edge - nw)
 					ny := layer.text_baseline_in_rect(

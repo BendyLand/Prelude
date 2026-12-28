@@ -79,7 +79,9 @@ instrument_sustains :: proc "contextless" (inst: Instrument) -> bool {
 
 instrument_for_part_name :: proc "contextless" (name: string) -> Instrument {
 	// Check specific multi-word / plucked / woodwind variants before bare vocal voice names (Alto/Tenor/Bass).
-	if contains_ci(name, "harpsichord") || contains_ci(name, "clavinet") || contains_ci(name, "cembalo") {
+	if contains_ci(name, "harpsichord") ||
+	   contains_ci(name, "clavinet") ||
+	   contains_ci(name, "cembalo") {
 		return .Harpsichord
 	}
 	if contains_ci(name, "harp") {
@@ -88,7 +90,9 @@ instrument_for_part_name :: proc "contextless" (name: string) -> Instrument {
 	if contains_ci(name, "pizz") {
 		return .Pizzicato
 	}
-	if contains_ci(name, "flute") || contains_ci(name, "piccolo") || contains_ci(name, "recorder") {
+	if contains_ci(name, "flute") ||
+	   contains_ci(name, "piccolo") ||
+	   contains_ci(name, "recorder") {
 		return .Flute
 	}
 	if contains_ci(name, "guitar") ||
@@ -146,7 +150,10 @@ instrument_for_part_name :: proc "contextless" (name: string) -> Instrument {
 	return .Piano
 }
 
-resolve_sound_instrument :: proc "contextless" (sound: Sound_Kind, part_name: string) -> Instrument {
+resolve_sound_instrument :: proc "contextless" (
+	sound: Sound_Kind,
+	part_name: string,
+) -> Instrument {
 	switch sound {
 	case .Auto:
 		return instrument_for_part_name(part_name)

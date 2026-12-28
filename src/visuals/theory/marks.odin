@@ -183,7 +183,8 @@ string_to_dynamic :: proc(text: string) -> (Dynamic_Kind, bool) {
 	if strings.equal_fold(trimmed, "decresc.") {
 		return .Written_Decresc, true
 	}
-	if strings.equal_fold(trimmed, "hairpin_cresc") || strings.equal_fold(trimmed, "cresc_hairpin") {
+	if strings.equal_fold(trimmed, "hairpin_cresc") ||
+	   strings.equal_fold(trimmed, "cresc_hairpin") {
 		return .Hairpin_Cresc, true
 	}
 	if strings.equal_fold(trimmed, "hairpin_dim") || strings.equal_fold(trimmed, "dim_hairpin") {
@@ -333,7 +334,8 @@ string_to_articulation :: proc(text: string) -> (Articulation_Kind, bool) {
 	if strings.equal_fold(trimmed, "staccato_accent") || strings.equal_fold(trimmed, "acc_stac") {
 		return .Accent_Staccato, true
 	}
-	if strings.equal_fold(trimmed, "staccato_marcato") || strings.equal_fold(trimmed, "marc_stac") {
+	if strings.equal_fold(trimmed, "staccato_marcato") ||
+	   strings.equal_fold(trimmed, "marc_stac") {
 		return .Marcato_Staccato, true
 	}
 	if strings.equal_fold(trimmed, "accent_tenuto") || strings.equal_fold(trimmed, "ten_acc") {

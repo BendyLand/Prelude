@@ -62,8 +62,15 @@ waveguide_configure :: proc "contextless" (
 	wg.pulse_step = 1.0 / max(period_samples * 0.5, 2.0)
 	wg.pulse_gain = 0.58 * comb_comp * vel_scale
 
-	burst_sec := max(excite_decay_sec > 0.0 ? excite_decay_sec : 0.006, period_samples / sample_rate)
-	pick_fc := clamp((pick_cutoff_hz > 0.0 ? pick_cutoff_hz : 2200.0) * dyn_scale, 300.0, sample_rate * 0.42)
+	burst_sec := max(
+		excite_decay_sec > 0.0 ? excite_decay_sec : 0.006,
+		period_samples / sample_rate,
+	)
+	pick_fc := clamp(
+		(pick_cutoff_hz > 0.0 ? pick_cutoff_hz : 2200.0) * dyn_scale,
+		300.0,
+		sample_rate * 0.42,
+	)
 	wg.exc_lp_alpha = 1.0 - math.exp_f32(-math.TAU * pick_fc / sample_rate)
 	wg.exc_env = 1.0
 	wg.exc_decay = timbre.exp_decay_mul(burst_sec, sample_rate)
@@ -86,7 +93,14 @@ waveguide_retarget :: proc "contextless" (wg: ^Waveguide, freq_hz, decay_sec, sa
 }
 
 // Steps the Karplus-Strong / Thiran fractional-delay waveguide with pluck-position comb excitation.
-waveguide_step :: proc "contextless" (wg: ^Waveguide, rng: ^u32, live_phase_inc: f32) -> (sample: f32, active: bool) {
+waveguide_step :: proc "contextless" (
+	wg: ^Waveguide,
+	rng: ^u32,
+	live_phase_inc: f32,
+) -> (
+	sample: f32,
+	active: bool,
+) {
 	if (wg.ctrl_div & 15) == 0 && live_phase_inc > 0.00049 {
 		waveguide_set_delay(wg, 1.0 / live_phase_inc)
 	}
@@ -135,6 +149,8 @@ waveguide_step :: proc "contextless" (wg: ^Waveguide, rng: ^u32, live_phase_inc:
 
 	wg.energy_est = max(abs(lp), wg.energy_est * 0.9992)
 	still_ringing :=
-		wg.pulse_phase < 1.0 || wg.exc_env > timbre.SILENCE_FLOOR || wg.energy_est > timbre.SILENCE_FLOOR * 0.25
+		wg.pulse_phase < 1.0 ||
+		wg.exc_env > timbre.SILENCE_FLOOR ||
+		wg.energy_est > timbre.SILENCE_FLOOR * 0.25
 	return lp, still_ringing
 }

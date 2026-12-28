@@ -13,14 +13,21 @@ staff_dynamic_y :: proc(
 	base_y := staff_y + staff_h + space * 2.05
 	max_y := staff_y + staff_h + space * 3.75
 	top_center_y := staff_y + line_thick * 0.5
-	tr := theory.Transposition{diatonic = tr_diatonic, chromatic = tr_chromatic}
+	tr := theory.Transposition {
+		diatonic  = tr_diatonic,
+		chromatic = tr_chromatic,
+	}
 	lo := clamp(m_lo, 0, len(staff.measures))
 	hi := clamp(m_hi + 1, lo, len(staff.measures))
 
 	low_obstruction := staff_y + staff_h
 	for m_idx in lo ..< hi {
 		sm := &staff.measures[m_idx]
-		d_to_w, c_to_w, _ := theory.effective_transposition(tr, sm.meta.key_sig, display_transposed)
+		d_to_w, c_to_w, _ := theory.effective_transposition(
+			tr,
+			sm.meta.key_sig,
+			display_transposed,
+		)
 		for &voice in sm.voices {
 			for &entry in voice.entries {
 				if len(entry.notes) == 0 {
@@ -206,19 +213,19 @@ compute_dynamic_system_geometry :: proc(
 		hw := point_dynamic_half_width(music_atlas, dm.kind, dyn_em, space)
 		cx := base_cx + dm.start_dx * space
 		return Dynamic_Sys_Geometry {
-			visible       = true,
+			visible = true,
 			starts_on_sys = true,
-			ends_on_sys   = true,
-			base_x0       = base_cx,
-			base_x1       = base_cx,
-			base_cy       = base_cy,
-			x0            = cx,
-			x1            = cx,
-			cy            = cy,
-			half_w        = hw,
-			handle_y      = cy + space * 1.18,
-			min_y         = min_y,
-			max_y         = max_y,
+			ends_on_sys = true,
+			base_x0 = base_cx,
+			base_x1 = base_cx,
+			base_cy = base_cy,
+			x0 = cx,
+			x1 = cx,
+			cy = cy,
+			half_w = hw,
+			handle_y = cy + space * 1.18,
+			min_y = min_y,
+			max_y = max_y,
 		}
 	}
 
@@ -247,7 +254,9 @@ compute_dynamic_system_geometry :: proc(
 				other_cx := base_x0 + other.start_dx * space
 				base_x0 = max(
 					base_x0,
-					other_cx + point_dynamic_half_width(music_atlas, other.kind, dyn_em, space) + space * 0.55,
+					other_cx +
+					point_dynamic_half_width(music_atlas, other.kind, dyn_em, space) +
+					space * 0.55,
 				)
 				break
 			}
@@ -300,7 +309,9 @@ compute_dynamic_system_geometry :: proc(
 				other_cx := other_base + other.start_dx * space
 				base_x1 = min(
 					base_x1,
-					other_cx - point_dynamic_half_width(music_atlas, other.kind, dyn_em, space) - space * 0.55,
+					other_cx -
+					point_dynamic_half_width(music_atlas, other.kind, dyn_em, space) -
+					space * 0.55,
 				)
 				break
 			}
@@ -319,7 +330,9 @@ compute_dynamic_system_geometry :: proc(
 				next_cx := next_base + other.start_dx * space
 				base_x1 = min(
 					base_x1,
-					next_cx - point_dynamic_half_width(music_atlas, other.kind, dyn_em, space) - space * 0.65,
+					next_cx -
+					point_dynamic_half_width(music_atlas, other.kind, dyn_em, space) -
+					space * 0.65,
 				)
 				break
 			}
@@ -340,19 +353,19 @@ compute_dynamic_system_geometry :: proc(
 	}
 
 	return Dynamic_Sys_Geometry {
-		visible       = true,
+		visible = true,
 		starts_on_sys = starts_on_sys,
-		ends_on_sys   = ends_on_sys,
-		base_x0       = base_x0,
-		base_x1       = base_x1,
-		base_cy       = base_cy,
-		x0            = x0,
-		x1            = x1,
-		cy            = cy,
-		half_w        = (x1 - x0) * 0.5,
-		handle_y      = cy,
-		min_y         = min_y,
-		max_y         = max_y,
+		ends_on_sys = ends_on_sys,
+		base_x0 = base_x0,
+		base_x1 = base_x1,
+		base_cy = base_cy,
+		x0 = x0,
+		x1 = x1,
+		cy = cy,
+		half_w = (x1 - x0) * 0.5,
+		handle_y = cy,
+		min_y = min_y,
+		max_y = max_y,
 	}
 }
 
@@ -404,7 +417,15 @@ compute_phrase_system_geometry :: proc(
 		if len(sm.voices) == 0 || len(sm.voices[0].entries) == 0 {
 			continue
 		}
-		mf := compute_staff_measure_frame(s, layout, music_atlas, part_idx, staff_idx, sys_idx, m_idx)
+		mf := compute_staff_measure_frame(
+			s,
+			layout,
+			music_atlas,
+			part_idx,
+			staff_idx,
+			sys_idx,
+			m_idx,
+		)
 		entries := sm.voices[0].entries[:]
 		span_n := compute_voice_entry_spans(
 			entries,
@@ -552,7 +573,8 @@ compute_phrase_system_geometry :: proc(
 	}
 	else {
 		base_x0 = sys.music_x0 + space * 0.45
-		base_y0 = above ? min(staff_y - space * 0.55, highest_y - space * 0.85) : max(staff_y + layout.staff_h + space * 0.55, lowest_y + space * 0.85)
+		base_y0 =
+			above ? min(staff_y - space * 0.55, highest_y - space * 0.85) : max(staff_y + layout.staff_h + space * 0.55, lowest_y + space * 0.85)
 	}
 
 	base_x1: f32
@@ -590,7 +612,8 @@ compute_phrase_system_geometry :: proc(
 	}
 	else {
 		base_x1 = sys_right_x - space * 0.55
-		base_y1 = above ? min(staff_y - space * 0.55, highest_y - space * 0.85) : max(staff_y + layout.staff_h + space * 0.55, lowest_y + space * 0.85)
+		base_y1 =
+			above ? min(staff_y - space * 0.55, highest_y - space * 0.85) : max(staff_y + layout.staff_h + space * 0.55, lowest_y + space * 0.85)
 	}
 
 	if base_x1 <= base_x0 + space * 0.9 {
@@ -651,7 +674,11 @@ compute_phrase_system_geometry :: proc(
 				a := anchors[i]
 				b := anchors[i + 1]
 				sx0 := a.cx + a.head_w * 0.5 + space * 0.25 + (i == 0 ? pm.start_dx * space : 0.0)
-				sx1 := b.cx - b.head_w * 0.5 - space * 0.25 + (i == anchor_cnt - 2 ? pm.end_dx * space : 0.0)
+				sx1 :=
+					b.cx -
+					b.head_w * 0.5 -
+					space * 0.25 +
+					(i == anchor_cnt - 2 ? pm.end_dx * space : 0.0)
 				if sx1 > sx0 + space * 0.35 {
 					pg.port_segs[pg.port_seg_cnt] = Phrase_Port_Seg {
 						x0 = sx0,

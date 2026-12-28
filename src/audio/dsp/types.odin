@@ -4,7 +4,7 @@ import "../timbre"
 
 RNG_SEED_DEFAULT :: u32(0x9E3779B9)
 
-WG_BUF_LEN  :: 2048
+WG_BUF_LEN :: 2048
 WG_BUF_MASK :: WG_BUF_LEN - 1
 
 Waveform :: enum u8 {
@@ -168,7 +168,7 @@ Voice :: struct {
 	frames_rem:       u64,
 }
 
-REVERB_COMB_CAP    :: 1792
+REVERB_COMB_CAP :: 1792
 REVERB_ALLPASS_CAP :: 640
 
 Comb_Filter :: struct {

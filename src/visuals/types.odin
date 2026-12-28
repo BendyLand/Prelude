@@ -4,52 +4,52 @@ import "layer"
 import "score"
 import "theory"
 
-BTN_ROW1_Y         :: f32(4.0)
-BTN_ROW2_Y         :: layer.TOOLBAR_ROW_H + f32(4.0)
-BTN_SIZE           :: f32(28.0)
-BTN_TEMPO_W        :: f32(56.0)
-BTN_PARTS_W        :: f32(68.0)
-BTN_STEP_X         :: f32(32.0)
-BTN_GROUP_GAP      :: f32(10.0)
-BTN_DIVIDER_DX     :: (BTN_GROUP_GAP - 1.0) * 0.5
-PARTS_VISIBLE_ROWS      :: 6
+BTN_ROW1_Y :: f32(4.0)
+BTN_ROW2_Y :: layer.TOOLBAR_ROW_H + f32(4.0)
+BTN_SIZE :: f32(28.0)
+BTN_TEMPO_W :: f32(56.0)
+BTN_PARTS_W :: f32(68.0)
+BTN_STEP_X :: f32(32.0)
+BTN_GROUP_GAP :: f32(10.0)
+BTN_DIVIDER_DX :: (BTN_GROUP_GAP - 1.0) * 0.5
+PARTS_VISIBLE_ROWS :: 6
 ADD_PRESET_VISIBLE_ROWS :: 9
-PARTS_POPUP_MAX         :: score.MAX_PARTS
-SCROLLBAR_THICK         :: f32(8.0)
-SCROLLBAR_MARGIN        :: f32(3.0)
-SCROLLBAR_HIT_PAD       :: f32(4.0)
-SCROLL_WHEEL_PX         :: f32(84.0)
+PARTS_POPUP_MAX :: score.MAX_PARTS
+SCROLLBAR_THICK :: f32(8.0)
+SCROLLBAR_MARGIN :: f32(3.0)
+SCROLLBAR_HIT_PAD :: f32(4.0)
+SCROLL_WHEEL_PX :: f32(84.0)
 
 // Row 1 (18 controls): Document, Undo/Redo, Playback & Tempo, Edit Tools, Measures, System Layout, Parts View, Score View & Export
-BTN_NEW_X         :: f32(8.0)
-BTN_UNDO_X        :: BTN_NEW_X + BTN_SIZE + BTN_GROUP_GAP
-BTN_REDO_X        :: BTN_UNDO_X + BTN_STEP_X
-BTN_PLAY_X        :: BTN_REDO_X + BTN_SIZE + BTN_GROUP_GAP
-BTN_TEMPO_X       :: BTN_PLAY_X + BTN_STEP_X
-BTN_SELECT_X      :: BTN_TEMPO_X + BTN_TEMPO_W + BTN_GROUP_GAP
-BTN_LAYOUT_X      :: BTN_SELECT_X + BTN_STEP_X
-BTN_ERASER_X      :: BTN_LAYOUT_X + BTN_STEP_X
-BTN_ADD_BAR_X     :: BTN_ERASER_X + BTN_SIZE + BTN_GROUP_GAP
-BTN_REM_BAR_X     :: BTN_ADD_BAR_X + BTN_STEP_X
-BTN_PUSH_DOWN_X   :: BTN_REM_BAR_X + BTN_SIZE + BTN_GROUP_GAP
-BTN_PULL_UP_X     :: BTN_PUSH_DOWN_X + BTN_STEP_X
-BTN_LOCK_SYS_X    :: BTN_PULL_UP_X + BTN_STEP_X
-BTN_PARTS_X       :: BTN_LOCK_SYS_X + BTN_SIZE + BTN_GROUP_GAP
+BTN_NEW_X :: f32(8.0)
+BTN_UNDO_X :: BTN_NEW_X + BTN_SIZE + BTN_GROUP_GAP
+BTN_REDO_X :: BTN_UNDO_X + BTN_STEP_X
+BTN_PLAY_X :: BTN_REDO_X + BTN_SIZE + BTN_GROUP_GAP
+BTN_TEMPO_X :: BTN_PLAY_X + BTN_STEP_X
+BTN_SELECT_X :: BTN_TEMPO_X + BTN_TEMPO_W + BTN_GROUP_GAP
+BTN_LAYOUT_X :: BTN_SELECT_X + BTN_STEP_X
+BTN_ERASER_X :: BTN_LAYOUT_X + BTN_STEP_X
+BTN_ADD_BAR_X :: BTN_ERASER_X + BTN_SIZE + BTN_GROUP_GAP
+BTN_REM_BAR_X :: BTN_ADD_BAR_X + BTN_STEP_X
+BTN_PUSH_DOWN_X :: BTN_REM_BAR_X + BTN_SIZE + BTN_GROUP_GAP
+BTN_PULL_UP_X :: BTN_PUSH_DOWN_X + BTN_STEP_X
+BTN_LOCK_SYS_X :: BTN_PULL_UP_X + BTN_STEP_X
+BTN_PARTS_X :: BTN_LOCK_SYS_X + BTN_SIZE + BTN_GROUP_GAP
 BTN_VIEW_PAGE_V_X :: BTN_PARTS_X + BTN_PARTS_W + BTN_GROUP_GAP
 BTN_VIEW_PAGE_H_X :: BTN_VIEW_PAGE_V_X + BTN_STEP_X
 BTN_VIEW_SCROLL_X :: BTN_VIEW_PAGE_H_X + BTN_STEP_X
-BTN_EXPORT_X      :: BTN_VIEW_SCROLL_X + BTN_SIZE + BTN_GROUP_GAP
+BTN_EXPORT_X :: BTN_VIEW_SCROLL_X + BTN_SIZE + BTN_GROUP_GAP
 
 // Row 2 (17 controls): Note Durations, Rest, Augmentation Dot, Tie, Accidentals, Articulations, Slurs, Dynamics, Barline & Pitch
-BTN_NOTES_X0    :: f32(8.0)
-BTN_REST_X      :: BTN_NOTES_X0 + 6.0 * BTN_STEP_X
-BTN_DOT_X       :: BTN_REST_X + BTN_STEP_X
-BTN_TIE_X       :: BTN_DOT_X + BTN_STEP_X
-BTN_ACC_X0      :: BTN_TIE_X + BTN_SIZE + BTN_GROUP_GAP
-BTN_ARTIC_X     :: BTN_ACC_X0 + 2.0 * BTN_STEP_X + BTN_SIZE + BTN_GROUP_GAP
-BTN_PHRASE_X    :: BTN_ARTIC_X + BTN_STEP_X
-BTN_DYNAMICS_X  :: BTN_PHRASE_X + BTN_STEP_X
-BTN_BARLINE_X   :: BTN_DYNAMICS_X + BTN_STEP_X
+BTN_NOTES_X0 :: f32(8.0)
+BTN_REST_X :: BTN_NOTES_X0 + 6.0 * BTN_STEP_X
+BTN_DOT_X :: BTN_REST_X + BTN_STEP_X
+BTN_TIE_X :: BTN_DOT_X + BTN_STEP_X
+BTN_ACC_X0 :: BTN_TIE_X + BTN_SIZE + BTN_GROUP_GAP
+BTN_ARTIC_X :: BTN_ACC_X0 + 2.0 * BTN_STEP_X + BTN_SIZE + BTN_GROUP_GAP
+BTN_PHRASE_X :: BTN_ARTIC_X + BTN_STEP_X
+BTN_DYNAMICS_X :: BTN_PHRASE_X + BTN_STEP_X
+BTN_BARLINE_X :: BTN_DYNAMICS_X + BTN_STEP_X
 BTN_TRANSPOSE_X :: BTN_BARLINE_X + BTN_SIZE + BTN_GROUP_GAP
 
 Toolbar_Action :: enum {
@@ -167,35 +167,35 @@ Popup_Event_Result :: struct {
 }
 
 Layout_Popup :: struct {
-	active:           bool,
-	mode:             Popup_Mode,
-	title_buf:        [64]u8,
-	title_len:        int,
-	cur_val:          f32,
-	default_val:      f32,
-	min_val:          f32,
-	max_val:          f32,
-	has_y:            bool,
-	is_offset_xy:     bool,
-	cur_val_y:        f32,
-	default_val_y:    f32,
-	min_val_y:        f32,
-	max_val_y:        f32,
-	focus_y:          bool,
-	anchor_pos:       [2]f32,
-	anchor_in_screen: bool,
-	has_styles:       bool,
-	style_only:       bool,
-	has_sel_actions:  bool,
-	cur_style:        theory.Barline_Style,
-	cur_dynamic:      theory.Dynamic_Kind,
-	cur_articulation: theory.Articulation_Kind,
-	cur_phrase:       theory.Phrase_Kind,
-	hovered_style:    int,
-	input:            layer.Text_Buf,
-	caret:            int,
-	sel_anchor:       int,
-	input_y:          layer.Text_Buf,
+	active:             bool,
+	mode:               Popup_Mode,
+	title_buf:          [64]u8,
+	title_len:          int,
+	cur_val:            f32,
+	default_val:        f32,
+	min_val:            f32,
+	max_val:            f32,
+	has_y:              bool,
+	is_offset_xy:       bool,
+	cur_val_y:          f32,
+	default_val_y:      f32,
+	min_val_y:          f32,
+	max_val_y:          f32,
+	focus_y:            bool,
+	anchor_pos:         [2]f32,
+	anchor_in_screen:   bool,
+	has_styles:         bool,
+	style_only:         bool,
+	has_sel_actions:    bool,
+	cur_style:          theory.Barline_Style,
+	cur_dynamic:        theory.Dynamic_Kind,
+	cur_articulation:   theory.Articulation_Kind,
+	cur_phrase:         theory.Phrase_Kind,
+	hovered_style:      int,
+	input:              layer.Text_Buf,
+	caret:              int,
+	sel_anchor:         int,
+	input_y:            layer.Text_Buf,
 	caret_y:            int,
 	sel_anchor_y:       int,
 	selecting_text:     bool,
@@ -265,19 +265,19 @@ Drag_State :: struct {
 	scroll_grab_off:    f32,
 }
 
-POPUP_CARD_W              :: f32(276.0)
-POPUP_CARD_W_PARTS        :: f32(276.0)
-POPUP_SUB_W_ADD_PART      :: f32(220.0)
-POPUP_CARD_H_BASE         :: f32(122.0)
-POPUP_CARD_H_XY           :: f32(172.0)
-POPUP_CARD_H_PICKER       :: f32(134.0)
-POPUP_CARD_H_DYN_PICKER    :: f32(174.0)
-POPUP_CARD_H_DYN_SEL       :: f32(206.0)
-POPUP_CARD_H_ARTIC_PICKER  :: f32(168.0)
+POPUP_CARD_W :: f32(276.0)
+POPUP_CARD_W_PARTS :: f32(276.0)
+POPUP_SUB_W_ADD_PART :: f32(220.0)
+POPUP_CARD_H_BASE :: f32(122.0)
+POPUP_CARD_H_XY :: f32(172.0)
+POPUP_CARD_H_PICKER :: f32(134.0)
+POPUP_CARD_H_DYN_PICKER :: f32(174.0)
+POPUP_CARD_H_DYN_SEL :: f32(206.0)
+POPUP_CARD_H_ARTIC_PICKER :: f32(168.0)
 POPUP_CARD_H_PHRASE_PICKER :: f32(130.0)
-POPUP_CARD_H_STYLES        :: f32(208.0)
-POPUP_INPUT_EM            :: f32(13.0)
-POPUP_PAD_X               :: f32(8.0)
+POPUP_CARD_H_STYLES :: f32(208.0)
+POPUP_INPUT_EM :: f32(13.0)
+POPUP_PAD_X :: f32(8.0)
 
 @(rodata)
 DYNAMIC_PICKER_KINDS := [15]theory.Dynamic_Kind {
@@ -315,12 +315,7 @@ ARTICULATION_PICKER_KINDS := [10]theory.Articulation_Kind {
 }
 
 @(rodata)
-PHRASE_PICKER_KINDS := [4]theory.Phrase_Kind {
-	.Slur,
-	.Slur_Above,
-	.Slur_Below,
-	.Portamento,
-}
+PHRASE_PICKER_KINDS := [4]theory.Phrase_Kind{.Slur, .Slur_Above, .Slur_Below, .Portamento}
 
 Popup_Rects :: struct {
 	card:              layer.Rect,

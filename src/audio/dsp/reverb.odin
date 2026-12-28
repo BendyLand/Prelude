@@ -16,16 +16,32 @@ DENORMAL_GUARD :: f32(1e-15)
 reverb_init :: proc "contextless" (rev: ^Stereo_Reverb, sample_rate: f32) {
 	sr_scale := sample_rate > 0.0 ? sample_rate / 48000.0 : 1.0
 	for i in 0 ..< 4 {
-		rev.combs_l[i].size = clamp(int(f32(COMB_TUNING_L[i]) * sr_scale + 0.5), 64, REVERB_COMB_CAP)
-		rev.combs_r[i].size = clamp(int(f32(COMB_TUNING_R[i]) * sr_scale + 0.5), 64, REVERB_COMB_CAP)
+		rev.combs_l[i].size = clamp(
+			int(f32(COMB_TUNING_L[i]) * sr_scale + 0.5),
+			64,
+			REVERB_COMB_CAP,
+		)
+		rev.combs_r[i].size = clamp(
+			int(f32(COMB_TUNING_R[i]) * sr_scale + 0.5),
+			64,
+			REVERB_COMB_CAP,
+		)
 		rev.combs_l[i].idx = 0
 		rev.combs_r[i].idx = 0
 		rev.combs_l[i].filter_store = 0.0
 		rev.combs_r[i].filter_store = 0.0
 	}
 	for i in 0 ..< 2 {
-		rev.allpass_l[i].size = clamp(int(f32(ALLPASS_TUNING_L[i]) * sr_scale + 0.5), 32, REVERB_ALLPASS_CAP)
-		rev.allpass_r[i].size = clamp(int(f32(ALLPASS_TUNING_R[i]) * sr_scale + 0.5), 32, REVERB_ALLPASS_CAP)
+		rev.allpass_l[i].size = clamp(
+			int(f32(ALLPASS_TUNING_L[i]) * sr_scale + 0.5),
+			32,
+			REVERB_ALLPASS_CAP,
+		)
+		rev.allpass_r[i].size = clamp(
+			int(f32(ALLPASS_TUNING_R[i]) * sr_scale + 0.5),
+			32,
+			REVERB_ALLPASS_CAP,
+		)
 		rev.allpass_l[i].idx = 0
 		rev.allpass_r[i].idx = 0
 	}
@@ -72,7 +88,13 @@ allpass_step :: proc "contextless" (ap: ^Allpass_Filter, input: f32) -> f32 {
 }
 
 // Processes one mono send sample `(dry_l + dry_r) * 0.5` and returns scaled stereo wet reflections.
-reverb_step :: proc "contextless" (rev: ^Stereo_Reverb, mono_in: f32, sample_rate: f32) -> (wet_l, wet_r: f32) {
+reverb_step :: proc "contextless" (
+	rev: ^Stereo_Reverb,
+	mono_in: f32,
+	sample_rate: f32,
+) -> (
+	wet_l, wet_r: f32,
+) {
 	if !rev.initialized {
 		reverb_init(rev, sample_rate)
 	}

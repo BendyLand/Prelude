@@ -64,9 +64,7 @@ canvas_axis_scroll_bounds :: proc(
 	return lo, hi, hi > lo + 0.001
 }
 
-fit_camera_to_canvas :: proc(
-	focus_w, focus_h, canvas_w, canvas_h, win_w, win_h: f32,
-) -> Camera {
+fit_camera_to_canvas :: proc(focus_w, focus_h, canvas_w, canvas_h, win_w, win_h: f32) -> Camera {
 	pad: f32 = 24.0
 	avail_w := max(f32(120.0), win_w - pad * 2.0)
 	avail_h := max(f32(120.0), win_h - TOOLBAR_H - STATUS_H - pad * 2.0)

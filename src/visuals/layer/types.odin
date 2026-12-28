@@ -2,26 +2,26 @@ package layer
 
 MAX_LAYERS :: 32
 
-LAYER_PAGE    :: 0
-LAYER_SCORE   :: 1
+LAYER_PAGE :: 0
+LAYER_SCORE :: 1
 LAYER_OVERLAY :: 2
-LAYER_UI      :: 3
+LAYER_UI :: 3
 
-ATLAS_SIZE       :: 1024
-ATLAS_EM_PX      :: f32(128.0)
+ATLAS_SIZE :: 1024
+ATLAS_EM_PX :: f32(128.0)
 TEXT_ATLAS_EM_PX :: f32(80.0)
 
-MUSIC_FONT_PATH  :: "Bravura.otf"
-TEXT_FONT_PATH   :: "liberation/LiberationMono-Regular.ttf"
+MUSIC_FONT_PATH :: "Bravura.otf"
+TEXT_FONT_PATH :: "liberation/LiberationMono-Regular.ttf"
 ITALIC_FONT_PATH :: "liberation/LiberationSerif-Italic.ttf"
 
 TOOLBAR_ROW_H :: f32(36.0)
-TOOLBAR_H     :: TOOLBAR_ROW_H * 2.0
-STATUS_H      :: f32(24.0)
-PAGE_GAP_PT   :: f32(28.0)
+TOOLBAR_H :: TOOLBAR_ROW_H * 2.0
+STATUS_H :: f32(24.0)
+PAGE_GAP_PT :: f32(28.0)
 
 CURVE_RIBBON_STEPS :: 20
-TEXT_BUF_MAX       :: 128
+TEXT_BUF_MAX :: 128
 
 DIGIT_GLYPHS := [11][5]u8 {
 	{0b111, 0b101, 0b101, 0b101, 0b111}, // 0

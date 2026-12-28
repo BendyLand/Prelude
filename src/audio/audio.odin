@@ -59,11 +59,7 @@ create :: proc() -> (e: Engine, ok: bool) {
 	dsp.reverb_init(&mixer.reverb, mixer.sample_rate)
 	sdl.PauseAudioDevice(dev, false)
 
-	return Engine {
-		dev         = dev,
-		sample_rate = actual_sr,
-		mixer       = mixer,
-	}, true
+	return Engine{dev = dev, sample_rate = actual_sr, mixer = mixer}, true
 }
 
 destroy :: proc(e: ^Engine) {
@@ -107,7 +103,8 @@ play_events :: proc(
 		slice.sort_by(owned_expr, proc(a, b: Expr_Event) -> bool {
 			return a.start_frame < b.start_frame
 		})
-		for expr_start_idx < len(owned_expr) && owned_expr[expr_start_idx].start_frame < start_frame {
+		for expr_start_idx < len(owned_expr) &&
+		    owned_expr[expr_start_idx].start_frame < start_frame {
 			expr_start_idx += 1
 		}
 	}

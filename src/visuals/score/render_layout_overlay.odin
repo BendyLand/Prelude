@@ -43,7 +43,8 @@ draw_layout_overlay :: proc(
 	   drag.target.kind == .Note_Handle &&
 	   drag.target.sys_idx >= 0 &&
 	   drag.target.sys_idx < layout.system_count {
-		if flat_s, found_staff := staff_flat_index(s, drag.target.part_idx, drag.target.staff_idx); found_staff {
+		if flat_s, found_staff := staff_flat_index(s, drag.target.part_idx, drag.target.staff_idx);
+		   found_staff {
 			d_sys := layout.systems[drag.target.sys_idx]
 			sy := d_sys.y + f32(flat_s) * layout.staff_step_y
 			lo_x := drag.target.min_x
@@ -101,7 +102,8 @@ draw_layout_overlay :: proc(
 			highlight_open := is_hovered_open || is_popup_open
 			is_custom_open := s.start_barline != .Single_Thin
 			open_span := max(space * 0.24, open_rx - open_lx)
-			open_strip_w := highlight_open ? max(2.2, open_span + space * 0.16) : max(1.4, open_span)
+			open_strip_w :=
+				highlight_open ? max(2.2, open_span + space * 0.16) : max(1.4, open_span)
 			open_strip_col :=
 				highlight_open ? [4]f32{0.98, 0.70, 0.14, 0.65} : [4]f32{0.20, 0.52, 0.95, 0.18}
 			layer.draw_rect(
@@ -117,15 +119,7 @@ draw_layout_overlay :: proc(
 			layer.draw_rect(l, open_cx - 0.6, handle_y, 1.2, sys.y - handle_y, open_stem_col)
 			open_sz := highlight_open ? space * 0.48 : space * 0.38
 			open_fill := highlight_open ? hot_fill : (is_custom_open ? custom_fill : idle_fill)
-			draw_handle_box(
-				l,
-				open_cx,
-				handle_y,
-				open_sz,
-				border_thick,
-				open_fill,
-				open_stem_col,
-			)
+			draw_handle_box(l, open_cx, handle_y, open_sz, border_thick, open_fill, open_stem_col)
 		}
 		for m_idx in sys.start_measure ..< sys.end_measure {
 			bx, bw := measure_x_and_w(layout, m_idx)
@@ -155,12 +149,13 @@ draw_layout_overlay :: proc(
 				hovered.sys_idx == sys_idx &&
 				hovered.measure_idx == m_idx
 			has_custom_style :=
-				b_style != .Single_Thin && !(m_idx == layout.total_measures - 1 && b_style == .Final)
+				b_style != .Single_Thin &&
+				!(m_idx == layout.total_measures - 1 && b_style == .Final)
 			is_custom :=
 				has_custom_style ||
 				(m_idx < len(weights) &&
-					weights[m_idx] > 0.0 &&
-					abs(weights[m_idx] - 1.0) >= 0.0005) ||
+						weights[m_idx] > 0.0 &&
+						abs(weights[m_idx] - 1.0) >= 0.0005) ||
 				(m_idx == sys.end_measure - 1 &&
 						sys_idx < len(sys_widths) &&
 						sys_widths[sys_idx] > 0.0 &&
@@ -171,14 +166,7 @@ draw_layout_overlay :: proc(
 			strip_w := highlight ? max(2.2, base_span + space * 0.16) : max(1.4, base_span)
 			strip_col :=
 				highlight ? [4]f32{0.98, 0.70, 0.14, 0.65} : (is_dragged ? [4]f32{0.20, 0.52, 0.95, 0.28} : (b_style == .Invisible ? [4]f32{0.10, 0.62, 0.78, 0.34} : [4]f32{0.20, 0.52, 0.95, 0.18}))
-			layer.draw_rect(
-				l,
-				line_cx - strip_w * 0.5,
-				sys.y,
-				strip_w,
-				layout.system_h,
-				strip_col,
-			)
+			layer.draw_rect(l, line_cx - strip_w * 0.5, sys.y, strip_w, layout.system_h, strip_col)
 
 			stem_col := highlight ? hot_border : (is_custom ? custom_border : idle_border)
 			layer.draw_rect(l, line_cx - 0.6, handle_y, 1.2, sys.y - handle_y, stem_col)
@@ -222,15 +210,7 @@ draw_layout_overlay :: proc(
 			(d_sys.y + layout.system_h) - handle_y,
 			{0.96, 0.68, 0.12, 0.92},
 		)
-		draw_handle_box(
-			l,
-			drag.cur_x,
-			handle_y,
-			space * 0.50,
-			border_thick,
-			hot_fill,
-			hot_border,
-		)
+		draw_handle_box(l, drag.cur_x, handle_y, space * 0.50, border_thick, hot_fill, hot_border)
 	}
 
 	p_lo, p_hi := visible_part_range(s)
@@ -242,7 +222,15 @@ draw_layout_overlay :: proc(
 			for &staff, s_idx in part.staves {
 				for m_idx in sys.start_measure ..< min(len(staff.measures), sys.end_measure) {
 					sm := &staff.measures[m_idx]
-					mf := compute_staff_measure_frame(s, layout, atlas, p_idx, s_idx, sys_idx, m_idx)
+					mf := compute_staff_measure_frame(
+						s,
+						layout,
+						atlas,
+						p_idx,
+						s_idx,
+						sys_idx,
+						m_idx,
+					)
 					beam_stems: [MAX_VOICE_ENTRIES]Entry_Beam_Stem
 					beam_segs: [MAX_BEAM_SEGMENTS]Beam_Segment
 					top_center_y := staff_y + layout.line_thick * 0.5
@@ -359,14 +347,13 @@ draw_layout_overlay :: proc(
 						continue
 					}
 					is_custom_dyn := theory.dynamic_has_custom_offset(dm)
-					match_dyn :: proc(
-						t: Layout_Target,
-						p_i, s_i, d_i: int,
-					) -> bool {
-						return is_dynamic_layout_kind(t.kind) &&
-						       t.part_idx == p_i &&
-						       t.staff_idx == s_i &&
-						       t.dynamic_idx == d_i
+					match_dyn :: proc(t: Layout_Target, p_i, s_i, d_i: int) -> bool {
+						return(
+							is_dynamic_layout_kind(t.kind) &&
+							t.part_idx == p_i &&
+							t.staff_idx == s_i &&
+							t.dynamic_idx == d_i \
+						)
 					}
 
 					if !theory.dynamic_is_spanner(dm.kind) {
@@ -398,28 +385,28 @@ draw_layout_overlay :: proc(
 								drag.target.kind == .Dynamic_Body &&
 								match_dyn(drag.target, p_idx, s_idx, d_idx)) ||
 							(!drag.active &&
-								hovered.kind == .Dynamic_Body &&
-								match_dyn(hovered, p_idx, s_idx, d_idx))
+									hovered.kind == .Dynamic_Body &&
+									match_dyn(hovered, p_idx, s_idx, d_idx))
 						start_active :=
 							body_active ||
 							(drag.active &&
-								drag.target.kind == .Dynamic_Start &&
-								match_dyn(drag.target, p_idx, s_idx, d_idx)) ||
+									drag.target.kind == .Dynamic_Start &&
+									match_dyn(drag.target, p_idx, s_idx, d_idx)) ||
 							(popup_target.kind == .Dynamic_Start &&
-								match_dyn(popup_target, p_idx, s_idx, d_idx)) ||
+									match_dyn(popup_target, p_idx, s_idx, d_idx)) ||
 							(!drag.active &&
-								hovered.kind == .Dynamic_Start &&
-								match_dyn(hovered, p_idx, s_idx, d_idx))
+									hovered.kind == .Dynamic_Start &&
+									match_dyn(hovered, p_idx, s_idx, d_idx))
 						end_active :=
 							body_active ||
 							(drag.active &&
-								drag.target.kind == .Dynamic_End &&
-								match_dyn(drag.target, p_idx, s_idx, d_idx)) ||
+									drag.target.kind == .Dynamic_End &&
+									match_dyn(drag.target, p_idx, s_idx, d_idx)) ||
 							(popup_target.kind == .Dynamic_End &&
-								match_dyn(popup_target, p_idx, s_idx, d_idx)) ||
+									match_dyn(popup_target, p_idx, s_idx, d_idx)) ||
 							(!drag.active &&
-								hovered.kind == .Dynamic_End &&
-								match_dyn(hovered, p_idx, s_idx, d_idx))
+									hovered.kind == .Dynamic_End &&
+									match_dyn(hovered, p_idx, s_idx, d_idx))
 
 						guide_col :=
 							(start_active || end_active) ? [4]f32{0.96, 0.68, 0.12, 0.42} : [4]f32{0.20, 0.52, 0.95, 0.22}
@@ -466,42 +453,41 @@ draw_layout_overlay :: proc(
 					if !pg.visible {
 						continue
 					}
-					match_phr :: proc(
-						t: Layout_Target,
-						p_i, s_i, pr_i: int,
-					) -> bool {
-						return is_phrase_layout_kind(t.kind) &&
-						       t.part_idx == p_i &&
-						       t.staff_idx == s_i &&
-						       t.phrase_idx == pr_i
+					match_phr :: proc(t: Layout_Target, p_i, s_i, pr_i: int) -> bool {
+						return(
+							is_phrase_layout_kind(t.kind) &&
+							t.part_idx == p_i &&
+							t.staff_idx == s_i &&
+							t.phrase_idx == pr_i \
+						)
 					}
 					body_active :=
 						(drag.active &&
 							drag.target.kind == .Phrase_Body &&
 							match_phr(drag.target, p_idx, s_idx, pr_idx)) ||
 						(!drag.active &&
-							hovered.kind == .Phrase_Body &&
-							match_phr(hovered, p_idx, s_idx, pr_idx))
+								hovered.kind == .Phrase_Body &&
+								match_phr(hovered, p_idx, s_idx, pr_idx))
 					start_active :=
 						body_active ||
 						(drag.active &&
-							drag.target.kind == .Phrase_Start &&
-							match_phr(drag.target, p_idx, s_idx, pr_idx)) ||
+								drag.target.kind == .Phrase_Start &&
+								match_phr(drag.target, p_idx, s_idx, pr_idx)) ||
 						(popup_target.kind == .Phrase_Start &&
-							match_phr(popup_target, p_idx, s_idx, pr_idx)) ||
+								match_phr(popup_target, p_idx, s_idx, pr_idx)) ||
 						(!drag.active &&
-							hovered.kind == .Phrase_Start &&
-							match_phr(hovered, p_idx, s_idx, pr_idx))
+								hovered.kind == .Phrase_Start &&
+								match_phr(hovered, p_idx, s_idx, pr_idx))
 					end_active :=
 						body_active ||
 						(drag.active &&
-							drag.target.kind == .Phrase_End &&
-							match_phr(drag.target, p_idx, s_idx, pr_idx)) ||
+								drag.target.kind == .Phrase_End &&
+								match_phr(drag.target, p_idx, s_idx, pr_idx)) ||
 						(popup_target.kind == .Phrase_End &&
-							match_phr(popup_target, p_idx, s_idx, pr_idx)) ||
+								match_phr(popup_target, p_idx, s_idx, pr_idx)) ||
 						(!drag.active &&
-							hovered.kind == .Phrase_End &&
-							match_phr(hovered, p_idx, s_idx, pr_idx))
+								hovered.kind == .Phrase_End &&
+								match_phr(hovered, p_idx, s_idx, pr_idx))
 
 					guide_col :=
 						(start_active || end_active) ? [4]f32{0.96, 0.68, 0.12, 0.42} : [4]f32{0.20, 0.52, 0.95, 0.22}
@@ -519,8 +505,7 @@ draw_layout_overlay :: proc(
 						e_custom := abs(pm.end_dx) >= 0.0005 || abs(pm.dy) >= 0.0005
 						h_sz := end_active ? space * 0.44 : space * 0.34
 						fill := end_active ? hot_fill : (e_custom ? custom_fill : idle_fill)
-						bord :=
-							end_active ? hot_border : (e_custom ? custom_border : idle_border)
+						bord := end_active ? hot_border : (e_custom ? custom_border : idle_border)
 						draw_handle_box(l, pg.x1, pg.y1, h_sz, border_thick, fill, bord)
 					}
 				}

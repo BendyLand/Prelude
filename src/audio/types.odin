@@ -4,16 +4,16 @@ import "../shared"
 import "dsp"
 import sdl "vendor:sdl2"
 
-SAMPLE_RATE   :: 48000
-CHANNELS      :: 2
+SAMPLE_RATE :: 48000
+CHANNELS :: 2
 BUFFER_FRAMES :: 512
-MAX_VOICES    :: 32
+MAX_VOICES :: 32
 
-DEFAULT_BPM  :: shared.DEFAULT_BPM
+DEFAULT_BPM :: shared.DEFAULT_BPM
 DEFAULT_GAIN :: shared.DEFAULT_GAIN
 
-Instrument       :: shared.Instrument
-Articulation     :: shared.Articulation
+Instrument :: shared.Instrument
+Articulation :: shared.Articulation
 Articulation_Set :: shared.Articulation_Set
 
 Note_Event :: struct {
@@ -21,9 +21,9 @@ Note_Event :: struct {
 	dur_frames:   u64,
 	freq_hz:      f32,
 	gain:         f32,
-	pan:          f32,              // [-1.0, 1.0]; zero-value 0.0 is dead center
+	pan:          f32, // [-1.0, 1.0]; zero-value 0.0 is dead center
 	instrument:   Instrument,
-	part_id:      u8,               // 0 = ungrouped polyphonic; 1..255 = melodic line identity
+	part_id:      u8, // 0 = ungrouped polyphonic; 1..255 = melodic line identity
 	articulation: Articulation_Set, // Empty {} = normal articulation
 }
 

@@ -69,11 +69,7 @@ draw_popup_btn :: proc(
 }
 
 @(private = "file")
-draw_style_picker_grid :: proc(
-	l: ^layer.Layer,
-	popup: ^Layout_Popup,
-	rects: ^Popup_Rects,
-) {
+draw_style_picker_grid :: proc(l: ^layer.Layer, popup: ^Layout_Popup, rects: ^Popup_Rects) {
 	for i in 0 ..< len(theory.Barline_Style) {
 		style := theory.Barline_Style(i)
 		sr := rects.style_btns[i]
@@ -83,10 +79,8 @@ draw_style_picker_grid :: proc(
 			selected ? [4]f32{0.22, 0.46, 0.82, 1.0} : (hovered ? [4]f32{0.26, 0.30, 0.36, 1.0} : [4]f32{0.19, 0.21, 0.25, 1.0})
 		border :=
 			hovered ? [4]f32{0.96, 0.74, 0.24, 1.0} : (selected ? [4]f32{0.44, 0.70, 1.0, 1.0} : [4]f32{0.29, 0.32, 0.37, 1.0})
-		staff_col :=
-			selected ? [4]f32{0.84, 0.92, 1.0, 0.28} : [4]f32{0.64, 0.68, 0.74, 0.22}
-		fg :=
-			(selected || hovered) ? [4]f32{0.99, 0.99, 1.0, 1.0} : [4]f32{0.86, 0.89, 0.94, 1.0}
+		staff_col := selected ? [4]f32{0.84, 0.92, 1.0, 0.28} : [4]f32{0.64, 0.68, 0.74, 0.22}
+		fg := (selected || hovered) ? [4]f32{0.99, 0.99, 1.0, 1.0} : [4]f32{0.86, 0.89, 0.94, 1.0}
 		layer.draw_rect(l, sr, bg)
 		layer.draw_rect_outline(l, sr, hovered ? 1.4 : 1.0, border)
 		staff_top := sr.y + 6.0
@@ -185,15 +179,7 @@ draw_parts_picker :: proc(
 	else {
 		sub_str = fmt.bprintf(sub_buf[:], "Full Score View (%d Parts)", popup.part_count)
 	}
-	layer.draw_text(
-		l,
-		text_atlas,
-		sub_str,
-		c.x + 10.0,
-		c.y + 38.0,
-		10.5,
-		{0.68, 0.74, 0.82, 1.0},
-	)
+	layer.draw_text(l, text_atlas, sub_str, c.x + 10.0, c.y + 38.0, 10.5, {0.68, 0.74, 0.82, 1.0})
 
 	if popup.part_count > 1 {
 		fr := rects.part_full_btn
@@ -256,7 +242,10 @@ draw_parts_picker :: proc(
 			orig_p :=
 				is_dragging ? preview_part_at_order(order_pos, popup.drag_part_src, popup.drag_part_dst) : order_pos
 			row_sel := popup.active_part_view == orig_p
-			row_hov := !is_dragging && (popup.hovered_part_row == order_pos || (popup.drag_part_pressed && popup.drag_part_src == order_pos))
+			row_hov :=
+				!is_dragging &&
+				(popup.hovered_part_row == order_pos ||
+						(popup.drag_part_pressed && popup.drag_part_src == order_pos))
 			draw_part_row_pill(
 				l,
 				text_atlas,
@@ -326,8 +315,7 @@ draw_parts_picker :: proc(
 		layer.draw_rect_outline(l, rr, 1.0, {0.32, 0.44, 0.64, 1.0})
 		p_name :=
 			popup.part_count == 1 ? string(popup.part_names[0][:popup.part_name_lens[0]]) : "Part 1"
-		p_tag :=
-			popup.part_count == 1 ? string(popup.part_tags[0][:popup.part_tag_lens[0]]) : ""
+		p_tag := popup.part_count == 1 ? string(popup.part_tags[0][:popup.part_tag_lens[0]]) : ""
 		lbl_buf: [56]u8
 		lbl_str := fmt.bprintf(lbl_buf[:], "1. %s", p_name)
 		layer.draw_text_clipped(
@@ -501,15 +489,7 @@ draw_layout_popup :: proc(
 	layer.draw_rect_outline(l, c, 1.2, {0.30, 0.58, 0.96, 0.95})
 
 	title_str := string(popup.title_buf[:popup.title_len])
-	layer.draw_text(
-		l,
-		text_atlas,
-		title_str,
-		c.x + 10.0,
-		c.y + 20.0,
-		12.0,
-		{0.95, 0.97, 1.0, 1.0},
-	)
+	layer.draw_text(l, text_atlas, title_str, c.x + 10.0, c.y + 20.0, 12.0, {0.95, 0.97, 1.0, 1.0})
 
 	if popup.mode == .Parts_Picker {
 		draw_parts_picker(l, text_atlas, popup, &rects)
@@ -550,13 +530,7 @@ draw_layout_popup :: proc(
 			draw_popup_btn(l, text_atlas, "Clear Range", rects.btn_reset, false)
 		}
 		else {
-			draw_popup_btn(
-				l,
-				text_atlas,
-				"Exit Slur Tool",
-				rects.btn_reset,
-				false,
-			)
+			draw_popup_btn(l, text_atlas, "Exit Slur Tool", rects.btn_reset, false)
 		}
 		return
 	}
@@ -692,15 +666,7 @@ draw_layout_popup :: proc(
 			popup.max_val,
 		)
 	}
-	layer.draw_text(
-		l,
-		text_atlas,
-		info_str,
-		c.x + 10.0,
-		c.y + 39.0,
-		10.5,
-		{0.68, 0.73, 0.80, 1.0},
-	)
+	layer.draw_text(l, text_atlas, info_str, c.x + 10.0, c.y + 39.0, 10.5, {0.68, 0.73, 0.80, 1.0})
 
 	x_focused := !(popup.has_y && popup.focus_y)
 	draw_popup_input_box(

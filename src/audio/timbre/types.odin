@@ -2,19 +2,19 @@ package audio_timbre
 
 import "../../shared"
 
-DEFAULT_GAIN  :: shared.DEFAULT_GAIN
+DEFAULT_GAIN :: shared.DEFAULT_GAIN
 SILENCE_FLOOR :: f32(0.0001) // ~ -80 dB cutoff threshold for exponential tails
 
-Instrument       :: shared.Instrument
-Articulation     :: shared.Articulation
+Instrument :: shared.Instrument
+Articulation :: shared.Articulation
 Articulation_Set :: shared.Articulation_Set
 
 Osc_Mode :: enum u8 {
-	Phase_Mod,     // 2-operator phase modulation (Sine, Piano, Mallet, Brass, Flute, Clarinet)
-	Poly_Saw,      // PolyBLEP sawtooth (Strings)
-	Poly_Pulse,    // Variable-duty PolyBLEP pulse (Oboe, Bassoon, nasal double reeds)
+	Phase_Mod, // 2-operator phase modulation (Sine, Piano, Mallet, Brass, Flute, Clarinet)
+	Poly_Saw, // PolyBLEP sawtooth (Strings)
+	Poly_Pulse, // Variable-duty PolyBLEP pulse (Oboe, Bassoon, nasal double reeds)
 	Vocal_Formant, // Warm closed-vowel formant synthesis (Choir)
-	Waveguide,     // Karplus-Strong / Thiran fractional-delay physical string resonator (Guitar, Harp, Harpsichord, Pizzicato)
+	Waveguide, // Karplus-Strong / Thiran fractional-delay physical string resonator (Guitar, Harp, Harpsichord, Pizzicato)
 }
 
 Preset :: struct {

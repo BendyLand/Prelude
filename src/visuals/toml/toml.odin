@@ -190,7 +190,8 @@ parse_key_value :: proc(p: ^Parser, table: ^Table, in_inline: bool) -> bool {
 			sub.kind = .Dotted
 			cur.entries[key] = sub
 			cur = sub
-		} else {
+		}
+		else {
 			delete(key, p.allocator)
 			sub, is_tbl := existing.(^Table)
 			if !is_tbl {
@@ -265,7 +266,8 @@ parse_table_header :: proc(p: ^Parser, root: ^Table) -> (^Table, bool) {
 			sub.kind = .Implicit
 			cur.entries[key] = sub
 			cur = sub
-		} else {
+		}
+		else {
 			delete(key, p.allocator)
 			switch v in existing {
 			case ^Table:
@@ -306,7 +308,8 @@ parse_table_header :: proc(p: ^Parser, root: ^Table) -> (^Table, bool) {
 			arr.items = make([dynamic]Value, p.allocator)
 			arr.is_table_array = true
 			cur.entries[last_key] = arr
-		} else {
+		}
+		else {
 			delete(last_key, p.allocator)
 			a, is_arr := existing.(^Array)
 			if !is_arr || !a.is_table_array {
@@ -400,7 +403,8 @@ parse :: proc(
 				return nil, p.err, false
 			}
 			cur_table = next_table
-		} else {
+		}
+		else {
 			if !parse_key_value(&p, cur_table, false) {
 				destroy(root, allocator)
 				return nil, p.err, false

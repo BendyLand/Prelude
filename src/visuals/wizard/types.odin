@@ -3,9 +3,9 @@ package wizard
 import "../layer"
 import "../theory"
 
-WIZ_CARD_W            :: f32(640.0)
-WIZ_CARD_H            :: f32(480.0)
-WIZ_MAX_PARTS         :: 16
+WIZ_CARD_W :: f32(640.0)
+WIZ_CARD_H :: f32(480.0)
+WIZ_MAX_PARTS :: 16
 WIZ_VISIBLE_PART_ROWS :: 5
 WIZ_VISIBLE_INST_ROWS :: 8
 WIZ_VISIBLE_FILE_ROWS :: 9
@@ -13,7 +13,7 @@ WIZ_VISIBLE_FILE_ROWS :: 9
 @(rodata)
 WIZ_TS_PRESETS := [6]theory.Rational{{4, 4}, {3, 4}, {2, 4}, {6, 8}, {2, 2}, {12, 8}}
 
-Instrument_Preset      :: theory.Instrument_Preset
+Instrument_Preset :: theory.Instrument_Preset
 Instrument_Preset_Spec :: theory.Instrument_Preset_Spec
 
 Wizard_Field :: enum {

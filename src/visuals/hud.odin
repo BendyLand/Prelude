@@ -122,7 +122,8 @@ draw_status_bar :: proc(
 	}
 	else if tool.mode == .Dynamics {
 		act_dyn := tool.dyn_kind != .None ? tool.dyn_kind : .MF
-		hint := theory.dynamic_is_spanner(act_dyn) ? "Click/Drag range below staff" : "Click note/beat to place"
+		hint :=
+			theory.dynamic_is_spanner(act_dyn) ? "Click/Drag range below staff" : "Click note/beat to place"
 		status_str = fmt.bprintf(
 			status_buf[:],
 			"Dynamics [%s]  |  %s  |  D: Picker  |  Del: Remove  |  Esc: Exit",

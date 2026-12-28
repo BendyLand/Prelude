@@ -238,7 +238,8 @@ clear_selection_range :: proc(s: ^Score, sel: Selection) -> bool {
 								cur = next
 							}
 							if v_changed {
-								for len(v.entries) > 0 && len(v.entries[len(v.entries) - 1].notes) == 0 {
+								for len(v.entries) > 0 &&
+								    len(v.entries[len(v.entries) - 1].notes) == 0 {
 									last := pop(&v.entries)
 									delete(last.notes)
 								}
@@ -257,7 +258,8 @@ clear_selection_range :: proc(s: ^Score, sel: Selection) -> bool {
 				for d_i := len(staff.dynamics) - 1; d_i >= 0; d_i -= 1 {
 					dm := staff.dynamics[d_i]
 					if !theory.dynamic_is_spanner(dm.kind) {
-						if compare_dynamic_pos(dm.start_measure, dm.start_beat, m_lo, start_b) >= 0 &&
+						if compare_dynamic_pos(dm.start_measure, dm.start_beat, m_lo, start_b) >=
+							   0 &&
 						   compare_dynamic_pos(dm.start_measure, dm.start_beat, m_hi, end_b) < 0 {
 							ordered_remove(&staff.dynamics, d_i)
 							changed = true
@@ -265,9 +267,11 @@ clear_selection_range :: proc(s: ^Score, sel: Selection) -> bool {
 					}
 					else {
 						contained :=
-							compare_dynamic_pos(dm.start_measure, dm.start_beat, m_lo, start_b) >= 0 &&
+							compare_dynamic_pos(dm.start_measure, dm.start_beat, m_lo, start_b) >=
+								0 &&
 							compare_dynamic_pos(dm.end_measure, dm.end_beat, m_hi, end_b) <= 0
-						full_bar_start := full_range && dm.start_measure >= m_lo && dm.start_measure <= m_hi
+						full_bar_start :=
+							full_range && dm.start_measure >= m_lo && dm.start_measure <= m_hi
 						if contained || full_bar_start {
 							ordered_remove(&staff.dynamics, d_i)
 							changed = true
@@ -279,7 +283,8 @@ clear_selection_range :: proc(s: ^Score, sel: Selection) -> bool {
 					contained :=
 						compare_dynamic_pos(pm.start_measure, pm.start_beat, m_lo, start_b) >= 0 &&
 						compare_dynamic_pos(pm.end_measure, pm.end_beat, m_hi, end_b) <= 0
-					full_bar_start := full_range && pm.start_measure >= m_lo && pm.start_measure <= m_hi
+					full_bar_start :=
+						full_range && pm.start_measure >= m_lo && pm.start_measure <= m_hi
 					if contained || full_bar_start {
 						ordered_remove(&staff.phrases, p_i)
 						changed = true
@@ -530,9 +535,22 @@ add_part_from_preset :: proc(
 		}
 		if exists {
 			@(static, rodata)
-			romans := [15]string{
-				"II", "III", "IV", "V", "VI", "VII", "VIII",
-				"IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI",
+			romans := [15]string {
+				"II",
+				"III",
+				"IV",
+				"V",
+				"VI",
+				"VII",
+				"VIII",
+				"IX",
+				"X",
+				"XI",
+				"XII",
+				"XIII",
+				"XIV",
+				"XV",
+				"XVI",
 			}
 			for rom in romans {
 				cand := fmt.bprintf(name_buf[:], "%s %s", spec.name, rom)

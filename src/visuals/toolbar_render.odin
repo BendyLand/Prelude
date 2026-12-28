@@ -122,7 +122,16 @@ draw_toolbar :: proc(
 	tempo_bg := tempo_popup_open ? bg_active : (has_explicit_bpm ? bg_armed : bg_idle)
 	tempo_col := (tempo_popup_open || has_explicit_bpm) ? fg_active : fg_idle
 	layer.draw_rect(l, BTN_TEMPO_X, BTN_ROW1_Y, BTN_TEMPO_W, BTN_SIZE, tempo_bg)
-	layer.draw_note_symbol(l, atlas, .Quarter, true, BTN_TEMPO_X + 10.5, BTN_ROW1_Y + 19.2, 2.55, tempo_col)
+	layer.draw_note_symbol(
+		l,
+		atlas,
+		.Quarter,
+		true,
+		BTN_TEMPO_X + 10.5,
+		BTN_ROW1_Y + 19.2,
+		2.55,
+		tempo_col,
+	)
 	bpm_buf: [16]u8
 	bpm_str := fmt.bprintf(bpm_buf[:], "=%d", int(cur_bpm + 0.5))
 	layer.draw_text_clipped(
@@ -363,9 +372,23 @@ draw_toolbar :: proc(
 	)
 	pv_x := BTN_VIEW_PAGE_V_X + 7.5
 	layer.draw_rect_outline(l, pv_x, BTN_ROW1_Y + 4.5, 13.0, 8.5, 1.3, pv_col)
-	layer.draw_rect(l, pv_x + 2.5, BTN_ROW1_Y + 8.1, 8.0, 1.1, {pv_col.r, pv_col.g, pv_col.b, pv_col.a * 0.55})
+	layer.draw_rect(
+		l,
+		pv_x + 2.5,
+		BTN_ROW1_Y + 8.1,
+		8.0,
+		1.1,
+		{pv_col.r, pv_col.g, pv_col.b, pv_col.a * 0.55},
+	)
 	layer.draw_rect_outline(l, pv_x, BTN_ROW1_Y + 15.0, 13.0, 8.5, 1.3, pv_col)
-	layer.draw_rect(l, pv_x + 2.5, BTN_ROW1_Y + 18.6, 8.0, 1.1, {pv_col.r, pv_col.g, pv_col.b, pv_col.a * 0.55})
+	layer.draw_rect(
+		l,
+		pv_x + 2.5,
+		BTN_ROW1_Y + 18.6,
+		8.0,
+		1.1,
+		{pv_col.r, pv_col.g, pv_col.b, pv_col.a * 0.55},
+	)
 
 	ph_active := s.view_mode == .Page_Horizontal
 	ph_col := ph_active ? fg_active : fg_idle
@@ -379,11 +402,39 @@ draw_toolbar :: proc(
 	)
 	ph_y := BTN_ROW1_Y + 7.0
 	layer.draw_rect_outline(l, BTN_VIEW_PAGE_H_X + 4.0, ph_y, 9.0, 14.0, 1.3, ph_col)
-	layer.draw_rect(l, BTN_VIEW_PAGE_H_X + 6.0, ph_y + 4.8, 5.0, 1.1, {ph_col.r, ph_col.g, ph_col.b, ph_col.a * 0.55})
-	layer.draw_rect(l, BTN_VIEW_PAGE_H_X + 6.0, ph_y + 8.0, 5.0, 1.1, {ph_col.r, ph_col.g, ph_col.b, ph_col.a * 0.55})
+	layer.draw_rect(
+		l,
+		BTN_VIEW_PAGE_H_X + 6.0,
+		ph_y + 4.8,
+		5.0,
+		1.1,
+		{ph_col.r, ph_col.g, ph_col.b, ph_col.a * 0.55},
+	)
+	layer.draw_rect(
+		l,
+		BTN_VIEW_PAGE_H_X + 6.0,
+		ph_y + 8.0,
+		5.0,
+		1.1,
+		{ph_col.r, ph_col.g, ph_col.b, ph_col.a * 0.55},
+	)
 	layer.draw_rect_outline(l, BTN_VIEW_PAGE_H_X + 15.0, ph_y, 9.0, 14.0, 1.3, ph_col)
-	layer.draw_rect(l, BTN_VIEW_PAGE_H_X + 17.0, ph_y + 4.8, 5.0, 1.1, {ph_col.r, ph_col.g, ph_col.b, ph_col.a * 0.55})
-	layer.draw_rect(l, BTN_VIEW_PAGE_H_X + 17.0, ph_y + 8.0, 5.0, 1.1, {ph_col.r, ph_col.g, ph_col.b, ph_col.a * 0.55})
+	layer.draw_rect(
+		l,
+		BTN_VIEW_PAGE_H_X + 17.0,
+		ph_y + 4.8,
+		5.0,
+		1.1,
+		{ph_col.r, ph_col.g, ph_col.b, ph_col.a * 0.55},
+	)
+	layer.draw_rect(
+		l,
+		BTN_VIEW_PAGE_H_X + 17.0,
+		ph_y + 8.0,
+		5.0,
+		1.1,
+		{ph_col.r, ph_col.g, ph_col.b, ph_col.a * 0.55},
+	)
 
 	sc_active := s.view_mode == .Scroll
 	sc_col := sc_active ? fg_active : fg_idle
@@ -405,7 +456,14 @@ draw_toolbar :: proc(
 	layer.draw_rect(l, sx0 + 9.0, sy0, 1.1, 8.1, {sc_col.r, sc_col.g, sc_col.b, sc_col.a * 0.72})
 	layer.draw_rect(l, sx0 + sw_i - 1.2, sy0, 1.2, 8.1, sc_col)
 	// Scrollbar cue under ribbon icon
-	layer.draw_rect(l, sx0, BTN_ROW1_Y + 19.5, sw_i, 2.0, {sc_col.r, sc_col.g, sc_col.b, sc_col.a * 0.30})
+	layer.draw_rect(
+		l,
+		sx0,
+		BTN_ROW1_Y + 19.5,
+		sw_i,
+		2.0,
+		{sc_col.r, sc_col.g, sc_col.b, sc_col.a * 0.30},
+	)
 	layer.draw_rect(l, sx0 + 3.0, BTN_ROW1_Y + 19.5, 8.5, 2.0, sc_col)
 	layer.draw_rect(
 		l,
@@ -434,7 +492,10 @@ draw_toolbar :: proc(
 	// Row 2: Note Durations, Rest, Dot, Accidentals, Articulations & Dynamics
 	// -----------------------------------------------------------------------
 
-	_, sel_wp, sel_act_alter, sel_dur, _, has_sel_note := score.selected_note_info(s, tool.sel_note)
+	_, sel_wp, sel_act_alter, sel_dur, _, has_sel_note := score.selected_note_info(
+		s,
+		tool.sel_note,
+	)
 	note_sel_active := tool.mode == .Note_Select && has_sel_note
 	sel_dur_kind: theory.Note_Kind = .Quarter
 	sel_dur_dots := 0
@@ -598,8 +659,8 @@ draw_toolbar :: proc(
 	artic_armed :=
 		!artic_mode_active &&
 		((note_sel_active && sel_note_artic != .None) ||
-			sel_range_artic != .None ||
-			tool.articulation != .None)
+				sel_range_artic != .None ||
+				tool.articulation != .None)
 	artic_bg := artic_mode_active ? bg_active : (artic_armed ? bg_armed : bg_idle)
 	artic_col := (artic_mode_active || artic_armed) ? fg_active : fg_idle
 	layer.draw_rect(l, BTN_ARTIC_X, BTN_ROW2_Y, BTN_SIZE, BTN_SIZE, artic_bg)

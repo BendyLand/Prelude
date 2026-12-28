@@ -41,7 +41,11 @@ mixer_select_voice :: proc "contextless" (m: ^Mixer) -> ^dsp.Voice {
 }
 
 // Finds a currently active pre-release voice belonging to `part_id` for legato/portamento retargeting.
-mixer_find_legato_voice :: proc "contextless" (m: ^Mixer, part_id: u8, mode: timbre.Osc_Mode) -> ^dsp.Voice {
+mixer_find_legato_voice :: proc "contextless" (
+	m: ^Mixer,
+	part_id: u8,
+	mode: timbre.Osc_Mode,
+) -> ^dsp.Voice {
 	if part_id == 0 {
 		return nil
 	}
@@ -102,7 +106,12 @@ mixer_spawn_voice :: proc "contextless" (
 	dsp.voice_configure(v, preset, freq_hz, eff_dur, eff_gain, pan, part_id, sr, &m.rng_state)
 }
 
-mixer_apply_expr :: proc "contextless" (m: ^Mixer, part_id: u8, target_expr: f32, dur_frames: u64) {
+mixer_apply_expr :: proc "contextless" (
+	m: ^Mixer,
+	part_id: u8,
+	target_expr: f32,
+	dur_frames: u64,
+) {
 	if part_id == 0 {
 		return
 	}
@@ -137,7 +146,8 @@ mixer_step_frame :: proc "contextless" (m: ^Mixer) -> (left, right: f32) {
 			)
 			m.event_idx += 1
 		}
-		for m.expr_idx < len(m.expr_events) && m.expr_events[m.expr_idx].start_frame <= m.frame_cursor {
+		for m.expr_idx < len(m.expr_events) &&
+		    m.expr_events[m.expr_idx].start_frame <= m.frame_cursor {
 			ex := m.expr_events[m.expr_idx]
 			mixer_apply_expr(m, ex.part_id, ex.target_expr, ex.dur_frames)
 			m.expr_idx += 1

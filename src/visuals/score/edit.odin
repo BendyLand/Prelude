@@ -183,11 +183,7 @@ set_measure_barline :: proc(s: ^Score, m_idx: int, style: theory.Barline_Style) 
 	return true
 }
 
-apply_selection_barline :: proc(
-	s: ^Score,
-	sel: Selection,
-	style: theory.Barline_Style,
-) -> bool {
+apply_selection_barline :: proc(s: ^Score, sel: Selection, style: theory.Barline_Style) -> bool {
 	if !sel.active {
 		return false
 	}
@@ -480,14 +476,16 @@ begin_layout_drag :: proc(s: ^Score, target: Layout_Target) -> Layout_Drag {
 		}
 	}
 	else if is_dynamic_layout_kind(target.kind) {
-		if dm_ptr, ok := lookup_dynamic(s, target.part_idx, target.staff_idx, target.dynamic_idx); ok {
+		if dm_ptr, ok := lookup_dynamic(s, target.part_idx, target.staff_idx, target.dynamic_idx);
+		   ok {
 			ld.orig_start_dx = dm_ptr.start_dx
 			ld.orig_end_dx = dm_ptr.end_dx
 			ld.orig_dy = dm_ptr.dy
 		}
 	}
 	else if is_phrase_layout_kind(target.kind) {
-		if pm_ptr, ok := lookup_phrase(s, target.part_idx, target.staff_idx, target.phrase_idx); ok {
+		if pm_ptr, ok := lookup_phrase(s, target.part_idx, target.staff_idx, target.phrase_idx);
+		   ok {
 			ld.orig_start_dx = pm_ptr.start_dx
 			ld.orig_end_dx = pm_ptr.end_dx
 			ld.orig_dy = pm_ptr.dy
@@ -585,11 +583,7 @@ update_layout_drag :: proc(
 	return true
 }
 
-finish_layout_drag :: proc(
-	s: ^Score,
-	layout: ^Score_Layout,
-	ld: ^Layout_Drag,
-) -> bool {
+finish_layout_drag :: proc(s: ^Score, layout: ^Score_Layout, ld: ^Layout_Drag) -> bool {
 	if !ld.active {
 		return false
 	}
@@ -724,22 +718,12 @@ apply_layout_target_value :: proc(
 			clamped_world_x,
 		)
 	case .Barline:
-		return apply_barline_drag(
-			s,
-			layout,
-			target.sys_idx,
-			target.measure_idx,
-			clamped_world_x,
-		)
+		return apply_barline_drag(s, layout, target.sys_idx, target.measure_idx, clamped_world_x)
 	}
 	return false
 }
 
-reset_layout_target :: proc(
-	s: ^Score,
-	layout: ^Score_Layout,
-	target: Layout_Target,
-) -> bool {
+reset_layout_target :: proc(s: ^Score, layout: ^Score_Layout, target: Layout_Target) -> bool {
 	switch target.kind {
 	case .None:
 		return false

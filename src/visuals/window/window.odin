@@ -42,13 +42,7 @@ end_frame :: proc(w: ^Window, cam: layer.Camera) {
 	sdl.GL_SwapWindow(w.handle)
 }
 
-create :: proc(
-	title: cstring,
-	target_w, target_h, min_w, min_h: i32,
-) -> (
-	w: Window,
-	ok: bool,
-) {
+create :: proc(title: cstring, target_w, target_h, min_w, min_h: i32) -> (w: Window, ok: bool) {
 	if sdl.InitSubSystem({.VIDEO}) != 0 {
 		fmt.eprintfln("SDL_InitSubSystem(VIDEO) failed: %s", sdl.GetError())
 		return {}, false
@@ -287,9 +281,9 @@ wait_events :: proc(w: ^Window, timeout_ms: i32 = -1) -> ([]Event, bool) {
 				append(
 					&w.events,
 					Event_Key_Down {
-						key    = key,
-						ctrl   = ctrl_held(),
-						shift  = shift_held(),
+						key = key,
+						ctrl = ctrl_held(),
+						shift = shift_held(),
 						repeat = ev.key.repeat != 0,
 					},
 				)
@@ -317,8 +311,8 @@ wait_events :: proc(w: ^Window, timeout_ms: i32 = -1) -> ([]Event, bool) {
 				&w.events,
 				Event_Mouse_Down {
 					button = translate_mouse_button(ev.button.button),
-					x      = ev.button.x,
-					y      = ev.button.y,
+					x = ev.button.x,
+					y = ev.button.y,
 					clicks = ev.button.clicks,
 				},
 			)
@@ -327,16 +321,16 @@ wait_events :: proc(w: ^Window, timeout_ms: i32 = -1) -> ([]Event, bool) {
 				&w.events,
 				Event_Mouse_Up {
 					button = translate_mouse_button(ev.button.button),
-					x      = ev.button.x,
-					y      = ev.button.y,
+					x = ev.button.x,
+					y = ev.button.y,
 				},
 			)
 		case .MOUSEMOTION:
 			append(
 				&w.events,
 				Event_Mouse_Move {
-					x  = ev.motion.x,
-					y  = ev.motion.y,
+					x = ev.motion.x,
+					y = ev.motion.y,
 					dx = ev.motion.xrel,
 					dy = ev.motion.yrel,
 				},
@@ -404,4 +398,3 @@ wait_events :: proc(w: ^Window, timeout_ms: i32 = -1) -> ([]Event, bool) {
 	}
 	return w.events[:], true
 }
-

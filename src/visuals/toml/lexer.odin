@@ -37,7 +37,8 @@ advance :: proc(p: ^Parser) -> u8 {
 	if ch == '\n' {
 		p.line += 1
 		p.col = 1
-	} else {
+	}
+	else {
 		p.col += 1
 	}
 	return ch
@@ -62,7 +63,8 @@ skip_ws :: proc(p: ^Parser) {
 		ch := peek(p)
 		if ch == ' ' || ch == '\t' {
 			advance(p)
-		} else {
+		}
+		else {
 			break
 		}
 	}
@@ -110,15 +112,18 @@ skip_ws_and_newlines :: proc(p: ^Parser) -> bool {
 		ch := peek(p)
 		if ch == ' ' || ch == '\t' {
 			advance(p)
-		} else if ch == '\n' || ch == '\r' {
+		}
+		else if ch == '\n' || ch == '\r' {
 			if !consume_newline(p) {
 				return false
 			}
-		} else if ch == '#' {
+		}
+		else if ch == '#' {
 			if !skip_comment(p) {
 				return false
 			}
-		} else {
+		}
+		else {
 			break
 		}
 	}
@@ -282,11 +287,13 @@ parse_ml_basic_string :: proc(p: ^Parser) -> (string, bool) {
 					c := peek(p)
 					if c == ' ' || c == '\t' {
 						advance(p)
-					} else if c == '\n' || c == '\r' {
+					}
+					else if c == '\n' || c == '\r' {
 						if !consume_newline(p) {
 							return "", false
 						}
-					} else {
+					}
+					else {
 						break
 					}
 				}
@@ -815,7 +822,8 @@ parse_datetime :: proc(p: ^Parser) -> (dt: Date_Time, ok: bool) {
 	if sep == 'T' || sep == 't' {
 		advance(p)
 		has_time = true
-	} else if sep == ' ' &&
+	}
+	else if sep == ' ' &&
 	   is_digit(peek_at(p, 1)) &&
 	   is_digit(peek_at(p, 2)) &&
 	   peek_at(p, 3) == ':' {
@@ -841,7 +849,8 @@ parse_datetime :: proc(p: ^Parser) -> (dt: Date_Time, ok: bool) {
 		advance(p)
 		dt.kind = .Offset_Date_Time
 		dt.offset_minutes = 0
-	} else if tz == '+' || tz == '-' {
+	}
+	else if tz == '+' || tz == '-' {
 		sign: i16 = tz == '-' ? -1 : 1
 		advance(p)
 		oh, ok_oh := parse_fixed_digits(p, 2)
@@ -857,7 +866,8 @@ parse_datetime :: proc(p: ^Parser) -> (dt: Date_Time, ok: bool) {
 		}
 		dt.kind = .Offset_Date_Time
 		dt.offset_minutes = sign * i16(oh * 60 + om)
-	} else {
+	}
+	else {
 		dt.kind = .Local_Date_Time
 	}
 

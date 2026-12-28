@@ -31,16 +31,21 @@ handle_editor_event_core :: proc(
 	if drag.popup.active {
 		anchor_screen :=
 			drag.popup.anchor_in_screen ? drag.popup.anchor_pos : layer.world_to_screen(cam^, win_w, win_h, drag.popup.anchor_pos)
-		pres := popup_handle_event(
-			&drag.popup,
-			event,
-			&fonts.text,
-			anchor_screen,
-			win_w,
-			win_h,
-		)
+		pres := popup_handle_event(&drag.popup, event, &fonts.text, anchor_screen, win_w, win_h)
 		if pres.handled {
-			return apply_popup_event_result(pres, s, fonts, cam, sel, tool, drag, is_playing, win_w, win_h, skip_history)
+			return apply_popup_event_result(
+				pres,
+				s,
+				fonts,
+				cam,
+				sel,
+				tool,
+				drag,
+				is_playing,
+				win_w,
+				win_h,
+				skip_history,
+			)
 		}
 	}
 
@@ -52,7 +57,19 @@ handle_editor_event_core :: proc(
 	case win.Event_Text_Input:
 		return {}
 	case win.Event_Key_Down:
-		return handle_editor_key_down(e, s, fonts, cam, sel, tool, drag, is_playing, win_w, win_h, skip_history)
+		return handle_editor_key_down(
+			e,
+			s,
+			fonts,
+			cam,
+			sel,
+			tool,
+			drag,
+			is_playing,
+			win_w,
+			win_h,
+			skip_history,
+		)
 	case win.Event_Mouse_Down:
 		mx := f32(e.x)
 		my := f32(e.y)
@@ -73,10 +90,36 @@ handle_editor_event_core :: proc(
 		}
 		if e.button == .Left {
 			if my <= layer.TOOLBAR_H {
-				return handle_toolbar_click(mx, my, s, fonts, cam, sel, tool, drag, win_w, win_h, hist, skip_history)
+				return handle_toolbar_click(
+					mx,
+					my,
+					s,
+					fonts,
+					cam,
+					sel,
+					tool,
+					drag,
+					win_w,
+					win_h,
+					hist,
+					skip_history,
+				)
 			}
 			if my < win_h - layer.STATUS_H {
-				return handle_canvas_mouse_down(e, mx, my, s, fonts, cam, sel, tool, drag, win_w, win_h, skip_history)
+				return handle_canvas_mouse_down(
+					e,
+					mx,
+					my,
+					s,
+					fonts,
+					cam,
+					sel,
+					tool,
+					drag,
+					win_w,
+					win_h,
+					skip_history,
+				)
 			}
 		}
 	case win.Event_Mouse_Up:

@@ -149,12 +149,7 @@ history_capture :: proc(
 	mode: Edit_Mode,
 	sel_note: Selected_Note,
 ) -> History_Entry {
-	return History_Entry {
-		snapshot = clone_score(s),
-		sel      = sel,
-		mode     = mode,
-		sel_note = sel_note,
-	}
+	return History_Entry{snapshot = clone_score(s), sel = sel, mode = mode, sel_note = sel_note}
 }
 
 @(private = "file")
@@ -250,7 +245,10 @@ apply_history_entry :: proc(
 	restored := clone_score(&entry.snapshot)
 	restored.concert_pitch = keep_concert
 	restored.view_mode = keep_view
-	if keep_iso && len(restored.parts) > 1 && keep_active >= 0 && keep_active < len(restored.parts) {
+	if keep_iso &&
+	   len(restored.parts) > 1 &&
+	   keep_active >= 0 &&
+	   keep_active < len(restored.parts) {
 		restored.isolate_part = true
 		restored.active_part = keep_active
 	}
@@ -293,16 +291,12 @@ apply_history_entry :: proc(
 	else {
 		tool.mode = entry.mode
 		tool.sel_note = {}
-		sel^ = (tool.mode == .Select && same_view) ? clamp_restored_selection(s, entry.sel) : Selection{}
+		sel^ =
+			(tool.mode == .Select && same_view) ? clamp_restored_selection(s, entry.sel) : Selection{}
 	}
 }
 
-history_undo :: proc(
-	h: ^History,
-	s: ^Score,
-	sel: ^Selection,
-	tool: ^Editor_Tool,
-) -> bool {
+history_undo :: proc(h: ^History, s: ^Score, sel: ^Selection, tool: ^Editor_Tool) -> bool {
 	if h == nil {
 		return false
 	}
@@ -320,12 +314,7 @@ history_undo :: proc(
 	return true
 }
 
-history_redo :: proc(
-	h: ^History,
-	s: ^Score,
-	sel: ^Selection,
-	tool: ^Editor_Tool,
-) -> bool {
+history_redo :: proc(h: ^History, s: ^Score, sel: ^Selection, tool: ^Editor_Tool) -> bool {
 	if h == nil {
 		return false
 	}

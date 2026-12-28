@@ -80,7 +80,11 @@ voice_configure :: proc "contextless" (
 	v.part_id = part_id
 	v.pulse_duty = preset.pulse_duty > 0.0 ? preset.pulse_duty : 0.5
 
-	base_inc, mod_inc, ratio_live, has_unison := compute_mode_increments(preset, freq_hz, sample_rate)
+	base_inc, mod_inc, ratio_live, has_unison := compute_mode_increments(
+		preset,
+		freq_hz,
+		sample_rate,
+	)
 	v.phase_inc = base_inc
 	v.target_phase_inc = base_inc
 	v.glide_mul = 0.0
@@ -267,7 +271,10 @@ voice_release :: proc "contextless" (v: ^Voice, hard: bool = false) {
 }
 
 @(private = "file")
-synth_phase_mod :: proc "contextless" (v: ^Voice, pitch_mul, mod_contour, expr_bright: f32) -> f32 {
+synth_phase_mod :: proc "contextless" (
+	v: ^Voice,
+	pitch_mul, mod_contour, expr_bright: f32,
+) -> f32 {
 	mod_p := advance_phase(&v.mod_phase, v.mod_phase_inc * pitch_mul)
 	car_p := advance_phase(&v.phase, v.phase_inc * pitch_mul)
 	return pm_sample(car_p, mod_p, v.mod_index * mod_contour * expr_bright)
@@ -302,7 +309,10 @@ synth_vocal_formant :: proc "contextless" (v: ^Voice, pitch_mul, mod_contour: f3
 	p1 := advance_phase(&v.phase, v.phase_inc * pitch_mul)
 	p2 := advance_phase(&v.mod_phase, v.mod_phase_inc * pitch_mul)
 	openness := clamp(v.mod_index * mod_contour, 0.0, 1.2)
-	return 0.5 * (vocal_tract_sample(&v.tract, p1, openness) + vocal_tract_sample(&v.tract, p2, openness))
+	return(
+		0.5 *
+		(vocal_tract_sample(&v.tract, p1, openness) + vocal_tract_sample(&v.tract, p2, openness)) \
+	)
 }
 
 voice_step :: proc "contextless" (v: ^Voice, rng: ^u32) -> (left, right: f32) {

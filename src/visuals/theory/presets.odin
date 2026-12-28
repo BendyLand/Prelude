@@ -253,13 +253,19 @@ abbreviate_part_name :: proc(name: string, buf: []u8) -> string {
 			p^ += 1
 		}
 	}
-	if word_count == 2 && shared.equal_ci(words[0], "french") && shared.equal_ci(words[1], "horn") {
+	if word_count == 2 &&
+	   shared.equal_ci(words[0], "french") &&
+	   shared.equal_ci(words[1], "horn") {
 		push_str(buf, &pos, "Hn.")
 	}
-	else if word_count == 2 && shared.equal_ci(words[0], "double") && shared.equal_ci(words[1], "bass") {
+	else if word_count == 2 &&
+	   shared.equal_ci(words[0], "double") &&
+	   shared.equal_ci(words[1], "bass") {
 		push_str(buf, &pos, "Cb.")
 	}
-	else if word_count == 2 && shared.equal_ci(words[0], "cor") && shared.equal_ci(words[1], "anglais") {
+	else if word_count == 2 &&
+	   shared.equal_ci(words[0], "cor") &&
+	   shared.equal_ci(words[1], "anglais") {
 		push_str(buf, &pos, "E. Hn.")
 	}
 	else {

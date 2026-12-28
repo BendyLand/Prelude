@@ -154,7 +154,15 @@ main_loop :: proc(
 		}
 
 		if want_playhead_follow {
-			visuals.follow_playhead_camera(cam, s, &frame_layout, &fonts.music, playhead, win_w, win_h)
+			visuals.follow_playhead_camera(
+				cam,
+				s,
+				&frame_layout,
+				&fonts.music,
+				playhead,
+				win_w,
+				win_h,
+			)
 		}
 
 		win.set_text_input(scene.window, (wiz.active && wiz.focus != .None) || drag.popup.active)
@@ -235,7 +243,18 @@ main :: proc() {
 	}
 	drag := visuals.Drag_State{}
 	running := true
-	visuals.draw_scene_with_layout(&scene, &s, &init_layout, &fonts, cam, sel, tool, &wiz, drag, false)
+	visuals.draw_scene_with_layout(
+		&scene,
+		&s,
+		&init_layout,
+		&fonts,
+		cam,
+		sel,
+		tool,
+		&wiz,
+		drag,
+		false,
+	)
 	win.set_text_input(&w, wiz.active && wiz.focus != .None)
 	main_loop(&cam, &scene, &s, &fonts, &sel, &tool, &drag, &wiz, &hist, &aud, &running)
 }

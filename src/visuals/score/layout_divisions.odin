@@ -81,7 +81,15 @@ compute_measure_division_xs :: proc(
 			part := &s.parts[p_idx]
 			for &staff, st_idx in part.staves {
 				if cur_flat >= lo_s && cur_flat <= hi_s {
-					mf := compute_staff_measure_frame(s, layout, atlas, p_idx, st_idx, sys_idx, m_idx)
+					mf := compute_staff_measure_frame(
+						s,
+						layout,
+						atlas,
+						p_idx,
+						st_idx,
+						sys_idx,
+						m_idx,
+					)
 					if m_idx >= 0 && m_idx < len(staff.measures) {
 						sm := &staff.measures[m_idx]
 						for &voice in sm.voices {
@@ -114,7 +122,10 @@ compute_measure_division_xs :: proc(
 									)
 									has_start_at_b = true
 								}
-								cur_off = theory.rational_add(cur_off, voice.entries[e_idx].duration)
+								cur_off = theory.rational_add(
+									cur_off,
+									voice.entries[e_idx].duration,
+								)
 							}
 						}
 					}
@@ -150,11 +161,13 @@ compute_measure_division_xs :: proc(
 							}
 						}
 						else {
-							if dm.start_measure == m_idx && theory.rational_cmp(dm.start_beat, b) == 0 {
+							if dm.start_measure == m_idx &&
+							   theory.rational_cmp(dm.start_beat, b) == 0 {
 								start_min_left = min(start_min_left, dg.x0)
 								has_start_at_b = true
 							}
-							if dm.end_measure == m_idx && theory.rational_cmp(dm.end_beat, b) == 0 {
+							if dm.end_measure == m_idx &&
+							   theory.rational_cmp(dm.end_beat, b) == 0 {
 								end_max_right = max(end_max_right, dg.x1)
 								has_end_at_b = true
 							}
@@ -302,7 +315,17 @@ selection_system_x_span :: proc(
 	bx1, bw1 := measure_x_and_w(layout, ov_hi)
 	x0 = bx0
 	if ov_lo == m_lo && start_b.num > 0 {
-		x0 = measure_beat_to_division_x(s, layout, atlas, sys_idx, ov_lo, s_lo, s_hi, start_b, false)
+		x0 = measure_beat_to_division_x(
+			s,
+			layout,
+			atlas,
+			sys_idx,
+			ov_lo,
+			s_lo,
+			s_hi,
+			start_b,
+			false,
+		)
 	}
 	x1 = bx1 + bw1
 	end_cap := measure_effective_capacity(s, m_hi, s_lo, s_hi)
@@ -348,12 +371,13 @@ layout_target_metrics :: proc(
 				true,
 			)
 			return Layout_Target_Metrics {
-				cur_val     = 0.0,
-				default_val = 0.0,
-				min_val     = 0.0,
-				max_val     = 0.0,
-				world_pos   = {open_cx, bhy},
-			}, true
+					cur_val = 0.0,
+					default_val = 0.0,
+					min_val = 0.0,
+					max_val = 0.0,
+					world_pos = {open_cx, bhy},
+				},
+				true
 		}
 		if target.measure_idx < sys.start_measure || target.measure_idx >= sys.end_measure {
 			return {}, false
@@ -364,12 +388,13 @@ layout_target_metrics :: proc(
 		def_w :=
 			layout.view_mode == .Scroll ? layout.base_bar_w : max(space * 4.0, (layout.staff_w - sys.header_w) / bars_in_sys)
 		return Layout_Target_Metrics {
-			cur_val     = bar_w,
-			default_val = def_w,
-			min_val     = max(0.0, lo_x - bar_x),
-			max_val     = max(0.0, hi_x - bar_x),
-			world_pos   = {bar_x + bar_w, bhy},
-		}, true
+				cur_val = bar_w,
+				default_val = def_w,
+				min_val = max(0.0, lo_x - bar_x),
+				max_val = max(0.0, hi_x - bar_x),
+				world_pos = {bar_x + bar_w, bhy},
+			},
+			true
 	case .Note_Handle:
 		_, entry_ok := lookup_entry(
 			s,
@@ -437,7 +462,13 @@ layout_target_metrics :: proc(
 			beam_stems[:span_n],
 			beam_segs[:],
 		)
-		lo_x, hi_x := entry_drag_bounds(spans[:span_n], target.entry_idx, mf.notes_x0, mf.usable_w, space)
+		lo_x, hi_x := entry_drag_bounds(
+			spans[:span_n],
+			target.entry_idx,
+			mf.notes_x0,
+			mf.usable_w,
+			space,
+		)
 		used := theory.voice_duration_sum(voice.entries[:span_n])
 		effective_cap := theory.rational_cmp(used, mf.cap) > 0 ? used : mf.cap
 		cur_off := theory.Rational{0, 1}
@@ -457,12 +488,13 @@ layout_target_metrics :: proc(
 			beam_stems[target.entry_idx],
 		)
 		return Layout_Target_Metrics {
-			cur_val     = cx - mf.bar_x,
-			default_val = def_x - mf.bar_x,
-			min_val     = lo_x - mf.bar_x,
-			max_val     = hi_x - mf.bar_x,
-			world_pos   = {cx, hy},
-		}, true
+				cur_val = cx - mf.bar_x,
+				default_val = def_x - mf.bar_x,
+				min_val = lo_x - mf.bar_x,
+				max_val = hi_x - mf.bar_x,
+				world_pos = {cx, hy},
+			},
+			true
 	case .Dynamic_Point, .Dynamic_Start, .Dynamic_End, .Dynamic_Body:
 		dm_ptr, dm_ok := lookup_dynamic(s, target.part_idx, target.staff_idx, target.dynamic_idx)
 		if !dm_ok || target.sys_idx < 0 || target.sys_idx >= layout.system_count {
@@ -504,17 +536,18 @@ layout_target_metrics :: proc(
 		}
 		anchor_x := is_end ? dg.x1 : dg.x0
 		return Layout_Target_Metrics {
-			cur_val       = cur_dx_pt,
-			default_val   = 0.0,
-			min_val       = min_dx,
-			max_val       = max_dx,
-			has_y         = true,
-			cur_val_y     = cur_dy_pt,
-			default_val_y = 0.0,
-			min_val_y     = dg.min_y - dg.base_cy,
-			max_val_y     = dg.max_y - dg.base_cy,
-			world_pos     = {anchor_x, dg.handle_y},
-		}, true
+				cur_val = cur_dx_pt,
+				default_val = 0.0,
+				min_val = min_dx,
+				max_val = max_dx,
+				has_y = true,
+				cur_val_y = cur_dy_pt,
+				default_val_y = 0.0,
+				min_val_y = dg.min_y - dg.base_cy,
+				max_val_y = dg.max_y - dg.base_cy,
+				world_pos = {anchor_x, dg.handle_y},
+			},
+			true
 	case .Phrase_Start, .Phrase_End, .Phrase_Body:
 		pm_ptr, pm_ok := lookup_phrase(s, target.part_idx, target.staff_idx, target.phrase_idx)
 		if !pm_ok || target.sys_idx < 0 || target.sys_idx >= layout.system_count {
@@ -556,17 +589,18 @@ layout_target_metrics :: proc(
 		anchor_x := is_end ? pg.x1 : pg.x0
 		anchor_y := is_end ? pg.y1 : pg.y0
 		return Layout_Target_Metrics {
-			cur_val       = cur_dx_pt,
-			default_val   = 0.0,
-			min_val       = min_dx,
-			max_val       = max_dx,
-			has_y         = true,
-			cur_val_y     = cur_dy_pt,
-			default_val_y = 0.0,
-			min_val_y     = pg.min_y - base_y,
-			max_val_y     = pg.max_y - base_y,
-			world_pos     = {anchor_x, anchor_y},
-		}, true
+				cur_val = cur_dx_pt,
+				default_val = 0.0,
+				min_val = min_dx,
+				max_val = max_dx,
+				has_y = true,
+				cur_val_y = cur_dy_pt,
+				default_val_y = 0.0,
+				min_val_y = pg.min_y - base_y,
+				max_val_y = pg.max_y - base_y,
+				world_pos = {anchor_x, anchor_y},
+			},
+			true
 	}
 	return {}, false
 }

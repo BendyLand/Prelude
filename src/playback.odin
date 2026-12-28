@@ -33,10 +33,10 @@ compute_score_playhead :: proc(
 			beats := max(1, int(sb.cap.num))
 			beat_num := clamp(int(frac * f32(beats)) + 1, 1, beats)
 			return score.Playhead {
-				active      = true,
+				active = true,
 				measure_idx = sb.measure_idx,
-				beat_frac   = frac,
-				beat_num    = beat_num,
+				beat_frac = frac,
+				beat_num = beat_num,
 			}
 		}
 	}

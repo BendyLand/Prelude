@@ -97,7 +97,7 @@ evaluate_staff_note_dynamics :: proc(
 				}
 				if nt >= t1 - 0.01 &&
 				   (theory.dynamic_is_level(next_dm.kind) ||
-				    (is_cresc && (next_dm.kind == .FP || next_dm.kind == .SFZ))) {
+						   (is_cresc && (next_dm.kind == .FP || next_dm.kind == .SFZ))) {
 					cand := theory.dynamic_gain_mul(next_dm.kind)
 					if (is_cresc && cand > g0) || (!is_cresc && cand < g0) {
 						g1 = cand

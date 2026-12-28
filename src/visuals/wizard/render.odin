@@ -78,12 +78,7 @@ draw_wizard_text_input :: proc(
 	}
 }
 
-draw_wizard :: proc(
-	l: ^layer.Layer,
-	wiz: ^Wizard_State,
-	fonts: ^layer.Fonts,
-	win_w, win_h: f32,
-) {
+draw_wizard :: proc(l: ^layer.Layer, wiz: ^Wizard_State, fonts: ^layer.Fonts, win_w, win_h: f32) {
 	music_atlas := &fonts.music
 	text_atlas := &fonts.text
 	wl := compute_wizard_layout(win_w, win_h)
@@ -112,14 +107,7 @@ draw_wizard :: proc(
 		{0.95, 0.96, 0.99, 1.0},
 	)
 	mode_label := wiz.step == .Open_File ? "New Score" : "Open File..."
-	draw_wizard_button(
-		l,
-		text_atlas,
-		mode_label,
-		wl.btn_open_mode,
-		wiz.step == .Open_File,
-		false,
-	)
+	draw_wizard_button(l, text_atlas, mode_label, wl.btn_open_mode, wiz.step == .Open_File, false)
 	label_col := [4]f32{0.76, 0.79, 0.85, 1.0}
 	switch wiz.step {
 	case .Document:
@@ -227,7 +215,14 @@ draw_wizard :: proc(
 			ly := sy + 24.0 + f32(line_i) * 22.0
 			if ly + 6.0 < sy + sheet_h - 10.0 {
 				layer.draw_rect(l, sx + 12.0, ly, sheet_w - 24.0, 1.0, {0.35, 0.35, 0.38, 1.0})
-				layer.draw_rect(l, sx + 12.0, ly + 3.0, sheet_w - 24.0, 1.0, {0.35, 0.35, 0.38, 1.0})
+				layer.draw_rect(
+					l,
+					sx + 12.0,
+					ly + 3.0,
+					sheet_w - 24.0,
+					1.0,
+					{0.35, 0.35, 0.38, 1.0},
+				)
 			}
 		}
 	case .Instruments:
@@ -262,14 +257,7 @@ draw_wizard :: proc(
 			label_col,
 		)
 		@(static, rodata)
-		add_labels := [6]string{
-			"+ Treble",
-			"+ Bass",
-			"+ Alto",
-			"+ Tenor",
-			"+ Tr. 8vb",
-			"+ Grand",
-		}
+		add_labels := [6]string{"+ Treble", "+ Bass", "+ Alto", "+ Tenor", "+ Tr. 8vb", "+ Grand"}
 		for i in 0 ..< 6 {
 			draw_wizard_button(l, text_atlas, add_labels[i], wl.btn_add_part[i], false, false)
 		}
@@ -287,7 +275,8 @@ draw_wizard :: proc(
 		inst_idx := clamp(wiz.selected_inst_preset, 0, len(Instrument_Preset) - 1)
 		inst_spec := theory.instrument_preset_spec(Instrument_Preset(inst_idx))
 		dd_r := wl.inst_dropdown_btn
-		dd_bg := wiz.inst_dropdown_open ? [4]f32{0.10, 0.11, 0.14, 1.0} : [4]f32{0.12, 0.13, 0.16, 1.0}
+		dd_bg :=
+			wiz.inst_dropdown_open ? [4]f32{0.10, 0.11, 0.14, 1.0} : [4]f32{0.12, 0.13, 0.16, 1.0}
 		dd_border :=
 			wiz.inst_dropdown_open ? [4]f32{0.38, 0.62, 0.96, 1.0} : [4]f32{0.30, 0.33, 0.38, 1.0}
 		layer.draw_rect(l, dd_r, dd_bg)
@@ -677,10 +666,18 @@ draw_wizard :: proc(
 			layer.draw_rect(l, kp.x + 16.0, k_staff_y + f32(si) * k_space, kp.w - 32.0, 1.2, k_ink)
 		}
 		k_cur_x := kp.x + 24.0
-		layer.draw_clef(l, music_atlas, preview_clef, k_cur_x, k_staff_y + 0.6, k_space, k_em, k_ink)
+		layer.draw_clef(
+			l,
+			music_atlas,
+			preview_clef,
+			k_cur_x,
+			k_staff_y + 0.6,
+			k_space,
+			k_em,
+			k_ink,
+		)
 		k_cur_x +=
-			layer.glyph_advance(music_atlas, theory.clef_glyph(preview_clef), k_em) +
-			k_space * 0.9
+			layer.glyph_advance(music_atlas, theory.clef_glyph(preview_clef), k_em) + k_space * 0.9
 		if wiz.fifths != 0 {
 			layer.draw_key_sig(
 				l,
@@ -765,4 +762,3 @@ draw_wizard :: proc(
 	}
 	draw_wizard_button(l, text_atlas, next_label, wl.btn_next, false, next_primary)
 }
-

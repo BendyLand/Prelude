@@ -87,7 +87,7 @@ parse_dynamic_mark :: proc(tok: string) -> (dm: Dynamic_Mark, ok: bool) {
 	dy: f32 = 0.0
 	if len(rhs) > 3 && rhs[len(rhs) - 1] == ')' {
 		if lp := strings.index_byte(rhs, '('); lp > 0 {
-			inner := rhs[lp + 1 : len(rhs) - 1]
+			inner := rhs[lp + 1:len(rhs) - 1]
 			rhs = rhs[:lp]
 			c0 := strings.index_byte(inner, ',')
 			if c0 >= 0 {
@@ -132,29 +132,31 @@ parse_dynamic_mark :: proc(tok: string) -> (dm: Dynamic_Mark, ok: bool) {
 			eb = sb
 		}
 		return Dynamic_Mark {
-			kind          = kind,
-			start_measure = sm,
-			start_beat    = sb,
-			end_measure   = em,
-			end_beat      = eb,
-			start_dx      = start_dx,
-			end_dx        = end_dx,
-			dy            = dy,
-		}, true
+				kind = kind,
+				start_measure = sm,
+				start_beat = sb,
+				end_measure = em,
+				end_beat = eb,
+				start_dx = start_dx,
+				end_dx = end_dx,
+				dy = dy,
+			},
+			true
 	}
 	sm, sb, ok0 := parse_dynamic_anchor(loc)
 	if !ok0 {
 		return {}, false
 	}
 	return Dynamic_Mark {
-		kind          = kind,
-		start_measure = sm,
-		start_beat    = sb,
-		end_measure   = sm,
-		end_beat      = sb,
-		start_dx      = start_dx,
-		dy            = dy,
-	}, true
+			kind = kind,
+			start_measure = sm,
+			start_beat = sb,
+			end_measure = sm,
+			end_beat = sb,
+			start_dx = start_dx,
+			dy = dy,
+		},
+		true
 }
 
 write_phrase_mark :: proc(b: ^strings.Builder, pm: Phrase_Mark) {
@@ -188,7 +190,7 @@ parse_phrase_mark :: proc(tok: string) -> (pm: Phrase_Mark, ok: bool) {
 	work := tok
 	if len(work) > 3 && work[len(work) - 1] == ')' {
 		if lp := strings.last_index_byte(work, '('); lp > dots {
-			inner := work[lp + 1 : len(work) - 1]
+			inner := work[lp + 1:len(work) - 1]
 			work = work[:lp]
 			c0 := strings.index_byte(inner, ',')
 			if c0 >= 0 {
@@ -236,15 +238,16 @@ parse_phrase_mark :: proc(tok: string) -> (pm: Phrase_Mark, ok: bool) {
 		eb = sb
 	}
 	return Phrase_Mark {
-		kind          = kind,
-		start_measure = sm,
-		start_beat    = sb,
-		end_measure   = em,
-		end_beat      = eb,
-		start_dx      = start_dx,
-		end_dx        = end_dx,
-		dy            = dy,
-	}, true
+			kind = kind,
+			start_measure = sm,
+			start_beat = sb,
+			end_measure = em,
+			end_beat = eb,
+			start_dx = start_dx,
+			end_dx = end_dx,
+			dy = dy,
+		},
+		true
 }
 
 write_note :: proc(b: ^strings.Builder, n: Note) {
@@ -409,17 +412,13 @@ parse_bar :: proc(bar_text: string, voice: ^Voice) {
 	}
 }
 
-format_beat_range :: proc(
-	buf: []u8,
-	start_beat, end_beat, time_sig: Rational,
-) -> string {
+format_beat_range :: proc(buf: []u8, start_beat, end_beat, time_sig: Rational) -> string {
 	sb := rational_reduce(start_beat)
 	eb := rational_reduce(end_beat)
 	den := time_sig.den > 0 ? time_sig.den : 4
 	s_den := max(i32(1), sb.den)
 	e_den := max(i32(1), eb.den)
-	if (i64(sb.num) * i64(den)) % i64(s_den) == 0 &&
-	   (i64(eb.num) * i64(den)) % i64(e_den) == 0 {
+	if (i64(sb.num) * i64(den)) % i64(s_den) == 0 && (i64(eb.num) * i64(den)) % i64(e_den) == 0 {
 		b0 := int((i64(sb.num) * i64(den)) / i64(s_den)) + 1
 		b1 := int((i64(eb.num) * i64(den)) / i64(e_den))
 		if b1 <= b0 {

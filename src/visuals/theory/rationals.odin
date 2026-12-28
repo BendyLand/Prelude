@@ -155,13 +155,7 @@ rational_sub :: proc(a, b: Rational) -> Rational {
 	return rational_add(a, {-b.num, b.den})
 }
 
-largest_standard_dur_le :: proc(
-	rem: Rational,
-	allow_dotted: bool = false,
-) -> (
-	Rational,
-	bool,
-) {
+largest_standard_dur_le :: proc(rem: Rational, allow_dotted: bool = false) -> (Rational, bool) {
 	if allow_dotted {
 		@(static, rodata)
 		dotted_and_plain := [12]Rational {

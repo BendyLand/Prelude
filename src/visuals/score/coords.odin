@@ -176,7 +176,13 @@ measure_x_and_w :: proc(layout: ^Score_Layout, m_idx: int) -> (bar_x, bar_w: f32
 	return 0.0, layout.space * 4.0
 }
 
-find_system_index_for_measure :: proc(layout: ^Score_Layout, m_idx: int) -> (sys_idx: int, ok: bool) {
+find_system_index_for_measure :: proc(
+	layout: ^Score_Layout,
+	m_idx: int,
+) -> (
+	sys_idx: int,
+	ok: bool,
+) {
 	for i in 0 ..< layout.system_count {
 		sys := layout.systems[i]
 		if m_idx >= sys.start_measure && m_idx < sys.end_measure {

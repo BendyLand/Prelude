@@ -13,7 +13,16 @@ draw_barline_icon :: proc(
 	}
 	if style == .Invisible {
 		faint := [4]f32{color.r, color.g, color.b, color.a * 0.42}
-		draw_dashed_vline(l, cx - 0.6, top_y, 1.2, h, max(1.6, h * 0.16), max(1.6, h * 0.18), faint)
+		draw_dashed_vline(
+			l,
+			cx - 0.6,
+			top_y,
+			1.2,
+			h,
+			max(1.6, h * 0.16),
+			max(1.6, h * 0.18),
+			faint,
+		)
 		return
 	}
 	unit := max(2.8, h * 0.24)
@@ -145,23 +154,42 @@ draw_articulation_icon :: proc(
 	note_cy := r.y + r.h * 0.70
 	head_em: f32 = 14.5
 	head_w := max(4.2, glyph_advance(music_atlas, theory.SMUFL_NOTEHEAD_BLACK, head_em))
-	draw_glyph_centered(l, music_atlas, theory.SMUFL_NOTEHEAD_BLACK, cx, note_cy, head_em, note_col)
+	draw_glyph_centered(
+		l,
+		music_atlas,
+		theory.SMUFL_NOTEHEAD_BLACK,
+		cx,
+		note_cy,
+		head_em,
+		note_col,
+	)
 	draw_rect(l, cx - head_w * 0.5, note_cy, 1.1, r.y + r.h - 3.5 - note_cy, note_col)
 }
 
-draw_tie_icon :: proc(
-	l: ^Layer,
-	music_atlas: ^Glyph_Atlas,
-	r: Rect,
-	color: [4]f32,
-) {
+draw_tie_icon :: proc(l: ^Layer, music_atlas: ^Glyph_Atlas, r: Rect, color: [4]f32) {
 	cx := r.x + r.w * 0.5
 	note_y := r.y + r.h * 0.44
 	head_em: f32 = 12.0
 	note_col := [4]f32{color.r, color.g, color.b, color.a * 0.88}
 	dx: f32 = 6.2
-	draw_glyph_centered(l, music_atlas, theory.SMUFL_NOTEHEAD_BLACK, cx - dx, note_y, head_em, note_col)
-	draw_glyph_centered(l, music_atlas, theory.SMUFL_NOTEHEAD_BLACK, cx + dx, note_y, head_em, note_col)
+	draw_glyph_centered(
+		l,
+		music_atlas,
+		theory.SMUFL_NOTEHEAD_BLACK,
+		cx - dx,
+		note_y,
+		head_em,
+		note_col,
+	)
+	draw_glyph_centered(
+		l,
+		music_atlas,
+		theory.SMUFL_NOTEHEAD_BLACK,
+		cx + dx,
+		note_y,
+		head_em,
+		note_col,
+	)
 	draw_curved_ribbon(
 		l,
 		cx - dx + 0.8,

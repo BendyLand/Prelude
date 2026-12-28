@@ -73,10 +73,10 @@ draw_scene_with_layout :: proc(
 		score.draw_selected_note_overlay(overlay, s, layout, &fonts.music, tool.sel_note)
 	}
 	else if !wiz_open &&
-	        tool.mode == .Erase &&
-	        !drag.panning &&
-	        !on_scrollbar &&
-	        !drag.popup.active {
+	   tool.mode == .Erase &&
+	   !drag.panning &&
+	   !on_scrollbar &&
+	   !drag.popup.active {
 		if mouse.y > layer.TOOLBAR_H && mouse.y < win_h - layer.STATUS_H {
 			world_mouse := layer.screen_to_world(cam, win_w, win_h, mouse)
 			etarget := score.resolve_erase_target(s, layout, &fonts.music, world_mouse)
@@ -96,21 +96,14 @@ draw_scene_with_layout :: proc(
 				tool.accidental,
 				world_mouse,
 			)
-			score.draw_note_cursor(
-				overlay,
-				layout,
-				&fonts.music,
-				tool,
-				target,
-				world_mouse,
-			)
+			score.draw_note_cursor(overlay, layout, &fonts.music, tool, target, world_mouse)
 		}
 	}
 	else if !wiz_open &&
-	        tool.mode == .Dynamics &&
-	        !drag.panning &&
-	        !on_scrollbar &&
-	        !drag.popup.active {
+	   tool.mode == .Dynamics &&
+	   !drag.panning &&
+	   !on_scrollbar &&
+	   !drag.popup.active {
 		if mouse.y > layer.TOOLBAR_H && mouse.y < win_h - layer.STATUS_H {
 			world_mouse := layer.screen_to_world(cam, win_w, win_h, mouse)
 			act_dyn := tool.dyn_kind != .None ? tool.dyn_kind : .MF
@@ -134,10 +127,10 @@ draw_scene_with_layout :: proc(
 		}
 	}
 	else if !wiz_open &&
-	        tool.mode == .Articulation &&
-	        !drag.panning &&
-	        !on_scrollbar &&
-	        !drag.popup.active {
+	   tool.mode == .Articulation &&
+	   !drag.panning &&
+	   !on_scrollbar &&
+	   !drag.popup.active {
 		if mouse.y > layer.TOOLBAR_H && mouse.y < win_h - layer.STATUS_H {
 			world_mouse := layer.screen_to_world(cam, win_w, win_h, mouse)
 			act_art := tool.artic_kind != .None ? tool.artic_kind : .Accent
@@ -153,10 +146,10 @@ draw_scene_with_layout :: proc(
 		}
 	}
 	else if !wiz_open &&
-	        tool.mode == .Phrase &&
-	        !drag.panning &&
-	        !on_scrollbar &&
-	        !drag.popup.active {
+	   tool.mode == .Phrase &&
+	   !drag.panning &&
+	   !on_scrollbar &&
+	   !drag.popup.active {
 		if mouse.y > layer.TOOLBAR_H && mouse.y < win_h - layer.STATUS_H {
 			world_mouse := layer.screen_to_world(cam, win_w, win_h, mouse)
 			act_phr := tool.phrase_kind != .None ? tool.phrase_kind : .Slur
@@ -235,18 +228,7 @@ draw_scene_with_layout :: proc(
 		phrase_picker_open,
 		tempo_popup_open,
 	)
-	draw_status_bar(
-		ui_layer,
-		s,
-		layout,
-		fonts,
-		tool,
-		sel,
-		is_playing,
-		playhead,
-		win_w,
-		win_h,
-	)
+	draw_status_bar(ui_layer, s, layout, fonts, tool, sel, is_playing, playhead, win_w, win_h)
 
 	pushed_popup := false
 	if !wiz_open && drag.popup.active {
@@ -254,14 +236,7 @@ draw_scene_with_layout :: proc(
 		anchor_screen :=
 			popup_copy.anchor_in_screen ? popup_copy.anchor_pos : layer.world_to_screen(cam, win_w, win_h, popup_copy.anchor_pos)
 		win.scene_push(scene, .Screen)
-		draw_layout_popup(
-			win.scene_peek(scene),
-			&popup_copy,
-			fonts,
-			anchor_screen,
-			win_w,
-			win_h,
-		)
+		draw_layout_popup(win.scene_peek(scene), &popup_copy, fonts, anchor_screen, win_w, win_h)
 		pushed_popup = true
 	}
 

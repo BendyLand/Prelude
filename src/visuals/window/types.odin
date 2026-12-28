@@ -3,9 +3,9 @@ package window
 import "../layer"
 import sdl "vendor:sdl2"
 
-MIN_WIDTH     :: 320
-MIN_HEIGHT    :: 240
-TARGET_WIDTH  :: 800
+MIN_WIDTH :: 320
+MIN_HEIGHT :: 240
+TARGET_WIDTH :: 800
 TARGET_HEIGHT :: 900
 
 Key :: enum {

@@ -185,11 +185,7 @@ transpose_pitch :: proc(p: Pitch, diatonic_delta, chromatic_delta: int) -> Pitch
 		raw_alter = dst_midi - ((oct + 1) * 12 + STEP_SEMITONES[step])
 	}
 
-	return Pitch {
-		step   = step,
-		octave = i8(oct),
-		alter  = i8(clamp(raw_alter, -2, 2)),
-	}
+	return Pitch{step = step, octave = i8(oct), alter = i8(clamp(raw_alter, -2, 2))}
 }
 
 bar_accidentals_init :: proc(key_sig: i8) -> Bar_Accidental_State {

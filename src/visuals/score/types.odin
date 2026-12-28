@@ -3,15 +3,15 @@ package score
 import "../layer"
 import "../theory"
 
-FORMAT_VERSION          :: 2
+FORMAT_VERSION :: 2
 DEFAULT_BARS_PER_SYSTEM :: 4
-MAX_PARTS               :: 16
-MAX_SYSTEMS             :: 64
-MAX_MEASURES            :: 256
-MAX_VOICE_ENTRIES       :: 128
-MAX_BEAM_SEGMENTS       :: 256
-MAX_MEASURE_DIVISIONS   :: 128
-MAX_HISTORY_STEPS       :: 128
+MAX_PARTS :: 16
+MAX_SYSTEMS :: 64
+MAX_MEASURES :: 256
+MAX_VOICE_ENTRIES :: 128
+MAX_BEAM_SEGMENTS :: 256
+MAX_MEASURE_DIVISIONS :: 128
+MAX_HISTORY_STEPS :: 128
 
 // ---------------------------------------------------------------------------
 // Enums (zero struct dependencies)
@@ -205,7 +205,7 @@ Phrase_Note_Anchor :: struct {
 }
 
 MAX_PHRASE_PORT_SEGS :: 32
-MAX_PHRASE_ANCHORS   :: 96
+MAX_PHRASE_ANCHORS :: 96
 
 Phrase_Sys_Geometry :: struct {
 	visible:       bool,
@@ -259,10 +259,10 @@ Erase_Target :: struct {
 
 Selection :: struct {
 	active:        bool,
-	start_staff:   int,             // flat staff index across all parts (inclusive)
-	end_staff:     int,             // inclusive
-	start_measure: int,             // inclusive
-	end_measure:   int,             // inclusive
+	start_staff:   int, // flat staff index across all parts (inclusive)
+	end_staff:     int, // inclusive
+	start_measure: int, // inclusive
+	end_measure:   int, // inclusive
 	start_beat:    theory.Rational, // inclusive beat offset within start_measure
 	end_beat:      theory.Rational, // exclusive beat offset within end_measure (<= 0 defaults to full end_measure)
 }

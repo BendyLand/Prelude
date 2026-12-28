@@ -67,11 +67,7 @@ selection_is_submeasure :: proc(s: ^Score, sel: Selection) -> bool {
 }
 
 @(private = "file")
-insert_division_beat :: proc(
-	beats: []theory.Rational,
-	cnt: ^int,
-	raw_b, cap: theory.Rational,
-) {
+insert_division_beat :: proc(beats: []theory.Rational, cnt: ^int, raw_b, cap: theory.Rational) {
 	b := theory.rational_reduce(raw_b)
 	if b.num < 0 || b.den <= 0 || theory.rational_cmp(b, cap) > 0 {
 		return
@@ -159,13 +155,13 @@ select_all_measures :: proc(s: ^Score) -> Selection {
 		return {}
 	}
 	return Selection {
-		active        = true,
-		start_staff   = 0,
-		end_staff     = staves - 1,
+		active = true,
+		start_staff = 0,
+		end_staff = staves - 1,
 		start_measure = 0,
-		end_measure   = bars - 1,
-		start_beat    = {0, 1},
-		end_beat      = measure_effective_capacity(s, bars - 1, 0, staves - 1),
+		end_measure = bars - 1,
+		start_beat = {0, 1},
+		end_beat = measure_effective_capacity(s, bars - 1, 0, staves - 1),
 	}
 }
 
@@ -191,13 +187,13 @@ union_selections :: proc(s: ^Score, a, b: Selection) -> Selection {
 		end_b = b_eb
 	}
 	return Selection {
-		active        = true,
-		start_staff   = min(a.start_staff, b.start_staff),
-		end_staff     = max(a.end_staff, b.end_staff),
+		active = true,
+		start_staff = min(a.start_staff, b.start_staff),
+		end_staff = max(a.end_staff, b.end_staff),
 		start_measure = start_m,
-		end_measure   = end_m,
-		start_beat    = start_b,
-		end_beat      = end_b,
+		end_measure = end_m,
+		start_beat = start_b,
+		end_beat = end_b,
 	}
 }
 
@@ -275,12 +271,12 @@ dynamic_overlaps_range :: proc(
 	if !theory.dynamic_is_spanner(dm.kind) {
 		return(
 			compare_dynamic_pos(dm.start_measure, dm.start_beat, m_lo, start_b) >= 0 &&
-			compare_dynamic_pos(dm.start_measure, dm.start_beat, m_hi, end_b) < 0
+			compare_dynamic_pos(dm.start_measure, dm.start_beat, m_hi, end_b) < 0 \
 		)
 	}
 	return(
 		compare_dynamic_pos(dm.end_measure, dm.end_beat, m_lo, start_b) > 0 &&
-		compare_dynamic_pos(dm.start_measure, dm.start_beat, m_hi, end_b) < 0
+		compare_dynamic_pos(dm.start_measure, dm.start_beat, m_hi, end_b) < 0 \
 	)
 }
 
@@ -322,7 +318,7 @@ phrase_overlaps_range :: proc(
 ) -> bool {
 	return(
 		compare_dynamic_pos(pm.end_measure, pm.end_beat, m_lo, start_b) >= 0 &&
-		compare_dynamic_pos(pm.start_measure, pm.start_beat, m_hi, end_b) < 0
+		compare_dynamic_pos(pm.start_measure, pm.start_beat, m_hi, end_b) < 0 \
 	)
 }
 

@@ -265,11 +265,7 @@ system_opening_barline :: proc(s: ^Score, sys_start_m: int) -> (theory.Barline_S
 	return .Single_Thin, false
 }
 
-effective_right_barline :: proc(
-	s: ^Score,
-	m_idx: int,
-	is_sys_end: bool,
-) -> theory.Barline_Style {
+effective_right_barline :: proc(s: ^Score, m_idx: int, is_sys_end: bool) -> theory.Barline_Style {
 	raw := barline_style_at(s, m_idx)
 	if is_sys_end && m_idx + 1 < measure_count(s) {
 		if raw == .Repeat_Start {
@@ -380,13 +376,7 @@ selected_note_info :: proc(
 		sm.meta.key_sig,
 		!s.concert_pitch,
 	)
-	bar_acc := theory.accidental_state_before(
-		written_key,
-		entries,
-		sn.entry_idx,
-		d_to_w,
-		c_to_w,
-	)
+	bar_acc := theory.accidental_state_before(written_key, entries, sn.entry_idx, d_to_w, c_to_w)
 	wp := theory.transpose_pitch(note_ptr.pitch, d_to_w, c_to_w)
 	oct := clamp(int(wp.octave), 0, len(bar_acc.active) - 1)
 	act := bar_acc.active[oct][wp.step]
@@ -414,12 +404,7 @@ selected_note_articulation :: proc(s: ^Score, sn: Selected_Note) -> theory.Artic
 	return .None
 }
 
-selected_note_tie_state :: proc(
-	s: ^Score,
-	sn: Selected_Note,
-) -> (
-	tie_start, tie_end: bool,
-) {
+selected_note_tie_state :: proc(s: ^Score, sn: Selected_Note) -> (tie_start, tie_end: bool) {
 	if !sn.active {
 		return false, false
 	}
@@ -437,12 +422,7 @@ selected_note_tie_state :: proc(
 	return false, false
 }
 
-compare_dynamic_pos :: proc(
-	m0: int,
-	b0: theory.Rational,
-	m1: int,
-	b1: theory.Rational,
-) -> int {
+compare_dynamic_pos :: proc(m0: int, b0: theory.Rational, m1: int, b1: theory.Rational) -> int {
 	if m0 < m1 {
 		return -1
 	}
@@ -544,12 +524,13 @@ resolve_phrase_drag_mark :: proc(
 		}
 	}
 	return theory.Phrase_Mark {
-		kind          = kind,
-		start_measure = a.measure_idx,
-		start_beat    = a.beat,
-		end_measure   = end_m,
-		end_beat      = end_b,
-	}, true
+			kind = kind,
+			start_measure = a.measure_idx,
+			start_beat = a.beat,
+			end_measure = end_m,
+			end_beat = end_b,
+		},
+		true
 }
 
 sort_staff_phrases :: proc(marks: []theory.Phrase_Mark) {
@@ -566,12 +547,13 @@ sort_staff_phrases :: proc(marks: []theory.Phrase_Mark) {
 			)
 			if cmp < 0 ||
 			   (cmp == 0 &&
-				   compare_dynamic_pos(
-					   prev.end_measure,
-					   prev.end_beat,
-					   cur.end_measure,
-					   cur.end_beat,
-				   ) <= 0) {
+					   compare_dynamic_pos(
+						   prev.end_measure,
+						   prev.end_beat,
+						   cur.end_measure,
+						   cur.end_beat,
+					   ) <=
+						   0) {
 				break
 			}
 			marks[j + 1] = marks[j]
@@ -724,12 +706,13 @@ resolve_dynamic_drag_mark :: proc(
 	}
 	if !theory.dynamic_is_spanner(kind) {
 		return theory.Dynamic_Mark {
-			kind          = kind,
-			start_measure = dd.start.measure_idx,
-			start_beat    = dd.start.beat,
-			end_measure   = dd.start.measure_idx,
-			end_beat      = dd.start.beat,
-		}, true
+				kind = kind,
+				start_measure = dd.start.measure_idx,
+				start_beat = dd.start.beat,
+				end_measure = dd.start.measure_idx,
+				end_beat = dd.start.beat,
+			},
+			true
 	}
 
 	a := dd.start
@@ -747,12 +730,13 @@ resolve_dynamic_drag_mark :: proc(
 		}
 	}
 	return theory.Dynamic_Mark {
-		kind          = kind,
-		start_measure = a.measure_idx,
-		start_beat    = a.beat,
-		end_measure   = end_m,
-		end_beat      = end_b,
-	}, true
+			kind = kind,
+			start_measure = a.measure_idx,
+			start_beat = a.beat,
+			end_measure = end_m,
+			end_beat = end_b,
+		},
+		true
 }
 
 sort_staff_dynamics :: proc(marks: []theory.Dynamic_Mark) {
@@ -768,10 +752,13 @@ sort_staff_dynamics :: proc(marks: []theory.Dynamic_Mark) {
 				cur.start_beat,
 			)
 			if cmp < 0 ||
-			   (cmp == 0 && !theory.dynamic_is_spanner(prev.kind) && theory.dynamic_is_spanner(cur.kind)) {
+			   (cmp == 0 &&
+					   !theory.dynamic_is_spanner(prev.kind) &&
+					   theory.dynamic_is_spanner(cur.kind)) {
 				break
 			}
-			if cmp == 0 && theory.dynamic_is_spanner(prev.kind) == theory.dynamic_is_spanner(cur.kind) {
+			if cmp == 0 &&
+			   theory.dynamic_is_spanner(prev.kind) == theory.dynamic_is_spanner(cur.kind) {
 				break
 			}
 			marks[j + 1] = marks[j]

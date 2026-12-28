@@ -39,9 +39,21 @@ upsert_staff_dynamic :: proc(
 				continue
 			}
 			ends_before :=
-				compare_dynamic_pos(ex.end_measure, ex.end_beat, dm.start_measure, dm.start_beat) <= 0
+				compare_dynamic_pos(
+					ex.end_measure,
+					ex.end_beat,
+					dm.start_measure,
+					dm.start_beat,
+				) <=
+				0
 			starts_after :=
-				compare_dynamic_pos(ex.start_measure, ex.start_beat, dm.end_measure, dm.end_beat) >= 0
+				compare_dynamic_pos(
+					ex.start_measure,
+					ex.start_beat,
+					dm.end_measure,
+					dm.end_beat,
+				) >=
+				0
 			if !ends_before && !starts_after {
 				ordered_remove(&staff.dynamics, i)
 			}
@@ -83,11 +95,7 @@ clear_selection_dynamics :: proc(s: ^Score, sel: Selection) -> bool {
 	return changed
 }
 
-apply_selection_dynamic :: proc(
-	s: ^Score,
-	sel: Selection,
-	kind: theory.Dynamic_Kind,
-) -> bool {
+apply_selection_dynamic :: proc(s: ^Score, sel: Selection, kind: theory.Dynamic_Kind) -> bool {
 	if !sel.active {
 		return false
 	}
@@ -137,12 +145,7 @@ begin_dynamic_drag :: proc(target: Dynamic_Target) -> Dynamic_Drag {
 	if !target.valid {
 		return {}
 	}
-	return Dynamic_Drag {
-		active = true,
-		start  = target,
-		cur    = target,
-		moved  = false,
-	}
+	return Dynamic_Drag{active = true, start = target, cur = target, moved = false}
 }
 
 update_dynamic_drag :: proc(dd: ^Dynamic_Drag, target: Dynamic_Target) -> bool {
@@ -172,11 +175,7 @@ cancel_dynamic_drag :: proc(dd: ^Dynamic_Drag) -> bool {
 	return true
 }
 
-finish_dynamic_drag :: proc(
-	s: ^Score,
-	dd: ^Dynamic_Drag,
-	kind: theory.Dynamic_Kind,
-) -> bool {
+finish_dynamic_drag :: proc(s: ^Score, dd: ^Dynamic_Drag, kind: theory.Dynamic_Kind) -> bool {
 	if !dd.active {
 		return false
 	}
@@ -286,11 +285,7 @@ clear_selection_phrases :: proc(s: ^Score, sel: Selection) -> bool {
 	return changed
 }
 
-apply_selection_phrase :: proc(
-	s: ^Score,
-	sel: Selection,
-	kind: theory.Phrase_Kind,
-) -> bool {
+apply_selection_phrase :: proc(s: ^Score, sel: Selection, kind: theory.Phrase_Kind) -> bool {
 	if !sel.active {
 		return false
 	}
@@ -360,12 +355,7 @@ begin_phrase_drag :: proc(target: Phrase_Target) -> Phrase_Drag {
 	if !target.valid {
 		return {}
 	}
-	return Phrase_Drag {
-		active = true,
-		start  = target,
-		cur    = target,
-		moved  = false,
-	}
+	return Phrase_Drag{active = true, start = target, cur = target, moved = false}
 }
 
 update_phrase_drag :: proc(pd: ^Phrase_Drag, target: Phrase_Target) -> bool {
@@ -395,11 +385,7 @@ cancel_phrase_drag :: proc(pd: ^Phrase_Drag) -> bool {
 	return true
 }
 
-finish_phrase_drag :: proc(
-	s: ^Score,
-	pd: ^Phrase_Drag,
-	kind: theory.Phrase_Kind,
-) -> bool {
+finish_phrase_drag :: proc(s: ^Score, pd: ^Phrase_Drag, kind: theory.Phrase_Kind) -> bool {
 	if !pd.active {
 		return false
 	}

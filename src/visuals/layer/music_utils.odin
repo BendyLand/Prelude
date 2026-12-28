@@ -98,7 +98,8 @@ articulation_placement :: proc(
 		g, has_metrics = atlas.glyphs[cp_val]
 	}
 	has_box := has_metrics && g.x1 > g.x0 && g.y1 > g.y0
-	est_h := has_box ? ((g.y1 - g.y0) * em_size) : (theory.articulation_always_outside_staff(kind) ? space * 1.15 : space * 0.45)
+	est_h :=
+		has_box ? ((g.y1 - g.y0) * em_size) : (theory.articulation_always_outside_staff(kind) ? space * 1.15 : space * 0.45)
 
 	if has_box {
 		ox = cx - (g.x0 + g.x1) * 0.5 * em_size

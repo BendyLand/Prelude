@@ -3,7 +3,11 @@ package audio_dsp
 import "core:math"
 
 @(private = "file")
-body_band_set :: proc "contextless" (b: ^Body_Band, freq_hz, k, sample_rate: f32, reset_state: bool) {
+body_band_set :: proc "contextless" (
+	b: ^Body_Band,
+	freq_hz, k, sample_rate: f32,
+	reset_state: bool,
+) {
 	if reset_state {
 		b.ic1eq = 0.0
 		b.ic2eq = 0.0

@@ -474,7 +474,14 @@ wizard_click :: proc(
 		if layer.rect_contains(wl.btn_add_inst, mx, my) {
 			inst_idx := clamp(wiz.selected_inst_preset, 0, len(Instrument_Preset) - 1)
 			inst := theory.instrument_preset_spec(Instrument_Preset(inst_idx))
-			if wizard_add_part(wiz, inst.name, inst.clef, inst.is_grand, inst.transpose, inst.sound) {
+			if wizard_add_part(
+				wiz,
+				inst.name,
+				inst.clef,
+				inst.is_grand,
+				inst.transpose,
+				inst.sound,
+			) {
 				return .Redraw
 			}
 		}
@@ -547,7 +554,9 @@ wizard_click :: proc(
 			preset_count :: len(theory.Transposition_Preset)
 			if layer.rect_contains(wl.btn_part_trans_prev, mx, my) {
 				cur := int(sel_part.transpose)
-				sel_part.transpose = theory.Transposition_Preset((cur - 1 + preset_count) %% preset_count)
+				sel_part.transpose = theory.Transposition_Preset(
+					(cur - 1 + preset_count) %% preset_count,
+				)
 				return .Redraw
 			}
 			if layer.rect_contains(wl.btn_part_trans_next, mx, my) {
@@ -635,4 +644,3 @@ wizard_click :: proc(
 	}
 	return .None
 }
-

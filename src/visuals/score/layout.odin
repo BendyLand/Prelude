@@ -156,7 +156,10 @@ staff_measure_notes_bounds :: proc(
 	if m_idx > sys_start_m && m_idx < len(staff.measures) {
 		sm := &staff.measures[m_idx]
 		prev_meta := staff.measures[m_idx - 1].meta
-		tr := theory.Transposition{diatonic = tr_diatonic, chromatic = tr_chromatic}
+		tr := theory.Transposition {
+			diatonic  = tr_diatonic,
+			chromatic = tr_chromatic,
+		}
 		_, _, cur_key := theory.effective_transposition(tr, sm.meta.key_sig, display_transposed)
 		_, _, prev_key := theory.effective_transposition(tr, prev_meta.key_sig, display_transposed)
 		key_changed := cur_key != prev_key
@@ -170,13 +173,9 @@ staff_measure_notes_bounds :: proc(
 				layer.measure_time_num(atlas, ts.den, em_size),
 			)
 		}
-		notes_x0 = (bar_x + left_inset) + mid_measure_sig_width(
-			space,
-			ts_w,
-			key_changed,
-			int(cur_key),
-			time_changed,
-		)
+		notes_x0 =
+			(bar_x + left_inset) +
+			mid_measure_sig_width(space, ts_w, key_changed, int(cur_key), time_changed)
 	}
 	usable_w = max(space * 2.0, (bar_x + bar_w - right_inset) - notes_x0)
 	return notes_x0, usable_w
@@ -229,14 +228,7 @@ compute_voice_entry_spans :: proc(
 				if st < min_step {min_step = st}
 				if st > max_step {max_step = st}
 			}
-			stem_up, _, _, _, _ := layer.stem_geometry(
-				min_step,
-				max_step,
-				0.0,
-				head_w,
-				0.0,
-				space,
-			)
+			stem_up, _, _, _, _ := layer.stem_geometry(min_step, max_step, 0.0, head_w, 0.0, space)
 			if stem_up && beam_groups[i] < 0 {
 				if _, has_flag := theory.flag_glyph(kind, true); has_flag {
 					r_ext = max(r_ext, head_w * 0.5 + space * 0.75)
@@ -471,9 +463,27 @@ compute_voice_beams :: proc(
 		if p_x1 > p_x0 + 0.1 && seg_cnt < len(out_segments) {
 			out_segments[seg_cnt] = Beam_Segment {
 				x0    = p_x0,
-				y0    = level_top_y(p_x0, stem_x[0], y0_outer, slope_per_pt, stem_up, 1, beam_thick, beam_stride),
+				y0    = level_top_y(
+					p_x0,
+					stem_x[0],
+					y0_outer,
+					slope_per_pt,
+					stem_up,
+					1,
+					beam_thick,
+					beam_stride,
+				),
 				x1    = p_x1,
-				y1    = level_top_y(p_x1, stem_x[0], y0_outer, slope_per_pt, stem_up, 1, beam_thick, beam_stride),
+				y1    = level_top_y(
+					p_x1,
+					stem_x[0],
+					y0_outer,
+					slope_per_pt,
+					stem_up,
+					1,
+					beam_thick,
+					beam_stride,
+				),
 				thick = beam_thick,
 			}
 			seg_cnt += 1
@@ -499,9 +509,27 @@ compute_voice_beams :: proc(
 					if bx1 > bx0 + 0.1 && seg_cnt < len(out_segments) {
 						out_segments[seg_cnt] = Beam_Segment {
 							x0    = bx0,
-							y0    = level_top_y(bx0, stem_x[0], y0_outer, slope_per_pt, stem_up, level, beam_thick, beam_stride),
+							y0    = level_top_y(
+								bx0,
+								stem_x[0],
+								y0_outer,
+								slope_per_pt,
+								stem_up,
+								level,
+								beam_thick,
+								beam_stride,
+							),
 							x1    = bx1,
-							y1    = level_top_y(bx1, stem_x[0], y0_outer, slope_per_pt, stem_up, level, beam_thick, beam_stride),
+							y1    = level_top_y(
+								bx1,
+								stem_x[0],
+								y0_outer,
+								slope_per_pt,
+								stem_up,
+								level,
+								beam_thick,
+								beam_stride,
+							),
 							thick = beam_thick,
 						}
 						seg_cnt += 1
@@ -517,13 +545,15 @@ compute_voice_beams :: proc(
 					)
 					bx0, bx1: f32
 					if points_right {
-						gap := (k + 1 < m) ? max(space * 0.5, stem_x[k + 1] - stem_x[k]) : space * 2.4
+						gap :=
+							(k + 1 < m) ? max(space * 0.5, stem_x[k + 1] - stem_x[k]) : space * 2.4
 						stub_w := min(space * 1.15, gap * 0.46)
 						bx0 = stem_x[k]
 						bx1 = stem_x[k] + stem_thick + stub_w
 					}
 					else {
-						gap := (k > 0) ? max(space * 0.5, stem_x[k] - (stem_x[k - 1] + stem_thick)) : space * 2.4
+						gap :=
+							(k > 0) ? max(space * 0.5, stem_x[k] - (stem_x[k - 1] + stem_thick)) : space * 2.4
 						stub_w := min(space * 1.15, gap * 0.46)
 						bx0 = stem_x[k] - stub_w
 						bx1 = stem_x[k] + stem_thick
@@ -531,9 +561,27 @@ compute_voice_beams :: proc(
 					if bx1 > bx0 + 0.1 && seg_cnt < len(out_segments) {
 						out_segments[seg_cnt] = Beam_Segment {
 							x0    = bx0,
-							y0    = level_top_y(bx0, stem_x[0], y0_outer, slope_per_pt, stem_up, level, beam_thick, beam_stride),
+							y0    = level_top_y(
+								bx0,
+								stem_x[0],
+								y0_outer,
+								slope_per_pt,
+								stem_up,
+								level,
+								beam_thick,
+								beam_stride,
+							),
 							x1    = bx1,
-							y1    = level_top_y(bx1, stem_x[0], y0_outer, slope_per_pt, stem_up, level, beam_thick, beam_stride),
+							y1    = level_top_y(
+								bx1,
+								stem_x[0],
+								y0_outer,
+								slope_per_pt,
+								stem_up,
+								level,
+								beam_thick,
+								beam_stride,
+							),
 							thick = beam_thick,
 						}
 						seg_cnt += 1
@@ -657,10 +705,7 @@ compute_score_layout_mode :: proc(
 	first_staff_y := page.margin_top + top_offset
 
 	open_header_w := system_header_width(s, atlas, 0)
-	base_bar_w := max(
-		space * 10.0,
-		(staff_w - open_header_w) / f32(DEFAULT_BARS_PER_SYSTEM),
-	)
+	base_bar_w := max(space * 10.0, (staff_w - open_header_w) / f32(DEFAULT_BARS_PER_SYSTEM))
 
 	is_horiz := view_mode == .Page_Horizontal
 	page_step_x: f32 = is_horiz ? (page.width_pt + layer.PAGE_GAP_PT) : 0.0
@@ -855,11 +900,7 @@ compute_score_layout :: proc(s: ^Score, atlas: ^layer.Glyph_Atlas) -> Score_Layo
 	return compute_score_layout_mode(s, atlas, s.view_mode)
 }
 
-fit_score_camera :: proc(
-	s: ^Score,
-	layout: ^Score_Layout,
-	win_w, win_h: f32,
-) -> layer.Camera {
+fit_score_camera :: proc(s: ^Score, layout: ^Score_Layout, win_w, win_h: f32) -> layer.Camera {
 	focus_w := s.page.width_pt
 	focus_h := layout.view_mode == .Scroll ? layout.sheet_h : s.page.height_pt
 	return layer.fit_camera_to_canvas(
@@ -1012,15 +1053,15 @@ compute_staff_measure_frame :: proc(
 		disp_transposed,
 	)
 	return Staff_Measure_Frame {
-		bar_x        = bar_x,
-		bar_w        = bar_w,
-		left_inset   = left_inset,
-		right_inset  = right_inset,
-		notes_x0     = notes_x0,
-		usable_w     = usable_w,
+		bar_x = bar_x,
+		bar_w = bar_w,
+		left_inset = left_inset,
+		right_inset = right_inset,
+		notes_x0 = notes_x0,
+		usable_w = usable_w,
 		d_to_written = d_to_written,
 		c_to_written = c_to_written,
-		written_key  = written_key,
-		cap          = cap,
+		written_key = written_key,
+		cap = cap,
 	}
 }

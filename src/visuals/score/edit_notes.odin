@@ -548,13 +548,7 @@ apply_note_target :: proc(
 			if len(entry.notes) == 0 {
 				cmp := theory.rational_cmp(req_dur, entry.duration)
 				if cmp != 0 &&
-				   resize_voice_entry_duration(
-					   v,
-					   cap,
-					   target.entry_idx,
-					   req_dur,
-					   cmp > 0,
-				   ) {
+				   resize_voice_entry_duration(v, cap, target.entry_idx, req_dur, cmp > 0) {
 					return true, {}
 				}
 				return false, {}
@@ -571,7 +565,8 @@ apply_note_target :: proc(
 			if theory.rational_cmp(req_dur, max_avail) <= 0 {
 				place_dur = req_dur
 			}
-			else if fit_dur, fit_ok := theory.largest_standard_dur_le(max_avail, is_dotted); fit_ok {
+			else if fit_dur, fit_ok := theory.largest_standard_dur_le(max_avail, is_dotted);
+			   fit_ok {
 				place_dur = fit_dur
 			}
 			if theory.rational_cmp(place_dur, entry.duration) != 0 {
@@ -589,10 +584,7 @@ apply_note_target :: proc(
 					target.entry_idx,
 					target.pitch,
 				)
-			append(
-				&placed_entry.notes,
-				theory.Note{pitch = target.pitch, tie_end = tied_in},
-			)
+			append(&placed_entry.notes, theory.Note{pitch = target.pitch, tie_end = tied_in})
 			return true, {}
 		}
 		d_to_written, c_to_written, _ := theory.effective_transposition(
@@ -627,13 +619,13 @@ apply_note_target :: proc(
 				if cmp == 0 {
 					// same duration; select the note
 					return mut, Selected_Note {
-						active      = true,
-						part_idx    = target.part_idx,
-						staff_idx   = target.staff_idx,
+						active = true,
+						part_idx = target.part_idx,
+						staff_idx = target.staff_idx,
 						measure_idx = target.measure_idx,
-						voice_idx   = 0,
-						entry_idx   = target.entry_idx,
-						note_idx    = sel_idx,
+						voice_idx = 0,
+						entry_idx = target.entry_idx,
+						note_idx = sel_idx,
 					}
 				}
 				// different duration; update entry duration in place

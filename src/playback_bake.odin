@@ -48,11 +48,11 @@ build_playback_schedule :: proc(
 			&sched,
 			Scheduled_Bar {
 				measure_idx = m,
-				cap         = cap,
-				cap_whole   = cap_whole,
-				bpm         = bpm,
+				cap = cap,
+				cap_whole = cap_whole,
+				bpm = bpm,
 				start_frame = cur_frame,
-				dur_frames  = bar_frames,
+				dur_frames = bar_frames,
 			},
 		)
 		cur_frame += bar_frames
@@ -166,13 +166,13 @@ emit_note_event :: proc(
 	append(
 		events,
 		audio.Note_Event {
-			start_frame  = start_frame,
-			dur_frames   = dur_frames,
-			freq_hz      = theory.pitch_to_hz(pitch),
-			gain         = audio.DEFAULT_GAIN * onset_mul * art_gain_mul,
-			pan          = ctx.pan,
-			instrument   = ctx.instrument,
-			part_id      = ctx.part_id,
+			start_frame = start_frame,
+			dur_frames = dur_frames,
+			freq_hz = theory.pitch_to_hz(pitch),
+			gain = audio.DEFAULT_GAIN * onset_mul * art_gain_mul,
+			pan = ctx.pan,
+			instrument = ctx.instrument,
+			part_id = ctx.part_id,
 			articulation = art_set,
 		},
 	)
@@ -187,11 +187,16 @@ emit_note_event :: proc(
 		fp_ratio := clamp(theory.dynamic_gain_mul(.P) / theory.dynamic_gain_mul(.FP), 0.20, 1.0)
 		append(
 			expr_events,
-			audio.Expr_Event{start_frame = start_frame, dur_frames = 0, part_id = ctx.part_id, target_expr = 1.0},
+			audio.Expr_Event {
+				start_frame = start_frame,
+				dur_frames = 0,
+				part_id = ctx.part_id,
+				target_expr = 1.0,
+			},
 			audio.Expr_Event {
 				start_frame = start_frame + max(u64(1), hold),
-				dur_frames  = drop,
-				part_id     = ctx.part_id,
+				dur_frames = drop,
+				part_id = ctx.part_id,
 				target_expr = fp_ratio,
 			},
 		)
@@ -203,11 +208,16 @@ emit_note_event :: proc(
 		ramp_frames := max(u64(16), u64(max(0.0, ramp_dur_w * frames_per_whole) + 0.5))
 		append(
 			expr_events,
-			audio.Expr_Event{start_frame = start_frame, dur_frames = 0, part_id = ctx.part_id, target_expr = 1.0},
+			audio.Expr_Event {
+				start_frame = start_frame,
+				dur_frames = 0,
+				part_id = ctx.part_id,
+				target_expr = 1.0,
+			},
 			audio.Expr_Event {
 				start_frame = start_frame + max(u64(1), delay_frames),
-				dur_frames  = ramp_frames,
-				part_id     = ctx.part_id,
+				dur_frames = ramp_frames,
+				part_id = ctx.part_id,
 				target_expr = ramp_target_expr,
 			},
 		)
@@ -219,11 +229,16 @@ emit_note_event :: proc(
 		decay := max(u64(16), dur_frames - hold)
 		append(
 			expr_events,
-			audio.Expr_Event{start_frame = start_frame, dur_frames = 0, part_id = ctx.part_id, target_expr = 1.0},
+			audio.Expr_Event {
+				start_frame = start_frame,
+				dur_frames = 0,
+				part_id = ctx.part_id,
+				target_expr = 1.0,
+			},
 			audio.Expr_Event {
 				start_frame = start_frame + max(u64(1), hold),
-				dur_frames  = decay,
-				part_id     = ctx.part_id,
+				dur_frames = decay,
+				part_id = ctx.part_id,
 				target_expr = 0.72,
 			},
 		)
@@ -236,17 +251,22 @@ emit_note_event :: proc(
 		fall_frames := max(u64(16), dur_frames - rise_frames)
 		append(
 			expr_events,
-			audio.Expr_Event{start_frame = start_frame, dur_frames = 0, part_id = ctx.part_id, target_expr = 0.88},
+			audio.Expr_Event {
+				start_frame = start_frame,
+				dur_frames = 0,
+				part_id = ctx.part_id,
+				target_expr = 0.88,
+			},
 			audio.Expr_Event {
 				start_frame = start_frame + 1,
-				dur_frames  = rise_frames,
-				part_id     = ctx.part_id,
+				dur_frames = rise_frames,
+				part_id = ctx.part_id,
 				target_expr = 1.09,
 			},
 			audio.Expr_Event {
 				start_frame = start_frame + rise_frames,
-				dur_frames  = fall_frames,
-				part_id     = ctx.part_id,
+				dur_frames = fall_frames,
+				part_id = ctx.part_id,
 				target_expr = 0.93,
 			},
 		)
@@ -306,17 +326,17 @@ open_pending_tie :: proc(
 		slot = 0
 	}
 	ties[slot] = Pending_Tie {
-		active          = true,
-		pitch           = pitch,
-		start_frame     = start_frame,
-		end_frame       = end_frame,
-		abs_start_whole = abs_start_whole,
-		abs_end_whole   = abs_end_whole,
-		bpm             = bpm,
-		artic           = artic,
-		glide_in        = glide_in,
-		slur_out        = slur_out,
-	}
+			active          = true,
+			pitch           = pitch,
+			start_frame     = start_frame,
+			end_frame       = end_frame,
+			abs_start_whole = abs_start_whole,
+			abs_end_whole   = abs_end_whole,
+			bpm             = bpm,
+			artic           = artic,
+			glide_in        = glide_in,
+			slur_out        = slur_out,
+		}
 }
 
 @(private = "file")
@@ -379,7 +399,8 @@ bake_score_playback :: proc(
 	for p_idx in p_lo ..< p_hi {
 		part := &s.parts[p_idx]
 		inst := resolve_part_instrument(part^)
-		part_pan := vis_count > 1 ? (-0.38 + 0.76 * (f32(p_idx - p_lo) / f32(vis_count - 1))) : f32(0.0)
+		part_pan :=
+			vis_count > 1 ? (-0.38 + 0.76 * (f32(p_idx - p_lo) / f32(vis_count - 1))) : f32(0.0)
 		for &staff, st_idx in part.staves {
 			max_voices := 0
 			for sb in sched {
@@ -392,14 +413,14 @@ bake_score_playback :: proc(
 				line_id: u8 = next_line_id <= 255 ? u8(next_line_id) : 0
 				next_line_id += 1
 				emit_ctx := Note_Emit_Ctx {
-					s           = s,
-					part_idx    = p_idx,
-					staff_idx   = st_idx,
-					sample_rate = sr,
-					instrument  = inst,
-					pan         = part_pan,
-					part_id     = line_id,
-				}
+						s           = s,
+						part_idx    = p_idx,
+						staff_idx   = st_idx,
+						sample_rate = sr,
+						instrument  = inst,
+						pan         = part_pan,
+						part_id     = line_id,
+					}
 
 				ties: [16]Pending_Tie
 				has_prev_pitched := false
@@ -476,7 +497,8 @@ bake_score_playback :: proc(
 										   cur_off,
 										   nm,
 										   noff,
-									   ) != .None {
+									   ) !=
+										   .None {
 										entry_slur_out = true
 									}
 								}
@@ -493,7 +515,12 @@ bake_score_playback :: proc(
 											t.abs_end_whole = abs_end_w
 											t.slur_out = entry_slur_out
 											if !note.tie_start {
-												flush_pending_tie(&t, &events, &expr_events, emit_ctx)
+												flush_pending_tie(
+													&t,
+													&events,
+													&expr_events,
+													emit_ctx,
+												)
 											}
 											matched = true
 											break
