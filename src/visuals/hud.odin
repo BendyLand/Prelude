@@ -64,6 +64,9 @@ draw_status_bar :: proc(
 		.Phrase       = "Slur / Phrase",
 	}
 	mode_str := is_playing ? "Playing" : tool_names[tool.mode]
+	if !is_playing && tool.mode == .Note_Entry && tool.is_grace && !tool.is_rest {
+		mode_str = tool.grace_free ? "Grace Note (Free)" : "Grace Note"
+	}
 	base_pitch_str := s.concert_pitch ? "Concert" : "Transposed"
 	view_tag_buf: [64]u8
 	pitch_str := base_pitch_str
@@ -87,7 +90,20 @@ draw_status_bar :: proc(
 		pname := theory.format_pitch_name(p_buf[:], sel_wp)
 		tie_s, tie_e := score.selected_note_tie_state(s, tool.sel_note)
 		tie_tag := (tie_s && tie_e) ? " ~both~" : (tie_s ? "~" : (tie_e ? " (tied)" : ""))
-		if sel_note_artic != .None {
+		sel_grace, sel_g_anc := score.selected_note_grace_state(s, tool.sel_note)
+		if sel_grace {
+			anc_tag :=
+				sel_g_anc == .Next ? "Anchored ->" : (sel_g_anc == .Prev ? "<- Anchored" : "Free")
+			status_str = fmt.bprintf(
+				status_buf[:],
+				"Grace [%s%s, %s, Bar %d]  |  Up/Down: Pitch  |  L: Anchor  |  -/N/=: Acc  |  Del: Erase",
+				pname,
+				tie_tag,
+				anc_tag,
+				tool.sel_note.measure_idx + 1,
+			)
+		}
+		else if sel_note_artic != .None {
 			status_str = fmt.bprintf(
 				status_buf[:],
 				"Note [%s%s, %s, Bar %d]  |  Up/Down: Pitch  |  -/N/=: Acc  |  T: Tie  |  A: Artic  |  Del: Erase",
@@ -106,6 +122,15 @@ draw_status_bar :: proc(
 				tool.sel_note.measure_idx + 1,
 			)
 		}
+	}
+	else if tool.mode == .Note_Entry && tool.is_grace && !tool.is_rest {
+		anc_mode := tool.grace_free ? "Free (Shift: Anchor)" : "Auto-Anchor (Shift: Free)"
+		status_str = fmt.bprintf(
+			status_buf[:],
+			"Grace Note [%s, %s]  |  Click staff or next to note  |  1-6/.: Dur  |  G: Normal",
+			anc_mode,
+			pitch_str,
+		)
 	}
 	else if tool.mode == .Erase {
 		status_str = fmt.bprintf(

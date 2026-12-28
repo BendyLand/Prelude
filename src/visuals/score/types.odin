@@ -52,6 +52,7 @@ Note_Target_Kind :: enum {
 	None,
 	Append_Entry,
 	Existing_Entry,
+	Insert_Grace_Entry,
 }
 
 Layout_Target_Kind :: enum {
@@ -379,6 +380,8 @@ Editor_Tool :: struct {
 	is_dotted:    bool,
 	is_tied:      bool,
 	is_rest:      bool,
+	is_grace:     bool,
+	grace_free:   bool,
 	accidental:   theory.Accidental_Override,
 	articulation: theory.Articulation_Kind,
 	artic_kind:   theory.Articulation_Kind,
@@ -443,21 +446,27 @@ Phrase_Drag :: struct {
 }
 
 Note_Target :: struct {
-	kind:           Note_Target_Kind,
-	part_idx:       int,
-	staff_idx:      int,
-	measure_idx:    int,
-	entry_idx:      int,
-	match_note_idx: int,
-	cx:             f32,
-	top_center_y:   f32,
-	staff_step:     int,
-	clef:           theory.Clef,
-	pitch:          theory.Pitch,
-	written_pitch:  theory.Pitch,
-	draw_acc:       bool,
-	will_select:    bool,
-	effective_dur:  theory.Rational,
+	kind:             Note_Target_Kind,
+	part_idx:         int,
+	staff_idx:        int,
+	measure_idx:      int,
+	entry_idx:        int,
+	match_note_idx:   int,
+	cx:               f32,
+	top_center_y:     f32,
+	staff_step:       int,
+	clef:             theory.Clef,
+	pitch:            theory.Pitch,
+	written_pitch:    theory.Pitch,
+	draw_acc:         bool,
+	will_select:      bool,
+	effective_dur:    theory.Rational,
+	is_grace:         bool,
+	grace_anchor:     theory.Grace_Anchor,
+	grace_beat:       theory.Rational,
+	anchor_entry_idx: int,
+	anchor_cx:        f32,
+	anchor_cy:        f32,
 }
 
 Staff_Measure_Frame :: struct {

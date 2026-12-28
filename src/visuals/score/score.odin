@@ -243,9 +243,23 @@ clear_selection_range :: proc(s: ^Score, sel: Selection) -> bool {
 					else if len(sm.voices) > 0 {
 						all_empty := true
 						for &v in sm.voices {
-							cur := theory.Rational{0, 1}
 							v_changed := false
+							for e_i := len(v.entries) - 1; e_i >= 0; e_i -= 1 {
+								if v.entries[e_i].is_grace {
+									eb := voice_entry_effective_beat(v.entries[:], e_i)
+									if theory.rational_cmp(eb, lo_b) >= 0 &&
+									   theory.rational_cmp(eb, hi_b) < 0 {
+										delete(v.entries[e_i].notes)
+										ordered_remove(&v.entries, e_i)
+										v_changed = true
+									}
+								}
+							}
+							cur := theory.Rational{0, 1}
 							for &entry in v.entries {
+								if entry.is_grace {
+									continue
+								}
 								next := theory.rational_add(cur, entry.duration)
 								if theory.rational_cmp(cur, lo_b) >= 0 &&
 								   theory.rational_cmp(next, hi_b) <= 0 {
@@ -263,6 +277,7 @@ clear_selection_range :: proc(s: ^Score, sel: Selection) -> bool {
 							}
 							if v_changed {
 								for len(v.entries) > 0 &&
+								    !v.entries[len(v.entries) - 1].is_grace &&
 								    len(v.entries[len(v.entries) - 1].notes) == 0 {
 									last := pop(&v.entries)
 									delete(last.notes)

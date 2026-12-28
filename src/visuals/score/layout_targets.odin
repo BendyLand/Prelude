@@ -395,14 +395,24 @@ layout_target_metrics :: proc(
 			mf.notes_x0,
 			mf.usable_w,
 			space,
+			voice.entries[:span_n],
 		)
-		used := theory.voice_duration_sum(voice.entries[:span_n])
-		effective_cap := theory.rational_cmp(used, mf.cap) > 0 ? used : mf.cap
-		cur_off := theory.Rational{0, 1}
-		for i in 0 ..< target.entry_idx {
-			cur_off = theory.rational_add(cur_off, voice.entries[i].duration)
-		}
-		def_x := beat_to_x(mf.notes_x0, mf.usable_w, space, cur_off, effective_cap)
+		def_spans: [MAX_VOICE_ENTRIES]Entry_Span
+		compute_voice_entry_spans(
+			voice.entries[:],
+			mf.notes_x0,
+			mf.usable_w,
+			space,
+			mf.cap,
+			staff.clef,
+			mf.written_key,
+			mf.d_to_written,
+			mf.c_to_written,
+			atlas,
+			def_spans[:],
+			target.entry_idx,
+		)
+		def_x := def_spans[target.entry_idx].cx
 		cx := spans[target.entry_idx].cx
 		hy := entry_handle_y(
 			&voice.entries[target.entry_idx],

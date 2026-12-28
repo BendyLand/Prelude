@@ -216,8 +216,12 @@ draw_note_symbol :: proc(
 	dots: int = 0,
 	on_line: bool = false,
 	artic: theory.Articulation_Kind = .None,
+	is_grace: bool = false,
 ) {
-	em_size := space * 4.0
+	scale := entry_scale(is_grace)
+	eff_space := space * scale
+	em_size := eff_space * 4.0
+	eff_stem_up := is_grace ? true : stem_up
 	head_cp := theory.notehead_glyph(kind)
 	head_w := glyph_advance(atlas, head_cp, em_size)
 	head_x := cx - head_w * 0.5
@@ -225,44 +229,44 @@ draw_note_symbol :: proc(
 	if dots > 0 {
 		dot_y := on_line ? cy - space * 0.5 : cy
 		for d in 0 ..< dots {
-			dot_x := head_x + head_w + space * (0.35 + f32(d) * 0.55)
+			dot_x := head_x + head_w + eff_space * (0.35 + f32(d) * 0.55)
 			draw_glyph(l, atlas, theory.SMUFL_AUGMENTATION_DOT, dot_x, dot_y, em_size, color)
 		}
 	}
 	if kind != .Whole {
-		stem_thick := max(0.7, space * 0.12)
-		stem_len := space * 3.5
+		stem_thick := is_grace ? max(0.58, space * 0.095) : max(0.7, space * 0.12)
+		stem_len := is_grace ? (space * 2.30) : (space * 3.5)
 		stem_x: f32
 		stem_top, stem_bot: f32
-		if stem_up {
+		if eff_stem_up {
 			stem_x = head_x + head_w - stem_thick
-			stem_bot = cy - space * 0.14
+			stem_bot = cy - eff_space * 0.14
 			stem_top = cy - stem_len
 		}
 		else {
 			stem_x = head_x
-			stem_top = cy + space * 0.14
+			stem_top = cy + eff_space * 0.14
 			stem_bot = cy + stem_len
 		}
 		draw_rect(l, stem_x, stem_top, stem_thick, stem_bot - stem_top, color)
-		if flag_cp, has_flag := theory.flag_glyph(kind, stem_up); has_flag {
-			tip_y := stem_up ? stem_top : stem_bot
+		if flag_cp, has_flag := theory.flag_glyph(kind, eff_stem_up); has_flag {
+			tip_y := eff_stem_up ? stem_top : stem_bot
 			draw_glyph(l, atlas, flag_cp, stem_x, tip_y, em_size, color)
 		}
 	}
-	if cp, has_cp := theory.articulation_glyph(artic, !stem_up); has_cp {
+	if cp, has_cp := theory.articulation_glyph(artic, !eff_stem_up); has_cp {
 		g, has_g := atlas.glyphs[cp]
 		has_box := has_g && g.x1 > g.x0 && g.y1 > g.y0
 		ox :=
 			has_box ? (cx - (g.x0 + g.x1) * 0.5 * em_size) : (cx - glyph_advance(atlas, cp, em_size) * 0.5)
 		oy: f32
-		if !stem_up {
-			target_bot := cy - space * 0.90
-			oy = has_box ? (target_bot - g.y1 * em_size) : (target_bot - space * 0.35)
+		if !eff_stem_up {
+			target_bot := cy - eff_space * 0.90
+			oy = has_box ? (target_bot - g.y1 * em_size) : (target_bot - eff_space * 0.35)
 		}
 		else {
-			target_top := cy + space * 0.90
-			oy = has_box ? (target_top - g.y0 * em_size) : (target_top + space * 0.35)
+			target_top := cy + eff_space * 0.90
+			oy = has_box ? (target_top - g.y0 * em_size) : (target_top + eff_space * 0.35)
 		}
 		draw_glyph(l, atlas, cp, ox, oy, em_size, color)
 	}
@@ -318,9 +322,10 @@ draw_ledger_lines_range :: proc(
 	min_step, max_step: int,
 	head_w, space, line_thick: f32,
 	color: [4]f32,
+	is_grace: bool = false,
 ) {
-	ledger_w := head_w + space * 0.75
-	ledger_thick := line_thick * 1.15
+	ledger_w := head_w + (is_grace ? space * 0.50 : space * 0.75)
+	ledger_thick := is_grace ? line_thick : (line_thick * 1.15)
 	x := cx - ledger_w * 0.5
 	for st := -2; st >= min_step; st -= 2 {
 		ly := top_center_y + f32(st) * (space * 0.5) - ledger_thick * 0.5
@@ -338,6 +343,7 @@ draw_ledger_lines_step :: proc(
 	staff_step: int,
 	head_w, space, line_thick: f32,
 	color: [4]f32,
+	is_grace: bool = false,
 ) {
 	draw_ledger_lines_range(
 		l,
@@ -349,6 +355,7 @@ draw_ledger_lines_step :: proc(
 		space,
 		line_thick,
 		color,
+		is_grace,
 	)
 }
 
@@ -475,9 +482,14 @@ draw_entry :: proc(
 ) {
 	kind, dots := theory.classify_duration(entry.duration)
 	if len(entry.notes) == 0 {
-		draw_rest(l, atlas, kind, dots, cx, top_center_y, space, em_size, color)
+		if !entry.is_grace {
+			draw_rest(l, atlas, kind, dots, cx, top_center_y, space, em_size, color)
+		}
 		return
 	}
+	scale := entry_scale(entry.is_grace)
+	eff_space := space * scale
+	eff_em := em_size * scale
 	min_step := max(int)
 	max_step := min(int)
 	for note in entry.notes {
@@ -487,7 +499,7 @@ draw_entry :: proc(
 		if st > max_step {max_step = st}
 	}
 	head_cp := theory.notehead_glyph(kind)
-	head_w := glyph_advance(atlas, head_cp, em_size)
+	head_w := glyph_advance(atlas, head_cp, eff_em)
 	head_x := cx - head_w * 0.5
 	stem_up, stem_x, stem_top, stem_bot, stem_thick := stem_geometry(
 		min_step,
@@ -496,32 +508,44 @@ draw_entry :: proc(
 		head_w,
 		top_center_y,
 		space,
+		entry.is_grace,
 	)
-	draw_ledger_lines(l, cx, top_center_y, min_step, max_step, head_w, space, line_thick, color)
+	draw_ledger_lines(
+		l,
+		cx,
+		top_center_y,
+		min_step,
+		max_step,
+		head_w,
+		space,
+		line_thick,
+		color,
+		entry.is_grace,
+	)
 	for note in entry.notes {
 		disp_note := note
 		disp_note.pitch = theory.transpose_pitch(note.pitch, diatonic_delta, chromatic_delta)
 		st := theory.pitch_to_staff_step(disp_note.pitch, clef)
 		cy := top_center_y + f32(st) * (space * 0.5)
-		draw_glyph(l, atlas, head_cp, head_x, cy, em_size, color)
+		draw_glyph(l, atlas, head_cp, head_x, cy, eff_em, color)
 		if theory.should_draw_accidental(bar_acc, disp_note) {
 			acc_cp := theory.accidental_glyph(disp_note.pitch.alter)
-			acc_w := glyph_advance(atlas, acc_cp, em_size)
+			acc_w := glyph_advance(atlas, acc_cp, eff_em)
 			draw_glyph(
 				l,
 				atlas,
 				acc_cp,
-				head_x - acc_w - space * 0.25 + note.acc_offset.x * space,
+				head_x - acc_w - eff_space * 0.25 + note.acc_offset.x * space,
 				cy + note.acc_offset.y * space,
-				em_size,
+				eff_em,
 				color,
 			)
 		}
 		if dots > 0 {
 			dot_y := (st % 2 == 0) ? cy - space * 0.5 : cy
 			for d in 0 ..< dots {
-				dot_x := head_x + head_w + space * (0.35 + f32(d) * 0.55)
-				draw_glyph(l, atlas, theory.SMUFL_AUGMENTATION_DOT, dot_x, dot_y, em_size, color)
+				dot_x := head_x + head_w + eff_space * (0.35 + f32(d) * 0.55)
+				draw_glyph(l, atlas, theory.SMUFL_AUGMENTATION_DOT, dot_x, dot_y, eff_em, color)
 			}
 		}
 	}
@@ -542,7 +566,7 @@ draw_entry :: proc(
 			draw_rect(l, stem_x, stem_top, stem_thick, stem_bot - stem_top, color)
 			if flag_cp, has_flag := theory.flag_glyph(kind, stem_up); has_flag {
 				tip_y := stem_up ? stem_top : stem_bot
-				draw_glyph(l, atlas, flag_cp, stem_x, tip_y, em_size, color)
+				draw_glyph(l, atlas, flag_cp, stem_x, tip_y, eff_em, color)
 			}
 		}
 	}
@@ -558,7 +582,7 @@ draw_entry :: proc(
 			cx,
 			top_center_y,
 			space,
-			em_size,
+			eff_em,
 			color,
 			entry.artic_offset,
 		)

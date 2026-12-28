@@ -204,6 +204,39 @@ draw_tie_icon :: proc(l: ^Layer, music_atlas: ^Glyph_Atlas, r: Rect, color: [4]f
 	)
 }
 
+draw_grace_icon :: proc(
+	l: ^Layer,
+	music_atlas: ^Glyph_Atlas,
+	r: Rect,
+	color: [4]f32,
+	show_anchor: bool = true,
+) {
+	cx := r.x + r.w * 0.5
+	// Miniature grace eighth note on the left
+	gx := cx - 5.2
+	gy := r.y + r.h * 0.62
+	draw_note_symbol(l, music_atlas, .Eighth, true, gx, gy, 3.3, color, 0, false, .None, true)
+	// Subtle principal note on the right so the size contrast and optional anchoring are obvious
+	px := cx + 5.2
+	py := r.y + r.h * 0.68
+	p_col := [4]f32{color.r, color.g, color.b, color.a * (show_anchor ? f32(0.76) : f32(0.38))}
+	draw_note_symbol(l, music_atlas, .Quarter, true, px, py, 3.1, p_col)
+	if show_anchor {
+		draw_curved_ribbon(
+			l,
+			gx + 0.4,
+			gy + 2.8,
+			px - 0.6,
+			py + 2.8,
+			false,
+			2.8,
+			0.40,
+			1.25,
+			color,
+		)
+	}
+}
+
 draw_phrase_icon :: proc(
 	l: ^Layer,
 	music_atlas: ^Glyph_Atlas,

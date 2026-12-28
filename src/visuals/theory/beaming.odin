@@ -17,6 +17,9 @@ has_four_plain_eighths_in_window :: proc(entries: []Entry, win_lo, win_hi: Ratio
 	cur := Rational{0, 1}
 	matched := 0
 	for &e in entries {
+		if e.is_grace {
+			continue
+		}
 		end_off := rational_add(cur, e.duration)
 		if rational_cmp(end_off, win_lo) <= 0 {
 			cur = end_off
@@ -144,48 +147,104 @@ compute_entry_beam_groups :: proc(
 	}
 
 	next_group := 0
-	run_start := -1
+	run_indices: [128]int
+	run_len := 0
 	run_win := -1
 	cur_off := Rational{0, 1}
 
-	flush_run :: proc(out_ids: []int, r_start: ^int, r_end: int, next_g: ^int) {
-		if r_start^ >= 0 && r_end - r_start^ >= 2 {
+	flush_run :: proc(out_ids: []int, r_idx: []int, r_len: ^int, next_g: ^int) {
+		if r_len^ >= 2 {
 			gid := next_g^
 			next_g^ += 1
-			for k in r_start^ ..< r_end {
-				out_ids[k] = gid
+			for k in 0 ..< r_len^ {
+				out_ids[r_idx[k]] = gid
 			}
 		}
-		r_start^ = -1
+		r_len^ = 0
 	}
 
+	// Pass 1: Regular (non-grace) beam groups across metrical beat windows.
+	// Intervening grace notes neither consume metrical time nor break an enclosing regular beam group.
 	for i in 0 ..< n {
 		e := &entries[i]
+		if e.is_grace {
+			continue
+		}
 		end_off := rational_add(cur_off, e.duration)
 		kind, _ := classify_duration(e.duration)
 		lvl := beam_level(kind)
 		if len(e.notes) > 0 && lvl >= 1 {
 			w_idx := find_win(windows[:win_cnt], cur_off, end_off)
 			if w_idx >= 0 {
-				if run_start >= 0 && w_idx == run_win {
-					// Continue current beam group
+				if run_len > 0 && w_idx == run_win && run_len < len(run_indices) {
+					run_indices[run_len] = i
+					run_len += 1
 				}
 				else {
-					flush_run(out_group_ids, &run_start, i, &next_group)
-					run_start = i
+					flush_run(out_group_ids, run_indices[:], &run_len, &next_group)
+					run_indices[0] = i
+					run_len = 1
 					run_win = w_idx
 				}
 			}
 			else {
-				flush_run(out_group_ids, &run_start, i, &next_group)
+				flush_run(out_group_ids, run_indices[:], &run_len, &next_group)
 			}
 		}
 		else {
-			flush_run(out_group_ids, &run_start, i, &next_group)
+			flush_run(out_group_ids, run_indices[:], &run_len, &next_group)
 		}
 		cur_off = end_off
 	}
-	flush_run(out_group_ids, &run_start, n, &next_group)
+	flush_run(out_group_ids, run_indices[:], &run_len, &next_group)
+
+	// Pass 2: Miniature beam groups for contiguous grace-note runs sharing an anchor or close beat proximity.
+	g_run_start := -1
+	flush_grace_run :: proc(out_ids: []int, g_start: ^int, g_end: int, next_g: ^int) {
+		if g_start^ >= 0 && g_end - g_start^ >= 2 {
+			gid := next_g^
+			next_g^ += 1
+			for k in g_start^ ..< g_end {
+				out_ids[k] = gid
+			}
+		}
+		g_start^ = -1
+	}
+
+	for i in 0 ..< n {
+		e := &entries[i]
+		if !e.is_grace || len(e.notes) == 0 {
+			flush_grace_run(out_group_ids, &g_run_start, i, &next_group)
+			continue
+		}
+		kind, _ := classify_duration(e.duration)
+		if beam_level(kind) < 1 {
+			flush_grace_run(out_group_ids, &g_run_start, i, &next_group)
+			continue
+		}
+		if g_run_start < 0 {
+			g_run_start = i
+			continue
+		}
+		prev := &entries[i - 1]
+		same_cluster := false
+		if e.grace_anchor == prev.grace_anchor && (i - g_run_start) < 8 {
+			if e.grace_anchor == .Next || e.grace_anchor == .Prev {
+				same_cluster = true
+			}
+			else {
+				diff := rational_sub(e.grace_beat, prev.grace_beat)
+				same_cluster =
+					rational_cmp(diff, {0, 1}) >= 0 && rational_cmp(diff, {1, 8}) <= 0
+			}
+		}
+		if !same_cluster {
+			flush_grace_run(out_group_ids, &g_run_start, i, &next_group)
+			g_run_start = i
+		}
+	}
+	flush_grace_run(out_group_ids, &g_run_start, n, &next_group)
+
 	return next_group
 }
 

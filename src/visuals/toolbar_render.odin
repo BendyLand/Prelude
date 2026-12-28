@@ -586,9 +586,28 @@ draw_toolbar :: proc(
 	tie_col := (tie_active || tie_armed) ? fg_active : fg_idle
 	layer.draw_rect(l, BTN_TIE_X, BTN_ROW2_Y, BTN_SIZE, BTN_SIZE, tie_bg)
 	layer.draw_tie_icon(l, atlas, {BTN_TIE_X, BTN_ROW2_Y, BTN_SIZE, BTN_SIZE}, tie_col)
+
+	// Grace Note Mode Toggle button
+	sel_is_grace, sel_grace_anchor := score.selected_note_grace_state(s, tool.sel_note)
+	grace_active := tool.mode == .Note_Entry && tool.is_grace && !tool.is_rest
+	grace_armed :=
+		!grace_active &&
+		((note_sel_active && sel_is_grace) || (tool.mode != .Note_Select && tool.is_grace))
+	grace_bg := grace_active ? bg_active : (grace_armed ? bg_armed : bg_idle)
+	grace_col := (grace_active || grace_armed) ? fg_active : fg_idle
+	show_grace_anchor :=
+		(note_sel_active && sel_is_grace) ? (sel_grace_anchor != .None) : (!tool.grace_free)
+	layer.draw_rect(l, BTN_GRACE_X, BTN_ROW2_Y, BTN_SIZE, BTN_SIZE, grace_bg)
+	layer.draw_grace_icon(
+		l,
+		atlas,
+		{BTN_GRACE_X, BTN_ROW2_Y, BTN_SIZE, BTN_SIZE},
+		grace_col,
+		show_grace_anchor,
+	)
 	layer.draw_rect(
 		l,
-		BTN_TIE_X + BTN_SIZE + BTN_DIVIDER_DX,
+		BTN_GRACE_X + BTN_SIZE + BTN_DIVIDER_DX,
 		BTN_ROW2_Y + 4.0,
 		1.0,
 		BTN_SIZE - 8.0,

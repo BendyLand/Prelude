@@ -126,6 +126,7 @@ draw_scene_with_layout :: proc(
 	else if !wiz_open && tool.mode == .Note_Entry && !drag.panning && !on_scrollbar {
 		if mouse.y > layer.TOOLBAR_H && mouse.y < win_h - layer.STATUS_H {
 			world_mouse := layer.screen_to_world(cam, win_w, win_h, mouse)
+			eff_grace_free := tool.grace_free != win.shift_held()
 			target := score.resolve_note_target(
 				s,
 				layout,
@@ -135,6 +136,8 @@ draw_scene_with_layout :: proc(
 				tool.is_rest,
 				tool.accidental,
 				world_mouse,
+				tool.is_grace,
+				eff_grace_free,
 			)
 			score.draw_note_cursor(overlay, layout, &fonts.music, tool, target, world_mouse)
 		}

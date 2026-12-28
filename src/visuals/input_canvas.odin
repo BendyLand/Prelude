@@ -90,6 +90,7 @@ handle_canvas_mouse_down :: proc(
 	}
 	else if tool.mode == .Note_Entry {
 		// Resolve Note_Target once and pass directly to apply_note_target
+		eff_grace_free := tool.grace_free != win.shift_held()
 		target := score.resolve_note_target(
 			s,
 			&layout,
@@ -99,6 +100,8 @@ handle_canvas_mouse_down :: proc(
 			tool.is_rest,
 			tool.accidental,
 			world,
+			tool.is_grace,
+			eff_grace_free,
 		)
 		mutated, selected := score.apply_note_target(
 			s,
@@ -121,10 +124,11 @@ handle_canvas_mouse_down :: proc(
 			res.redraw = true
 		}
 		else if mutated {
-			if !tool.is_rest && target.kind != .None {
+			if (!tool.is_rest || target.is_grace) && target.kind != .None {
 				res.preview_note = true
 				res.preview_pitch = target.pitch
-				res.preview_dur = target.effective_dur
+				res.preview_dur =
+					target.is_grace ? theory.rational_reduce({target.effective_dur.num, target.effective_dur.den * 3}) : target.effective_dur
 				res.preview_part_idx = target.part_idx
 				res.preview_staff = target.staff_idx
 				res.preview_measure = target.measure_idx

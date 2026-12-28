@@ -3,29 +3,6 @@ package score
 import "../layer"
 import "../theory"
 
-@(private = "file")
-set_voice_entry_world_x :: proc(
-	voice: ^theory.Voice,
-	entry_idx: int,
-	cap: theory.Rational,
-	notes_x0, usable_w, space, clamped_x: f32,
-) -> bool {
-	if entry_idx < 0 || entry_idx >= len(voice.entries) {
-		return false
-	}
-	used := theory.voice_duration_sum(voice.entries[:])
-	effective_cap := theory.rational_cmp(used, cap) > 0 ? used : cap
-	cap_f := max(f32(0.03125), theory.rational_to_f32(effective_cap))
-	cur_off := theory.Rational{0, 1}
-	for i in 0 ..< entry_idx {
-		cur_off = theory.rational_add(cur_off, voice.entries[i].duration)
-	}
-	beat_u := clamp(theory.rational_to_f32(cur_off), 0.0, cap_f) / cap_f
-	target_u := measure_x_to_u(notes_x0, usable_w, space, clamped_x)
-	voice.entries[entry_idx].x_offset = target_u - beat_u
-	return true
-}
-
 set_entry_world_x :: proc(
 	s: ^Score,
 	layout: ^Score_Layout,
@@ -41,17 +18,32 @@ set_entry_world_x :: proc(
 	if !sys_ok {
 		return false
 	}
-	sm := &s.parts[part_idx].staves[staff_idx].measures[measure_idx]
+	staff := &s.parts[part_idx].staves[staff_idx]
+	sm := &staff.measures[measure_idx]
+	voice := &sm.voices[voice_idx]
 	mf := compute_staff_measure_frame(s, layout, atlas, part_idx, staff_idx, sys_idx, measure_idx)
-	return set_voice_entry_world_x(
-		&sm.voices[voice_idx],
-		entry_idx,
-		mf.cap,
+	def_spans: [MAX_VOICE_ENTRIES]Entry_Span
+	span_n := compute_voice_entry_spans(
+		voice.entries[:],
 		mf.notes_x0,
 		mf.usable_w,
 		layout.space,
-		clamped_x,
+		mf.cap,
+		staff.clef,
+		mf.written_key,
+		mf.d_to_written,
+		mf.c_to_written,
+		atlas,
+		def_spans[:],
+		entry_idx,
 	)
+	if entry_idx < 0 || entry_idx >= span_n {
+		return false
+	}
+	def_u := measure_x_to_u(mf.notes_x0, mf.usable_w, layout.space, def_spans[entry_idx].cx)
+	target_u := measure_x_to_u(mf.notes_x0, mf.usable_w, layout.space, clamped_x)
+	voice.entries[entry_idx].x_offset = target_u - def_u
+	return true
 }
 
 apply_barline_drag :: proc(

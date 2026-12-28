@@ -340,6 +340,15 @@ open_pending_tie :: proc(
 }
 
 @(private = "file")
+grace_ornament_whole :: proc "contextless" (dur: theory.Rational) -> f64 {
+	if dur.num <= 0 || dur.den <= 0 {
+		return 0.03125
+	}
+	raw_w := f64(dur.num) / f64(dur.den)
+	return clamp(raw_w * 0.25, 0.015, 0.14)
+}
+
+@(private = "file")
 peek_next_scheduled_entry :: proc(
 	staff: ^score.Staff,
 	sched: []Scheduled_Bar,
@@ -353,19 +362,26 @@ peek_next_scheduled_entry :: proc(
 	cur_m := sched[s_idx].measure_idx
 	if cur_m < len(staff.measures) && v_idx < len(staff.measures[cur_m].voices) {
 		entries := staff.measures[cur_m].voices[v_idx].entries[:]
-		if e_idx + 1 < len(entries) {
-			off := theory.Rational{0, 1}
-			for i in 0 ..= e_idx {
+		off := theory.Rational{0, 1}
+		for i in 0 ..= min(e_idx, len(entries) - 1) {
+			if !entries[i].is_grace {
 				off = theory.rational_add(off, entries[i].duration)
 			}
-			return cur_m, off, &staff.measures[cur_m].voices[v_idx].entries[e_idx + 1], true
+		}
+		for next_i in e_idx + 1 ..< len(entries) {
+			if !entries[next_i].is_grace {
+				return cur_m, off, &staff.measures[cur_m].voices[v_idx].entries[next_i], true
+			}
 		}
 	}
 	if s_idx + 1 < len(sched) {
 		nm := sched[s_idx + 1].measure_idx
 		if nm == cur_m + 1 && nm < len(staff.measures) && v_idx < len(staff.measures[nm].voices) {
-			if len(staff.measures[nm].voices[v_idx].entries) > 0 {
-				return nm, {0, 1}, &staff.measures[nm].voices[v_idx].entries[0], true
+			n_entries := staff.measures[nm].voices[v_idx].entries[:]
+			for &ne, ni in n_entries {
+				if !ne.is_grace {
+					return nm, {0, 1}, &staff.measures[nm].voices[v_idx].entries[ni], true
+				}
 			}
 		}
 	}
@@ -443,18 +459,213 @@ bake_score_playback :: proc(
 					bar_abs_w := score.staff_pos_to_whole(&staff, m_idx, {0, 1})
 
 					if v_idx < len(sm.voices) {
+						entries := sm.voices[v_idx].entries[:]
+						e_cnt := min(len(entries), score.MAX_VOICE_ENTRIES)
+						nom_start: [score.MAX_VOICE_ENTRIES]u64
+						nom_end: [score.MAX_VOICE_ENTRIES]u64
+						eff_start: [score.MAX_VOICE_ENTRIES]u64
+						eff_end: [score.MAX_VOICE_ENTRIES]u64
+						reg_beats: [score.MAX_VOICE_ENTRIES]theory.Rational
+						g_raw_frames: [score.MAX_VOICE_ENTRIES]u64
+
 						cur_off := theory.Rational{0, 1}
-						for &entry, e_idx in sm.voices[v_idx].entries {
-							off_w := f64(cur_off.num) / f64(max(i32(1), cur_off.den))
-							dur_w := f64(entry.duration.num) / f64(max(i32(1), entry.duration.den))
-							if dur_w <= 0.0 {
+						for e_idx in 0 ..< e_cnt {
+							entry := &entries[e_idx]
+							reg_beats[e_idx] = cur_off
+							if entry.is_grace {
+								gw := grace_ornament_whole(entry.duration)
+								g_raw_frames[e_idx] = max(u64(1), u64(gw * fpw + 0.5))
 								continue
 							}
-							entry_start_frame := sb.start_frame + u64(max(0.0, off_w * fpw) + 0.5)
-							entry_end_frame := max(
-								entry_start_frame + 1,
-								sb.start_frame + u64(max(0.0, (off_w + dur_w) * fpw) + 0.5),
-							)
+							off_w := f64(cur_off.num) / f64(max(i32(1), cur_off.den))
+							dur_w := f64(entry.duration.num) / f64(max(i32(1), entry.duration.den))
+							if dur_w > 0.0 {
+								sf := sb.start_frame + u64(max(0.0, off_w * fpw) + 0.5)
+								ef := max(
+									sf + 1,
+									sb.start_frame + u64(max(0.0, (off_w + dur_w) * fpw) + 0.5),
+								)
+								nom_start[e_idx] = sf
+								nom_end[e_idx] = ef
+								eff_start[e_idx] = sf
+								eff_end[e_idx] = ef
+							}
+							cur_off = theory.rational_add(cur_off, entry.duration)
+						}
+
+						// Schedule `.Next`-anchored grace clusters leading into their principal note
+						scan_i := 0
+						for scan_i < e_cnt {
+							if !entries[scan_i].is_grace || entries[scan_i].grace_anchor != .Next {
+								scan_i += 1
+								continue
+							}
+							g0 := scan_i
+							g1 := scan_i
+							for g1 + 1 < e_cnt &&
+							    entries[g1 + 1].is_grace &&
+							    entries[g1 + 1].grace_anchor == .Next {
+								g1 += 1
+							}
+							scan_i = g1 + 1
+							p_idx := g1 + 1
+							if p_idx < e_cnt &&
+							   !entries[p_idx].is_grace &&
+							   len(entries[p_idx].notes) > 0 &&
+							   eff_end[p_idx] > eff_start[p_idx] {
+								raw_sum: u64 = 0
+								for k in g0 ..= g1 {
+									raw_sum += g_raw_frames[k]
+								}
+								p_has_tie_end := false
+								for np in entries[p_idx].notes {
+									if np.tie_end {
+										p_has_tie_end = true
+										break
+									}
+								}
+								p_span := eff_end[p_idx] - eff_start[p_idx]
+								budget := max(u64(g1 - g0 + 1), (p_span * 38) / 100)
+								scale :=
+									(raw_sum > budget && raw_sum > 0) ? (f64(budget) / f64(raw_sum)) : 1.0
+								cursor_f := eff_start[p_idx]
+								for k in g0 ..= g1 {
+									gf := max(u64(1), u64(f64(g_raw_frames[k]) * scale + 0.5))
+									eff_start[k] = cursor_f
+									eff_end[k] = cursor_f + gf
+									cursor_f += gf
+								}
+								if !p_has_tie_end && cursor_f < eff_end[p_idx] {
+									eff_start[p_idx] = cursor_f
+								}
+							}
+						}
+
+						// Schedule `.Prev`-anchored grace clusters stealing from the tail of their principal note
+						scan_i = 0
+						for scan_i < e_cnt {
+							if !entries[scan_i].is_grace || entries[scan_i].grace_anchor != .Prev {
+								scan_i += 1
+								continue
+							}
+							g0 := scan_i
+							g1 := scan_i
+							for g1 + 1 < e_cnt &&
+							    entries[g1 + 1].is_grace &&
+							    entries[g1 + 1].grace_anchor == .Prev {
+								g1 += 1
+							}
+							scan_i = g1 + 1
+							p_idx := g0 - 1
+							if p_idx >= 0 &&
+							   !entries[p_idx].is_grace &&
+							   len(entries[p_idx].notes) > 0 &&
+							   eff_end[p_idx] > eff_start[p_idx] {
+								raw_sum: u64 = 0
+								for k in g0 ..= g1 {
+									raw_sum += g_raw_frames[k]
+								}
+								p_has_tie_start := false
+								for np in entries[p_idx].notes {
+									if np.tie_start {
+										p_has_tie_start = true
+										break
+									}
+								}
+								p_span := eff_end[p_idx] - eff_start[p_idx]
+								budget := max(u64(g1 - g0 + 1), (p_span * 38) / 100)
+								scale :=
+									(raw_sum > budget && raw_sum > 0) ? (f64(budget) / f64(raw_sum)) : 1.0
+								scaled_total: u64 = 0
+								g_scaled: [score.MAX_VOICE_ENTRIES]u64
+								for k in g0 ..= g1 {
+									gf := max(u64(1), u64(f64(g_raw_frames[k]) * scale + 0.5))
+									g_scaled[k] = gf
+									scaled_total += gf
+								}
+								tail_start :=
+									eff_end[p_idx] > eff_start[p_idx] + scaled_total ? (eff_end[p_idx] - scaled_total) : (eff_start[p_idx] + 1)
+								cursor_f := tail_start
+								for k in g0 ..= g1 {
+									eff_start[k] = cursor_f
+									eff_end[k] = cursor_f + g_scaled[k]
+									cursor_f += g_scaled[k]
+								}
+								if !p_has_tie_start && tail_start > eff_start[p_idx] {
+									eff_end[p_idx] = tail_start
+								}
+							}
+						}
+
+						// Schedule unanchored `.None` grace entries at their `grace_beat` position
+						last_free_grace_end: u64 = 0
+						for e_idx in 0 ..< e_cnt {
+							entry := &entries[e_idx]
+							if !entry.is_grace || eff_end[e_idx] > eff_start[e_idx] {
+								continue
+							}
+							eb := score.voice_entry_effective_beat(entries[:e_cnt], e_idx)
+							eb_w := max(0.0, f64(eb.num) / f64(max(i32(1), eb.den)))
+							sf := sb.start_frame + u64(eb_w * fpw + 0.5)
+							if sf < last_free_grace_end {
+								sf = last_free_grace_end
+							}
+							ef := sf + g_raw_frames[e_idx]
+							eff_start[e_idx] = sf
+							eff_end[e_idx] = ef
+							last_free_grace_end = ef
+						}
+
+						for e_idx in 0 ..< e_cnt {
+							entry := &sm.voices[v_idx].entries[e_idx]
+							if entry.is_grace {
+								if len(entry.notes) == 0 || eff_end[e_idx] <= eff_start[e_idx] {
+									continue
+								}
+								g_sf := eff_start[e_idx]
+								g_ef := eff_end[e_idx]
+								g_abs_s :=
+									bar_abs_w +
+									f64(g_sf > sb.start_frame ? (g_sf - sb.start_frame) : 0) /
+										max(1.0, fpw)
+								g_abs_e :=
+									bar_abs_w +
+									f64(g_ef > sb.start_frame ? (g_ef - sb.start_frame) : 1) /
+										max(1.0, fpw)
+								slur_to_principal :=
+									entry.grace_anchor == .Next &&
+									len(entry.notes) == 1 &&
+									e_idx + 1 < e_cnt &&
+									len(entries[e_idx + 1].notes) == 1
+								for note in entry.notes {
+									emit_note_event(
+										&events,
+										&expr_events,
+										emit_ctx,
+										note.pitch,
+										g_sf,
+										g_ef,
+										g_abs_s,
+										g_abs_e,
+										sb.bpm,
+										entry.articulation,
+										.None,
+										slur_to_principal,
+									)
+								}
+								continue
+							}
+
+							entry_beat := reg_beats[e_idx]
+							dur_w := f64(entry.duration.num) / f64(max(i32(1), entry.duration.den))
+							if dur_w <= 0.0 || nom_end[e_idx] <= nom_start[e_idx] {
+								continue
+							}
+							entry_start_frame := nom_start[e_idx]
+							entry_end_frame := nom_end[e_idx]
+							play_start_frame := eff_start[e_idx]
+							play_end_frame := max(play_start_frame + 1, eff_end[e_idx])
+							off_w := f64(entry_beat.num) / f64(max(i32(1), entry_beat.den))
 							abs_start_w := bar_abs_w + off_w
 							abs_end_w := abs_start_w + dur_w
 
@@ -473,8 +684,15 @@ bake_score_playback :: proc(
 									prev_pitched_m,
 									prev_pitched_off,
 									m_idx,
-									cur_off,
+									entry_beat,
 								)
+							}
+							else if len(entry.notes) == 1 &&
+							   e_idx > 0 &&
+							   entries[e_idx - 1].is_grace &&
+							   entries[e_idx - 1].grace_anchor == .Next &&
+							   len(entries[e_idx - 1].notes) == 1 {
+								entry_glide_in = .Slur
 							}
 
 							entry_slur_out := false
@@ -494,7 +712,7 @@ bake_score_playback :: proc(
 									   score.evaluate_staff_phrase_transition(
 										   &staff,
 										   m_idx,
-										   cur_off,
+										   entry_beat,
 										   nm,
 										   noff,
 									   ) !=
@@ -534,7 +752,7 @@ bake_score_playback :: proc(
 												&expr_events,
 												emit_ctx,
 												note.pitch,
-												entry_start_frame,
+												play_start_frame,
 												entry_end_frame,
 												abs_start_w,
 												abs_end_w,
@@ -550,8 +768,8 @@ bake_score_playback :: proc(
 												&expr_events,
 												emit_ctx,
 												note.pitch,
-												entry_start_frame,
-												entry_end_frame,
+												play_start_frame,
+												play_end_frame,
 												abs_start_w,
 												abs_end_w,
 												sb.bpm,
@@ -569,7 +787,7 @@ bake_score_playback :: proc(
 										&expr_events,
 										emit_ctx,
 										note.pitch,
-										entry_start_frame,
+										play_start_frame,
 										entry_end_frame,
 										abs_start_w,
 										abs_end_w,
@@ -585,8 +803,8 @@ bake_score_playback :: proc(
 										&expr_events,
 										emit_ctx,
 										note.pitch,
-										entry_start_frame,
-										entry_end_frame,
+										play_start_frame,
+										play_end_frame,
 										abs_start_w,
 										abs_end_w,
 										sb.bpm,
@@ -606,14 +824,12 @@ bake_score_playback :: proc(
 							if len(entry.notes) > 0 {
 								has_prev_pitched = true
 								prev_pitched_m = m_idx
-								prev_pitched_off = cur_off
+								prev_pitched_off = entry_beat
 								prev_pitched_end_frame = entry_end_frame
 							}
 							else {
 								has_prev_pitched = false
 							}
-
-							cur_off = theory.rational_add(cur_off, entry.duration)
 						}
 					}
 					else {

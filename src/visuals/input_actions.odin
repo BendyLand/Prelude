@@ -2,6 +2,7 @@ package visuals
 
 import "layer"
 import "score"
+import "theory"
 
 reset_editor_interaction :: proc(s: ^score.Score, drag: ^Drag_State) {
 	score.cancel_layout_drag(s, &drag.layout)
@@ -59,9 +60,10 @@ populate_selected_note_preview :: proc(
 	res: ^Editor_Event_Result,
 ) {
 	if cp, _, _, dur, beat, ok := score.selected_note_info(s, sn); ok {
+		is_g, _ := score.selected_note_grace_state(s, sn)
 		res.preview_note = true
 		res.preview_pitch = cp
-		res.preview_dur = dur
+		res.preview_dur = is_g ? theory.rational_reduce({dur.num, dur.den * 3}) : dur
 		res.preview_part_idx = sn.part_idx
 		res.preview_staff = sn.staff_idx
 		res.preview_measure = sn.measure_idx
@@ -112,6 +114,28 @@ execute_tie_action :: proc(
 		return
 	}
 	score.toggle_tie(tool)
+	set_editor_mode(s, tool, sel, drag, tool.mode)
+	res.redraw = true
+}
+
+@(private)
+execute_grace_action :: proc(
+	s: ^score.Score,
+	sel: ^score.Selection,
+	tool: ^score.Editor_Tool,
+	drag: ^Drag_State,
+	shift_mod: bool,
+	res: ^Editor_Event_Result,
+) {
+	reset_editor_interaction(s, drag)
+	if shift_mod && tool.mode == .Note_Select && tool.sel_note.active {
+		if score.toggle_selected_note_grace_anchor(s, tool.sel_note) {
+			res.score_dirty = true
+		}
+		res.redraw = true
+		return
+	}
+	score.toggle_grace(tool, shift_mod)
 	set_editor_mode(s, tool, sel, drag, tool.mode)
 	res.redraw = true
 }

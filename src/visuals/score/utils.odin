@@ -380,11 +380,143 @@ selected_note_info :: proc(
 	wp := theory.transpose_pitch(note_ptr.pitch, d_to_w, c_to_w)
 	oct := clamp(int(wp.octave), 0, len(bar_acc.active) - 1)
 	act := bar_acc.active[oct][wp.step]
-	beat := theory.Rational{0, 1}
-	for i in 0 ..< sn.entry_idx {
-		beat = theory.rational_add(beat, entries[i].duration)
-	}
+	beat := voice_entry_effective_beat(entries, sn.entry_idx)
 	return note_ptr.pitch, wp, act, entry_ptr.duration, beat, true
+}
+
+selected_note_grace_state :: proc(
+	s: ^Score,
+	sn: Selected_Note,
+) -> (
+	is_grace: bool,
+	anchor: theory.Grace_Anchor,
+) {
+	if !sn.active {
+		return false, .None
+	}
+	if entry_ptr, ok := lookup_entry(
+		s,
+		sn.part_idx,
+		sn.staff_idx,
+		sn.measure_idx,
+		sn.voice_idx,
+		sn.entry_idx,
+	); ok && entry_ptr.is_grace {
+		return true, entry_ptr.grace_anchor
+	}
+	return false, .None
+}
+
+voice_entry_effective_beat :: proc(entries: []theory.Entry, idx: int) -> theory.Rational {
+	if idx < 0 || len(entries) == 0 {
+		return {0, 1}
+	}
+	limit := min(idx, len(entries) - 1)
+	cur := theory.Rational{0, 1}
+	prev_reg_onset := theory.Rational{0, 1}
+	for i in 0 ..= limit {
+		e := &entries[i]
+		if !e.is_grace {
+			if i == limit {
+				return cur
+			}
+			prev_reg_onset = cur
+			cur = theory.rational_add(cur, e.duration)
+		}
+		else if i == limit {
+			switch e.grace_anchor {
+			case .Next:
+				return cur
+			case .Prev:
+				return prev_reg_onset
+			case .None:
+				return e.grace_beat
+			}
+		}
+	}
+	return cur
+}
+
+find_grace_anchor_target_entry :: proc(
+	entries: []theory.Entry,
+	g_idx: int,
+) -> (
+	anchor_idx: int,
+	ok: bool,
+) {
+	if g_idx < 0 || g_idx >= len(entries) || !entries[g_idx].is_grace {
+		return -1, false
+	}
+	switch entries[g_idx].grace_anchor {
+	case .None:
+		return -1, false
+	case .Next:
+		for k in g_idx + 1 ..< len(entries) {
+			if entries[k].is_grace {
+				if entries[k].grace_anchor == .Next {
+					continue
+				}
+				return -1, false
+			}
+			if len(entries[k].notes) > 0 {
+				return k, true
+			}
+			return -1, false
+		}
+	case .Prev:
+		for k := g_idx - 1; k >= 0; k -= 1 {
+			if entries[k].is_grace {
+				if entries[k].grace_anchor == .Prev {
+					continue
+				}
+				return -1, false
+			}
+			if len(entries[k].notes) > 0 {
+				return k, true
+			}
+			return -1, false
+		}
+	}
+	return -1, false
+}
+
+sanitize_staff_grace_anchors :: proc(staff: ^Staff) -> bool {
+	if staff == nil {
+		return false
+	}
+	changed := false
+	for &sm in staff.measures {
+		cap := theory.measure_capacity(sm.meta)
+		for &v in sm.voices {
+			for i := len(v.entries) - 1; i >= 0; i -= 1 {
+				if v.entries[i].is_grace && len(v.entries[i].notes) == 0 {
+					delete(v.entries[i].notes)
+					ordered_remove(&v.entries, i)
+					changed = true
+				}
+			}
+			cur_off := theory.Rational{0, 1}
+			for i in 0 ..< len(v.entries) {
+				e := &v.entries[i]
+				if !e.is_grace {
+					cur_off = theory.rational_add(cur_off, e.duration)
+					continue
+				}
+				if e.grace_anchor != .None {
+					if _, ok := find_grace_anchor_target_entry(v.entries[:], i); !ok {
+						clamped_beat := cur_off
+						if theory.rational_cmp(clamped_beat, cap) > 0 {
+							clamped_beat = cap
+						}
+						e.grace_anchor = .None
+						e.grace_beat = theory.rational_reduce(clamped_beat)
+						changed = true
+					}
+				}
+			}
+		}
+	}
+	return changed
 }
 
 selected_note_articulation :: proc(s: ^Score, sn: Selected_Note) -> theory.Articulation_Kind {
@@ -1007,6 +1139,9 @@ resolve_phrase_drag_mark :: proc(
 			}
 			cur := theory.Rational{0, 1}
 			for &entry in sm.voices[0].entries {
+				if entry.is_grace {
+					continue
+				}
 				if len(entry.notes) > 0 && compare_dynamic_pos(m, cur, a.measure_idx, a.beat) > 0 {
 					end_m = m
 					end_b = cur
@@ -1070,6 +1205,7 @@ sort_staff_phrases :: proc(marks: []theory.Phrase_Mark) {
 next_voice_entry_coords :: proc(
 	staff: ^Staff,
 	voice_idx, m_idx, e_idx: int,
+	skip_grace: bool = false,
 ) -> (
 	next_m, next_e: int,
 	entry_ptr: ^theory.Entry,
@@ -1078,16 +1214,24 @@ next_voice_entry_coords :: proc(
 	if staff == nil || m_idx < 0 || m_idx >= len(staff.measures) || voice_idx < 0 {
 		return 0, 0, nil, false
 	}
-	sm := &staff.measures[m_idx]
-	if voice_idx < len(sm.voices) && e_idx + 1 < len(sm.voices[voice_idx].entries) {
-		return m_idx, e_idx + 1, &sm.voices[voice_idx].entries[e_idx + 1], true
-	}
-	// Only cross into m_idx + 1 if the current voice fills m_idx (no trailing implicit gap)
-	if m_idx + 1 < len(staff.measures) {
-		next_sm := &staff.measures[m_idx + 1]
-		if voice_idx < len(next_sm.voices) && len(next_sm.voices[voice_idx].entries) > 0 {
-			return m_idx + 1, 0, &next_sm.voices[voice_idx].entries[0], true
+	cur_m := m_idx
+	cur_e := e_idx + 1
+	for cur_m < len(staff.measures) {
+		sm := &staff.measures[cur_m]
+		if voice_idx < len(sm.voices) {
+			for cur_e < len(sm.voices[voice_idx].entries) {
+				cand := &sm.voices[voice_idx].entries[cur_e]
+				if !skip_grace || !cand.is_grace {
+					return cur_m, cur_e, cand, true
+				}
+				cur_e += 1
+			}
 		}
+		if cur_m > m_idx {
+			break
+		}
+		cur_m += 1
+		cur_e = 0
 	}
 	return 0, 0, nil, false
 }
@@ -1095,6 +1239,7 @@ next_voice_entry_coords :: proc(
 prev_voice_entry_coords :: proc(
 	staff: ^Staff,
 	voice_idx, m_idx, e_idx: int,
+	skip_grace: bool = false,
 ) -> (
 	prev_m, prev_e: int,
 	entry_ptr: ^theory.Entry,
@@ -1103,15 +1248,28 @@ prev_voice_entry_coords :: proc(
 	if staff == nil || m_idx < 0 || m_idx >= len(staff.measures) || voice_idx < 0 {
 		return 0, 0, nil, false
 	}
-	sm := &staff.measures[m_idx]
-	if e_idx > 0 && voice_idx < len(sm.voices) && e_idx - 1 < len(sm.voices[voice_idx].entries) {
-		return m_idx, e_idx - 1, &sm.voices[voice_idx].entries[e_idx - 1], true
-	}
-	if e_idx == 0 && m_idx > 0 {
-		prev_sm := &staff.measures[m_idx - 1]
-		if voice_idx < len(prev_sm.voices) && len(prev_sm.voices[voice_idx].entries) > 0 {
-			pe := len(prev_sm.voices[voice_idx].entries) - 1
-			return m_idx - 1, pe, &prev_sm.voices[voice_idx].entries[pe], true
+	cur_m := m_idx
+	cur_e := e_idx - 1
+	for cur_m >= 0 {
+		sm := &staff.measures[cur_m]
+		if voice_idx < len(sm.voices) {
+			if cur_e >= len(sm.voices[voice_idx].entries) {
+				cur_e = len(sm.voices[voice_idx].entries) - 1
+			}
+			for cur_e >= 0 {
+				cand := &sm.voices[voice_idx].entries[cur_e]
+				if !skip_grace || !cand.is_grace {
+					return cur_m, cur_e, cand, true
+				}
+				cur_e -= 1
+			}
+		}
+		if cur_m < m_idx {
+			break
+		}
+		cur_m -= 1
+		if cur_m >= 0 && voice_idx < len(staff.measures[cur_m].voices) {
+			cur_e = len(staff.measures[cur_m].voices[voice_idx].entries) - 1
 		}
 	}
 	return 0, 0, nil, false
@@ -1121,11 +1279,11 @@ sanitize_staff_ties :: proc(staff: ^Staff) -> bool {
 	if staff == nil {
 		return false
 	}
+	changed := sanitize_staff_grace_anchors(staff)
 	max_v := 0
 	for &sm in staff.measures {
 		max_v = max(max_v, len(sm.voices))
 	}
-	changed := false
 	for v_idx in 0 ..< max_v {
 		for m_idx in 0 ..< len(staff.measures) {
 			sm := &staff.measures[m_idx]
@@ -1137,8 +1295,21 @@ sanitize_staff_ties :: proc(staff: ^Staff) -> bool {
 				if len(entry.notes) == 0 {
 					continue
 				}
-				_, _, prev_e, has_prev := prev_voice_entry_coords(staff, v_idx, m_idx, e_idx)
-				_, _, next_e, has_next := next_voice_entry_coords(staff, v_idx, m_idx, e_idx)
+				skip_g := !entry.is_grace
+				_, _, prev_e, has_prev := prev_voice_entry_coords(
+					staff,
+					v_idx,
+					m_idx,
+					e_idx,
+					skip_g,
+				)
+				_, _, next_e, has_next := next_voice_entry_coords(
+					staff,
+					v_idx,
+					m_idx,
+					e_idx,
+					skip_g,
+				)
 				for &note in entry.notes {
 					if note.tie_end {
 						matched_prev := false
@@ -1297,8 +1468,14 @@ entry_max_resizable_duration :: proc(
 	if entry_idx < 0 || entry_idx >= len(entries) {
 		return {0, 1}
 	}
+	if entries[entry_idx].is_grace {
+		return {16, 1}
+	}
 	avail := entries[entry_idx].duration
 	for i in entry_idx + 1 ..< len(entries) {
+		if entries[i].is_grace {
+			continue
+		}
 		if len(entries[i].notes) > 0 {
 			return avail
 		}

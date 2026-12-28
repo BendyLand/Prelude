@@ -173,19 +173,40 @@ draw_playhead :: proc(
 					cur_off := theory.Rational{0, 1}
 					for e_idx in 0 ..< span_n {
 						entry := &voice.entries[e_idx]
-						next_off := theory.rational_add(cur_off, entry.duration)
-						f0 := theory.rational_to_f32(cur_off) / cap_f
-						f1 := theory.rational_to_f32(next_off) / cap_f
+						f0, f1: f32
+						if entry.is_grace {
+							eb := voice_entry_effective_beat(voice.entries[:], e_idx)
+							f0 = theory.rational_to_f32(eb) / cap_f
+							g_win := max(
+								0.025,
+								min(0.10, theory.rational_to_f32(entry.duration) * 0.30 / cap_f),
+							)
+							if entry.grace_anchor == .Prev {
+								next_reg_off := cur_off
+								f0 = max(0.0, theory.rational_to_f32(next_reg_off) / cap_f - g_win)
+								f1 = theory.rational_to_f32(next_reg_off) / cap_f
+							}
+							else {
+								f1 = min(1.0, f0 + g_win)
+							}
+						}
+						else {
+							next_off := theory.rational_add(cur_off, entry.duration)
+							f0 = theory.rational_to_f32(cur_off) / cap_f
+							f1 = theory.rational_to_f32(next_off) / cap_f
+							cur_off = next_off
+						}
 						if len(entry.notes) > 0 && ph.beat_frac >= f0 && ph.beat_frac < f1 {
 							cx := spans[e_idx].cx
+							e_scale := layer.entry_scale(entry.is_grace)
 							kind, _ := theory.classify_duration(entry.duration)
 							head_w := layer.glyph_advance(
 								atlas,
 								theory.notehead_glyph(kind),
-								em_size,
+								em_size * e_scale,
 							)
 							pad_x := head_w * 0.72
-							pad_y := space * 0.72
+							pad_y := space * 0.72 * e_scale
 							for note in entry.notes {
 								wp := theory.transpose_pitch(
 									note.pitch,
@@ -204,7 +225,6 @@ draw_playhead :: proc(
 								)
 							}
 						}
-						cur_off = next_off
 					}
 				}
 			}
@@ -233,7 +253,7 @@ draw_note_cursor :: proc(
 	if target.kind == .None {
 		idle_ghost := [4]f32{0.18, 0.48, 0.92, 0.45}
 		idle_dots := tool.is_dotted ? 1 : 0
-		if tool.is_rest {
+		if tool.is_rest && !tool.is_grace {
 			layer.draw_rest(
 				l,
 				atlas,
@@ -259,32 +279,37 @@ draw_note_cursor :: proc(
 				idle_dots,
 				false,
 				tool.articulation,
+				tool.is_grace,
 			)
 			if tool.is_tied {
+				e_scale := layer.entry_scale(tool.is_grace)
 				layer.draw_curved_ribbon(
 					l,
-					world_pos.x - space * 2.2,
-					world_pos.y + space * 0.45,
-					world_pos.x - space * 0.45,
-					world_pos.y + space * 0.45,
+					world_pos.x - space * 2.2 * e_scale,
+					world_pos.y + space * 0.45 * e_scale,
+					world_pos.x - space * 0.45 * e_scale,
+					world_pos.y + space * 0.45 * e_scale,
 					false,
-					space * 0.55,
+					space * 0.55 * e_scale,
 					max(0.3, space * 0.06),
-					max(0.85, space * 0.20),
+					max(0.85, space * 0.20 * e_scale),
 					idle_ghost,
 				)
 			}
 		}
 		return
 	}
+	e_scale := layer.entry_scale(target.is_grace)
+	eff_space := space * e_scale
+	eff_em := em_size * e_scale
 	preview_kind, preview_dots := theory.classify_duration(target.effective_dur)
 	if target.will_select {
 		half_space := space * 0.5
 		cy := target.top_center_y + f32(target.staff_step) * half_space
 		head_cp := theory.notehead_glyph(preview_kind)
-		head_w := layer.glyph_advance(atlas, head_cp, em_size)
-		pad_x := max(space * 0.48, head_w * 0.35)
-		pad_y := space * 0.68
+		head_w := layer.glyph_advance(atlas, head_cp, eff_em)
+		pad_x := max(eff_space * 0.48, head_w * 0.35)
+		pad_y := eff_space * 0.68
 		box := layer.Rect {
 			x = target.cx - head_w * 0.5 - pad_x,
 			y = cy - pad_y,
@@ -296,7 +321,7 @@ draw_note_cursor :: proc(
 		return
 	}
 	ghost_color := [4]f32{0.18, 0.48, 0.92, 0.78}
-	if tool.is_rest {
+	if tool.is_rest && !target.is_grace {
 		layer.draw_rest(
 			l,
 			atlas,
@@ -312,13 +337,44 @@ draw_note_cursor :: proc(
 	}
 	half_space := space * 0.5
 	cy := target.top_center_y + f32(target.staff_step) * half_space
-	stem_up := target.staff_step > 4
+	stem_up := target.is_grace ? true : (target.staff_step > 4)
 	head_cp := theory.notehead_glyph(preview_kind)
-	head_w := layer.glyph_advance(atlas, head_cp, em_size)
+	head_w := layer.glyph_advance(atlas, head_cp, eff_em)
 	head_x := target.cx - head_w * 0.5
+	if target.is_grace && target.anchor_entry_idx >= 0 {
+		anc_col := [4]f32{0.14, 0.62, 0.88, 0.58}
+		ring_r := space * 0.72
+		layer.draw_rect_outline(
+			l,
+			target.anchor_cx - ring_r,
+			target.anchor_cy - ring_r * 0.78,
+			ring_r * 2.0,
+			ring_r * 1.56,
+			max(0.85, space * 0.14),
+			anc_col,
+		)
+		ax0 := min(target.cx, target.anchor_cx) + head_w * 0.25
+		ax1 := max(target.cx, target.anchor_cx) - head_w * 0.25
+		ay0 := target.cx <= target.anchor_cx ? (cy + space * 0.46) : (target.anchor_cy + space * 0.52)
+		ay1 := target.cx <= target.anchor_cx ? (target.anchor_cy + space * 0.52) : (cy + space * 0.46)
+		if ax1 > ax0 + space * 0.30 {
+			layer.draw_curved_ribbon(
+				l,
+				ax0,
+				ay0,
+				ax1,
+				ay1,
+				false,
+				space * 0.46,
+				max(0.28, space * 0.05),
+				max(0.75, space * 0.16),
+				anc_col,
+			)
+		}
+	}
 	if target.match_note_idx >= 0 {
-		pad_x := max(space * 0.48, head_w * 0.35)
-		pad_y := space * 0.68
+		pad_x := max(eff_space * 0.48, head_w * 0.35)
+		pad_y := eff_space * 0.68
 		box := layer.Rect {
 			x = target.cx - head_w * 0.5 - pad_x,
 			y = cy - pad_y,
@@ -337,11 +393,20 @@ draw_note_cursor :: proc(
 		space,
 		layout.line_thick,
 		ghost_color,
+		target.is_grace,
 	)
 	if target.draw_acc {
 		acc_cp := theory.accidental_glyph(target.written_pitch.alter)
-		acc_w := layer.glyph_advance(atlas, acc_cp, em_size)
-		layer.draw_glyph(l, atlas, acc_cp, head_x - acc_w - space * 0.25, cy, em_size, ghost_color)
+		acc_w := layer.glyph_advance(atlas, acc_cp, eff_em)
+		layer.draw_glyph(
+			l,
+			atlas,
+			acc_cp,
+			head_x - acc_w - eff_space * 0.25,
+			cy,
+			eff_em,
+			ghost_color,
+		)
 	}
 	layer.draw_note_symbol(
 		l,
@@ -354,6 +419,8 @@ draw_note_cursor :: proc(
 		ghost_color,
 		preview_dots,
 		target.staff_step % 2 == 0,
+		.None,
+		target.is_grace,
 	)
 	if tool.articulation != .None {
 		layer.draw_articulation(
@@ -366,23 +433,23 @@ draw_note_cursor :: proc(
 			target.cx,
 			target.top_center_y,
 			space,
-			em_size,
+			eff_em,
 			ghost_color,
 		)
 	}
 	if tool.is_tied {
 		tie_above := !stem_up
-		tie_y := cy + (tie_above ? (-space * 0.48) : (space * 0.48))
+		tie_y := cy + (tie_above ? (-eff_space * 0.48) : (eff_space * 0.48))
 		layer.draw_curved_ribbon(
 			l,
-			target.cx - head_w * 0.42 - space * 2.0,
+			target.cx - head_w * 0.42 - eff_space * 2.0,
 			tie_y,
 			target.cx - head_w * 0.42,
 			tie_y,
 			tie_above,
-			space * 0.55,
+			eff_space * 0.55,
 			max(0.3, space * 0.06),
-			max(0.85, space * 0.21),
+			max(0.85, eff_space * 0.21),
 			ghost_color,
 		)
 	}
@@ -454,15 +521,51 @@ draw_selected_note_overlay :: proc(
 	}
 
 	cx := spans[sn.entry_idx].cx
+	e_scale := layer.entry_scale(entry_ptr.is_grace)
+	eff_space := space * e_scale
+	eff_em := em_size * e_scale
 	wp := theory.transpose_pitch(note_ptr.pitch, d_to_w, c_to_w)
 	st := theory.pitch_to_staff_step(wp, staff.clef)
 	cy := top_center_y + f32(st) * (space * 0.5)
 	kind, _ := theory.classify_duration(entry_ptr.duration)
 	head_cp := theory.notehead_glyph(kind)
-	head_w := layer.glyph_advance(atlas, head_cp, em_size)
+	head_w := layer.glyph_advance(atlas, head_cp, eff_em)
+
+	if entry_ptr.is_grace && entry_ptr.grace_anchor != .None {
+		if anc_idx, has_anc := find_grace_anchor_target_entry(voice.entries[:], sn.entry_idx);
+		   has_anc && anc_idx < span_n && len(voice.entries[anc_idx].notes) > 0 {
+			anc_cx := spans[anc_idx].cx
+			anc_wp := theory.transpose_pitch(
+				voice.entries[anc_idx].notes[0].pitch,
+				d_to_w,
+				c_to_w,
+			)
+			anc_st := theory.pitch_to_staff_step(anc_wp, staff.clef)
+			anc_cy := top_center_y + f32(anc_st) * (space * 0.5)
+			anc_col := [4]f32{0.10, 0.62, 0.86, 0.65}
+			ax0 := min(cx, anc_cx) + head_w * 0.25
+			ax1 := max(cx, anc_cx) - head_w * 0.25
+			ay0 := cx <= anc_cx ? (cy + space * 0.45) : (anc_cy + space * 0.52)
+			ay1 := cx <= anc_cx ? (anc_cy + space * 0.52) : (cy + space * 0.45)
+			if ax1 > ax0 + space * 0.28 {
+				layer.draw_curved_ribbon(
+					l,
+					ax0,
+					ay0,
+					ax1,
+					ay1,
+					false,
+					space * 0.46,
+					max(0.28, space * 0.05),
+					max(0.75, space * 0.16),
+					anc_col,
+				)
+			}
+		}
+	}
 
 	// Subtle vertical beat lane highlight
-	lane_w := max(space * 2.0, head_w + space * 1.1)
+	lane_w := max(eff_space * 2.0, head_w + eff_space * 1.1)
 	layer.draw_rect(
 		l,
 		cx - lane_w * 0.5,
@@ -482,14 +585,14 @@ draw_selected_note_overlay :: proc(
 	)
 	oct := clamp(int(wp.octave), 0, len(bar_acc.active) - 1)
 	shows_acc := !note_ptr.tie_end && wp.alter != bar_acc.active[oct][wp.step]
-	left_pad := space * 0.52
+	left_pad := eff_space * 0.52
 	if shows_acc && abs(note_ptr.acc_offset.y) < 1.0 {
 		acc_cp := theory.accidental_glyph(wp.alter)
-		acc_w := layer.glyph_advance(atlas, acc_cp, em_size)
-		left_pad += max(0.0, acc_w + space * 0.25 - note_ptr.acc_offset.x * space)
+		acc_w := layer.glyph_advance(atlas, acc_cp, eff_em)
+		left_pad += max(0.0, acc_w + eff_space * 0.25 - note_ptr.acc_offset.x * space)
 	}
-	right_pad := space * 0.52
-	pad_y := space * 0.74
+	right_pad := eff_space * 0.52
+	pad_y := eff_space * 0.74
 	box := layer.Rect {
 		x = cx - head_w * 0.5 - left_pad,
 		y = cy - pad_y,
@@ -502,17 +605,17 @@ draw_selected_note_overlay :: proc(
 	// Tint selected notehead (and accidental) so chord selection is unmistakable
 	sel_ink := [4]f32{0.08, 0.44, 0.92, 0.95}
 	head_x := cx - head_w * 0.5
-	layer.draw_glyph(l, atlas, head_cp, head_x, cy, em_size, sel_ink)
+	layer.draw_glyph(l, atlas, head_cp, head_x, cy, eff_em, sel_ink)
 	if shows_acc {
 		acc_cp := theory.accidental_glyph(wp.alter)
-		acc_w := layer.glyph_advance(atlas, acc_cp, em_size)
+		acc_w := layer.glyph_advance(atlas, acc_cp, eff_em)
 		layer.draw_glyph(
 			l,
 			atlas,
 			acc_cp,
-			head_x - acc_w - space * 0.25 + note_ptr.acc_offset.x * space,
+			head_x - acc_w - eff_space * 0.25 + note_ptr.acc_offset.x * space,
 			cy + note_ptr.acc_offset.y * space,
-			em_size,
+			eff_em,
 			sel_ink,
 		)
 	}
@@ -579,10 +682,13 @@ draw_erase_cursor :: proc(
 		return
 	}
 
+	e_scale := layer.entry_scale(entry_ptr.is_grace)
+	eff_space := space * e_scale
+	eff_em := em_size * e_scale
 	head_cp := theory.notehead_glyph(kind)
-	head_w := layer.glyph_advance(atlas, head_cp, em_size)
-	pad_x := max(space * 0.50, head_w * 0.36)
-	pad_y := space * 0.72
+	head_w := layer.glyph_advance(atlas, head_cp, eff_em)
+	pad_x := max(eff_space * 0.50, head_w * 0.36)
+	pad_y := eff_space * 0.72
 	box := layer.Rect {
 		x = target.cx - head_w * 0.5 - pad_x,
 		y = target.cy - pad_y,
@@ -591,13 +697,13 @@ draw_erase_cursor :: proc(
 	}
 	layer.draw_rect(l, box, err_fill)
 	layer.draw_rect_outline(l, box, max(1.2, space * 0.19), err_border)
-	layer.draw_glyph(l, atlas, head_cp, target.cx - head_w * 0.5, target.cy, em_size, err_ink)
+	layer.draw_glyph(l, atlas, head_cp, target.cx - head_w * 0.5, target.cy, eff_em, err_ink)
 	layer.draw_line(
 		l,
-		box.x + space * 0.22,
-		box.y + space * 0.22,
-		box.x + box.w - space * 0.22,
-		box.y + box.h - space * 0.22,
+		box.x + eff_space * 0.22,
+		box.y + eff_space * 0.22,
+		box.x + box.w - eff_space * 0.22,
+		box.y + box.h - eff_space * 0.22,
 		max(1.0, space * 0.18),
 		err_border,
 	)

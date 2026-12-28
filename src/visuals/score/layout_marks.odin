@@ -42,18 +42,20 @@ staff_dynamic_y :: proc(
 					min_step = min(min_step, st)
 					max_step = max(max_step, st)
 				}
-				low_note_y := top_center_y + f32(max_step) * (space * 0.5) + space * 0.55
+				eff_sp := space * layer.entry_scale(entry.is_grace)
+				low_note_y := top_center_y + f32(max_step) * (space * 0.5) + eff_sp * 0.55
 				low_obstruction = max(low_obstruction, low_note_y)
 				kind, _ := theory.classify_duration(entry.duration)
-				stem_up := (max_step - 4) > (4 - min_step)
+				stem_up := entry.is_grace ? true : ((max_step - 4) > (4 - min_step))
 				if kind != .Whole {
 					s_up, _, _, stem_bot, _ := layer.stem_geometry(
 						min_step,
 						max_step,
 						0.0,
-						space,
+						eff_sp,
 						top_center_y,
 						space,
+						entry.is_grace,
 					)
 					stem_up = s_up
 					if !stem_up {
@@ -70,7 +72,7 @@ staff_dynamic_y :: proc(
 						0.0,
 						top_center_y,
 						space,
-						space * 4.0,
+						eff_sp * 4.0,
 					); ok {
 						low_obstruction = max(
 							low_obstruction,
@@ -445,6 +447,9 @@ compute_phrase_system_geometry :: proc(
 		cur_off := theory.Rational{0, 1}
 		for e_idx in 0 ..< span_n {
 			entry := &entries[e_idx]
+			if entry.is_grace {
+				continue
+			}
 			if len(entry.notes) > 0 &&
 			   compare_dynamic_pos(m_idx, cur_off, pm.start_measure, pm.start_beat) >= 0 &&
 			   compare_dynamic_pos(m_idx, cur_off, pm.end_measure, pm.end_beat) <= 0 {
@@ -776,12 +781,15 @@ collect_voice_measure_tie_arcs :: proc(
 		}
 
 		cx := spans[e_idx].cx
+		e_scale := layer.entry_scale(entry.is_grace)
+		eff_sp := space * e_scale
+		eff_em := em_size * e_scale
 		kind, dots := theory.classify_duration(entry.duration)
 		head_w := max(
-			space * 1.1,
-			layer.glyph_advance(atlas, theory.notehead_glyph(kind), em_size),
+			eff_sp * 1.1,
+			layer.glyph_advance(atlas, theory.notehead_glyph(kind), eff_em),
 		)
-		dot_extra := dots > 0 ? (layer.augmentation_dots_span(dots, space) * 0.45) : 0.0
+		dot_extra := dots > 0 ? (layer.augmentation_dots_span(dots, eff_sp) * 0.45) : 0.0
 
 		min_step := max(int)
 		max_step := min(int)
@@ -791,7 +799,7 @@ collect_voice_measure_tie_arcs :: proc(
 			min_step = min(min_step, st)
 			max_step = max(max_step, st)
 		}
-		eff_stem_up := (max_step - 4) > (4 - min_step)
+		eff_stem_up := entry.is_grace ? true : ((max_step - 4) > (4 - min_step))
 		if kind != .Whole {
 			if beam_stems[e_idx].beamed {
 				eff_stem_up = beam_stems[e_idx].stem_up
@@ -804,12 +812,26 @@ collect_voice_measure_tie_arcs :: proc(
 					head_w,
 					top_center_y,
 					space,
+					entry.is_grace,
 				)
 			}
 		}
 
-		next_m, next_e, next_entry, has_next := next_voice_entry_coords(staff, v_idx, m_idx, e_idx)
-		prev_m, prev_e, prev_entry, has_prev := prev_voice_entry_coords(staff, v_idx, m_idx, e_idx)
+		skip_g := !entry.is_grace
+		next_m, next_e, next_entry, has_next := next_voice_entry_coords(
+			staff,
+			v_idx,
+			m_idx,
+			e_idx,
+			skip_g,
+		)
+		prev_m, prev_e, prev_entry, has_prev := prev_voice_entry_coords(
+			staff,
+			v_idx,
+			m_idx,
+			e_idx,
+			skip_g,
+		)
 
 		for note, n_idx in entry.notes {
 			wp := theory.transpose_pitch(note.pitch, mf.d_to_written, mf.c_to_written)
@@ -835,9 +857,10 @@ collect_voice_measure_tie_arcs :: proc(
 					if next_m == m_idx && next_e < span_n {
 						next_cx = spans[next_e].cx
 						nk, _ := theory.classify_duration(entries[next_e].duration)
+						n_scale := layer.entry_scale(entries[next_e].is_grace)
 						next_hw = max(
-							space * 1.1,
-							layer.glyph_advance(atlas, theory.notehead_glyph(nk), em_size),
+							space * n_scale * 1.1,
+							layer.glyph_advance(atlas, theory.notehead_glyph(nk), em_size * n_scale),
 						)
 					}
 					else if next_m == m_idx + 1 && next_m < len(staff.measures) {
@@ -871,9 +894,14 @@ collect_voice_measure_tie_arcs :: proc(
 						if next_e < next_span_n {
 							next_cx = next_spans[next_e].cx
 							nk, _ := theory.classify_duration(next_entry.duration)
+							n_scale := layer.entry_scale(next_entry.is_grace)
 							next_hw = max(
-								space * 1.1,
-								layer.glyph_advance(atlas, theory.notehead_glyph(nk), em_size),
+								space * n_scale * 1.1,
+								layer.glyph_advance(
+									atlas,
+									theory.notehead_glyph(nk),
+									em_size * n_scale,
+								),
 							)
 						}
 					}
@@ -1015,14 +1043,16 @@ compute_note_accidental_geometry :: proc(
 	}
 	note := entry.notes[note_idx]
 	disp_p := theory.transpose_pitch(note.pitch, d_to_written, c_to_written)
-	em_size := space * 4.0
+	e_scale := layer.entry_scale(entry.is_grace)
+	eff_space := space * e_scale
+	em_size := eff_space * 4.0
 	kind, _ := theory.classify_duration(entry.duration)
 	head_w := layer.glyph_advance(atlas, theory.notehead_glyph(kind), em_size)
 	head_x := cx - head_w * 0.5
 	acc_cp := theory.accidental_glyph(disp_p.alter)
-	acc_w := max(space * 0.72, layer.glyph_advance(atlas, acc_cp, em_size))
+	acc_w := max(eff_space * 0.72, layer.glyph_advance(atlas, acc_cp, em_size))
 	st := theory.pitch_to_staff_step(disp_p, clef)
-	base_x := head_x - acc_w - space * 0.25
+	base_x := head_x - acc_w - eff_space * 0.25
 	base_y := top_center_y + f32(st) * (space * 0.5)
 	off := note.acc_offset
 	draw_x := base_x + off.x * space
@@ -1088,8 +1118,10 @@ compute_entry_articulation_geometry :: proc(
 		if st < min_step {min_step = st}
 		if st > max_step {max_step = st}
 	}
+	e_scale := layer.entry_scale(entry.is_grace)
+	eff_space := space * e_scale
 	kind, _ := theory.classify_duration(entry.duration)
-	eff_stem_up := (max_step - 4) > (4 - min_step)
+	eff_stem_up := entry.is_grace ? true : ((max_step - 4) > (4 - min_step))
 	if kind != .Whole {
 		if beam_stem.beamed {
 			eff_stem_up = beam_stem.stem_up
@@ -1099,13 +1131,14 @@ compute_entry_articulation_geometry :: proc(
 				min_step,
 				max_step,
 				0.0,
-				space,
+				eff_space,
 				top_center_y,
 				space,
+				entry.is_grace,
 			)
 		}
 	}
-	em_size := space * 4.0
+	em_size := eff_space * 4.0
 	cp, ox, oy, top_y, bot_y, ok := layer.articulation_placement(
 		atlas,
 		entry.articulation,

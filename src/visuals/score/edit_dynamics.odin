@@ -319,6 +319,9 @@ apply_selection_phrase :: proc(s: ^Score, sel: Selection, kind: theory.Phrase_Ki
 					}
 					cur := theory.Rational{0, 1}
 					for &entry in sm.voices[0].entries {
+						if entry.is_grace {
+							continue
+						}
 						if len(entry.notes) > 0 &&
 						   compare_dynamic_pos(m, cur, m_lo, start_b) >= 0 &&
 						   compare_dynamic_pos(m, cur, m_hi, end_b) < 0 {

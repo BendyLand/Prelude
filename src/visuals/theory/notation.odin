@@ -425,6 +425,24 @@ parse_note :: proc(tok: string) -> (n: Note, ok: bool) {
 }
 
 write_entry :: proc(b: ^strings.Builder, entry: ^Entry, include_dur: bool) {
+	if entry.is_grace && len(entry.notes) > 0 {
+		strings.write_byte(b, '*')
+		switch entry.grace_anchor {
+		case .Next:
+		case .Prev:
+			strings.write_byte(b, '<')
+		case .None:
+			strings.write_byte(b, '[')
+			norm_gb := rational_reduce(entry.grace_beat)
+			if norm_gb.num <= 0 || norm_gb.den <= 0 {
+				strings.write_byte(b, '0')
+			}
+			else {
+				fmt.sbprintf(b, "%d/%d", norm_gb.num, norm_gb.den)
+			}
+			strings.write_byte(b, ']')
+		}
+	}
 	if len(entry.notes) == 0 {
 		strings.write_byte(b, 'r')
 	}
@@ -498,9 +516,42 @@ parse_bar :: proc(bar_text: string, voice: ^Voice) {
 				last_dur = parsed
 			}
 		}
+		is_grace := false
+		grace_anchor := Grace_Anchor.None
+		grace_beat := Rational{0, 1}
+		if len(body) > 1 && body[0] == '*' {
+			is_grace = true
+			grace_anchor = .Next
+			body = body[1:]
+			if len(body) > 1 && body[0] == '>' {
+				grace_anchor = .Next
+				body = body[1:]
+			}
+			else if len(body) > 1 && body[0] == '<' {
+				grace_anchor = .Prev
+				body = body[1:]
+			}
+			else if len(body) > 2 && body[0] == '[' {
+				if rb := strings.index_byte(body, ']'); rb > 1 && rb + 1 < len(body) {
+					gb_raw := body[1:rb]
+					grace_anchor = .None
+					if gb_raw == "0" {
+						grace_beat = {0, 1}
+					}
+					else if gb_rat, gb_ok := parse_rational(gb_raw);
+					   gb_ok && gb_rat.num >= 0 && gb_rat.den > 0 {
+						grace_beat = rational_reduce(gb_rat)
+					}
+					body = body[rb + 1:]
+				}
+			}
+		}
 		entry := Entry {
-			duration = dur,
-			x_offset = x_off,
+			duration     = dur,
+			x_offset     = x_off,
+			is_grace     = is_grace,
+			grace_anchor = grace_anchor,
+			grace_beat   = grace_beat,
 		}
 		if body != "r" && body != "R" {
 			depth := 0
@@ -521,6 +572,10 @@ parse_bar :: proc(bar_text: string, voice: ^Voice) {
 					depth -= 1
 				}
 			}
+		}
+		if entry.is_grace && len(entry.notes) == 0 {
+			delete(entry.notes)
+			continue
 		}
 		if len(entry.notes) > 0 && artic != .None {
 			entry.articulation = artic

@@ -921,6 +921,7 @@ load :: proc(path: string) -> (s: Score, ok: bool) {
 						meta_str = toml.get_or(voices_tbl, "meta", "")
 					}
 					parse_meta_voice(meta_str, &staff, root_bpm)
+					sanitize_staff_grace_anchors(&staff)
 					dyn_str := toml.get_or(st_tbl, "dynamics", "")
 					if len(dyn_str) > 0 {
 						dyn_tokens := strings.fields(dyn_str)

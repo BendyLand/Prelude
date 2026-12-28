@@ -191,10 +191,19 @@ largest_standard_dur_le :: proc(rem: Rational, allow_dotted: bool = false) -> (R
 	return {}, false
 }
 
+entry_metric_duration :: proc "contextless" (e: Entry) -> Rational {
+	if e.is_grace {
+		return {0, 1}
+	}
+	return e.duration
+}
+
 voice_duration_sum :: proc(entries: []Entry) -> Rational {
 	sum := Rational{0, 1}
 	for &e in entries {
-		sum = rational_add(sum, e.duration)
+		if !e.is_grace {
+			sum = rational_add(sum, e.duration)
+		}
 	}
 	return sum
 }

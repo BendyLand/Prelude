@@ -109,6 +109,9 @@ clone_score :: proc(src: ^Score) -> Score {
 												x_offset     = se.x_offset,
 												articulation = se.articulation,
 												artic_offset = se.artic_offset,
+												is_grace     = se.is_grace,
+												grace_anchor = se.grace_anchor,
+												grace_beat   = se.grace_beat,
 											}
 										}
 									}

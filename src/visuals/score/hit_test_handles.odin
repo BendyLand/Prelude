@@ -666,6 +666,7 @@ hit_test_layout_box :: proc(
 											mf.notes_x0,
 											mf.usable_w,
 											space,
+											voice.entries[:n],
 										)
 										best_dist_sq = dist_sq
 										best_target = Layout_Target {

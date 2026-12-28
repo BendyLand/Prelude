@@ -233,15 +233,14 @@ resolve_text_edit_target :: proc(
 				music_atlas,
 				spans[:],
 			)
-			cur_off := theory.Rational{0, 1}
 			for e_idx in 0 ..< span_n {
+				eb := voice_entry_effective_beat(entries, e_idx)
 				d := abs(world_pos.x - spans[e_idx].cx)
 				if e_idx == 0 || d < best_dx {
 					best_dx = d
-					best_beat = cur_off
+					best_beat = eb
 					best_bx = spans[e_idx].cx
 				}
-				cur_off = theory.rational_add(cur_off, entries[e_idx].duration)
 			}
 		}
 		beat_den := max(i32(1), mf.cap.den)

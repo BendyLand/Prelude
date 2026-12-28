@@ -68,6 +68,8 @@ MIN_TEXT_SIZE_PT :: f32(6.0)
 MAX_TEXT_SIZE_PT :: f32(48.0)
 DEFAULT_CUSTOM_TEXT_SIZE_PT :: f32(11.0)
 
+GRACE_SCALE :: f32(0.64)
+
 SMUFL_GLYPHS := [?]rune {
 	SMUFL_G_CLEF,
 	SMUFL_G_CLEF_8VB,
@@ -214,13 +216,22 @@ Note :: struct {
 	acc_offset: [2]f32,
 }
 
-// A single rhythmic slot in a voice. Empty `notes` array = Rest.
+Grace_Anchor :: enum u8 {
+	None,
+	Next,
+	Prev,
+}
+
+// A single rhythmic slot in a voice. Empty `notes` array = Rest (when `!is_grace`).
 Entry :: struct {
 	duration:     Rational,
 	notes:        [dynamic]Note,
 	x_offset:     f32,
 	articulation: Articulation_Kind,
 	artic_offset: [2]f32,
+	is_grace:     bool,
+	grace_anchor: Grace_Anchor,
+	grace_beat:   Rational,
 }
 
 Voice :: struct {

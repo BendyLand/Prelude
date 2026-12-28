@@ -118,6 +118,10 @@ handle_editor_key_down :: proc(
 		if !e.repeat {
 			execute_tie_action(s, sel, tool, drag, &res)
 		}
+	case .G:
+		if !e.repeat {
+			execute_grace_action(s, sel, tool, drag, e.shift, &res)
+		}
 	case .D:
 		if !e.repeat && open_dynamics_picker_menu(drag, s, sel, tool) {
 			res.redraw = true
@@ -251,7 +255,13 @@ handle_editor_key_down :: proc(
 			res.redraw = true
 		}
 	case .L:
-		if tool.mode == .Select &&
+		if tool.mode == .Note_Select &&
+		   tool.sel_note.active &&
+		   score.toggle_selected_note_grace_anchor(s, tool.sel_note) {
+			res.score_dirty = true
+			res.redraw = true
+		}
+		else if tool.mode == .Select &&
 		   sel.active &&
 		   apply_system_layout_op(s, &fonts.music, sel.start_measure, score.lock_system) {
 			res.score_dirty = true
@@ -394,11 +404,15 @@ handle_editor_key_down :: proc(
 	case .R:
 		if tool.mode != .Note_Entry {
 			tool.is_rest = true
+			tool.is_grace = false
 			set_editor_mode(s, tool, sel, drag, .Note_Entry)
 		}
 		else {
 			reset_editor_interaction(s, drag)
 			tool.is_rest = !tool.is_rest
+			if tool.is_rest {
+				tool.is_grace = false
+			}
 		}
 		res.redraw = true
 	case .Period:

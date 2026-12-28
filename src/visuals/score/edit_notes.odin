@@ -43,6 +43,99 @@ toggle_tie :: proc(tool: ^Editor_Tool) {
 	}
 }
 
+toggle_grace :: proc(tool: ^Editor_Tool, toggle_free_only: bool = false) {
+	tool.sel_note = {}
+	if toggle_free_only {
+		if tool.mode != .Note_Entry || !tool.is_grace {
+			tool.mode = .Note_Entry
+			tool.is_grace = true
+			tool.grace_free = true
+			tool.is_rest = false
+		}
+		else {
+			tool.grace_free = !tool.grace_free
+		}
+		return
+	}
+	if tool.mode != .Note_Entry {
+		tool.mode = .Note_Entry
+		tool.is_grace = true
+		tool.is_rest = false
+	}
+	else {
+		tool.is_grace = !tool.is_grace
+		if tool.is_grace {
+			tool.is_rest = false
+		}
+	}
+}
+
+toggle_selected_note_grace_anchor :: proc(s: ^Score, sn: Selected_Note) -> bool {
+	if !sn.active {
+		return false
+	}
+	entry_ptr, ok := lookup_entry(
+		s,
+		sn.part_idx,
+		sn.staff_idx,
+		sn.measure_idx,
+		sn.voice_idx,
+		sn.entry_idx,
+	)
+	if !ok || !entry_ptr.is_grace || len(entry_ptr.notes) == 0 {
+		return false
+	}
+	staff := &s.parts[sn.part_idx].staves[sn.staff_idx]
+	entries := staff.measures[sn.measure_idx].voices[sn.voice_idx].entries[:]
+	if entry_ptr.grace_anchor != .None {
+		eb := voice_entry_effective_beat(entries, sn.entry_idx)
+		entry_ptr.grace_anchor = .None
+		entry_ptr.grace_beat = eb
+		entry_ptr.x_offset = 0.0
+		return true
+	}
+
+	next_reg := -1
+	for k in sn.entry_idx + 1 ..< len(entries) {
+		if entries[k].is_grace {
+			if entries[k].grace_anchor == .Next {
+				continue
+			}
+			break
+		}
+		if len(entries[k].notes) > 0 {
+			next_reg = k
+		}
+		break
+	}
+
+	prev_reg := -1
+	for k := sn.entry_idx - 1; k >= 0; k -= 1 {
+		if entries[k].is_grace {
+			if entries[k].grace_anchor == .Prev {
+				continue
+			}
+			break
+		}
+		if len(entries[k].notes) > 0 {
+			prev_reg = k
+		}
+		break
+	}
+
+	if next_reg >= 0 {
+		entry_ptr.grace_anchor = .Next
+		entry_ptr.x_offset = 0.0
+		return true
+	}
+	if prev_reg >= 0 {
+		entry_ptr.grace_anchor = .Prev
+		entry_ptr.x_offset = 0.0
+		return true
+	}
+	return false
+}
+
 toggle_concert_pitch :: proc(s: ^Score) -> bool {
 	s.concert_pitch = !s.concert_pitch
 	return true
@@ -70,20 +163,30 @@ remove_note_at :: proc(
 	entry := &v.entries[entry_idx]
 	ordered_remove(&entry.notes, note_idx)
 	if len(entry.notes) == 0 {
+		if entry.is_grace {
+			delete(entry.notes)
+			ordered_remove(&v.entries, entry_idx)
+			sanitize_staff_ties(&s.parts[part_idx].staves[staff_idx])
+			return true
+		}
 		entry.x_offset = 0.0
 		entry.articulation = .None
 		entry.artic_offset = {0.0, 0.0}
+		sanitize_staff_grace_anchors(&s.parts[part_idx].staves[staff_idx])
 		all_tail_empty := true
 		for tail_i in entry_idx ..< len(v.entries) {
-			if len(v.entries[tail_i].notes) > 0 {
+			if !v.entries[tail_i].is_grace && len(v.entries[tail_i].notes) > 0 {
 				all_tail_empty = false
 				break
 			}
 		}
 		if all_tail_empty {
-			for len(v.entries) > 0 && len(v.entries[len(v.entries) - 1].notes) == 0 {
-				last := pop(&v.entries)
-				delete(last.notes)
+			for i := len(v.entries) - 1; i >= entry_idx; i -= 1 {
+				if !v.entries[i].is_grace && len(v.entries[i].notes) == 0 {
+					removed := v.entries[i]
+					delete(removed.notes)
+					ordered_remove(&v.entries, i)
+				}
 			}
 		}
 	}
@@ -136,15 +239,18 @@ apply_erase_target :: proc(s: ^Score, target: Erase_Target) -> bool {
 	}
 	v := &s.parts[target.part_idx].staves[target.staff_idx].measures[target.measure_idx].voices[target.voice_idx]
 	for tail_i in target.entry_idx ..< len(v.entries) {
-		if len(v.entries[tail_i].notes) > 0 {
+		if !v.entries[tail_i].is_grace && len(v.entries[tail_i].notes) > 0 {
 			return false
 		}
 	}
 	removed := false
-	for len(v.entries) > target.entry_idx {
-		last := pop(&v.entries)
-		delete(last.notes)
-		removed = true
+	for i := len(v.entries) - 1; i >= target.entry_idx; i -= 1 {
+		if !v.entries[i].is_grace && len(v.entries[i].notes) == 0 {
+			rem_e := v.entries[i]
+			delete(rem_e.notes)
+			ordered_remove(&v.entries, i)
+			removed = true
+		}
 	}
 	if removed {
 		sanitize_staff_ties(&s.parts[target.part_idx].staves[target.staff_idx])
@@ -388,55 +494,80 @@ resize_voice_entry_duration :: proc(
 	if cmp == 0 {
 		return false
 	}
+	if v.entries[entry_idx].is_grace {
+		v.entries[entry_idx].duration = new_dur
+		return true
+	}
 	if cmp < 0 {
 		rem := theory.rational_sub(old_dur, new_dur)
 		if coalesce_following_rests {
-			rest_cnt := 0
-			for i in entry_idx + 1 ..< len(v.entries) {
+			i := entry_idx + 1
+			for i < len(v.entries) {
+				if v.entries[i].is_grace {
+					i += 1
+					continue
+				}
 				if len(v.entries[i].notes) > 0 {
 					break
 				}
 				rem = theory.rational_add(rem, v.entries[i].duration)
-				rest_cnt += 1
-			}
-			for _ in 0 ..< rest_cnt {
-				removed := v.entries[entry_idx + 1]
+				removed := v.entries[i]
 				delete(removed.notes)
-				ordered_remove(&v.entries, entry_idx + 1)
+				ordered_remove(&v.entries, i)
 			}
 		}
 		v.entries[entry_idx].duration = new_dur
 		v.entries[entry_idx].x_offset = 0.0
-		theory.inject_remainder_rests(&v.entries, entry_idx + 1, rem)
+		ins_at := entry_idx + 1
+		for ins_at < len(v.entries) &&
+		    v.entries[ins_at].is_grace &&
+		    v.entries[ins_at].grace_anchor == .Prev {
+			ins_at += 1
+		}
+		theory.inject_remainder_rests(&v.entries, ins_at, rem)
 		return true
 	}
 
 	needed := theory.rational_sub(new_dur, old_dur)
 	freed := theory.Rational{0, 1}
-	consume_count := 0
-	for i in entry_idx + 1 ..< len(v.entries) {
-		e := v.entries[i]
-		// hit another note; no space
-		if len(e.notes) > 0 {
+	next_reg_idx := len(v.entries)
+	i := entry_idx + 1
+	for i < len(v.entries) {
+		if v.entries[i].is_grace {
+			i += 1
+			continue
+		}
+		if len(v.entries[i].notes) > 0 {
+			next_reg_idx = i
 			break
 		}
-		freed = theory.rational_add(freed, e.duration)
-		consume_count += 1
-		if theory.rational_cmp(freed, needed) >= 0 {
-			// already have enough space
-			break
-		}
-	}
-	for _ in 0 ..< consume_count {
-		removed := v.entries[entry_idx + 1]
+		freed = theory.rational_add(freed, v.entries[i].duration)
+		removed := v.entries[i]
 		delete(removed.notes)
-		ordered_remove(&v.entries, entry_idx + 1)
+		ordered_remove(&v.entries, i)
+		if theory.rational_cmp(freed, needed) >= 0 {
+			// Locate next regular entry index for any leftover rest injection
+			next_reg_idx = len(v.entries)
+			for q in i ..< len(v.entries) {
+				if !v.entries[q].is_grace {
+					next_reg_idx = q
+					break
+				}
+			}
+			break
+		}
 	}
 	v.entries[entry_idx].duration = new_dur
 	v.entries[entry_idx].x_offset = 0.0
 	if theory.rational_cmp(freed, needed) > 0 {
 		leftover := theory.rational_sub(freed, needed)
-		theory.inject_remainder_rests(&v.entries, entry_idx + 1, leftover)
+		ins_at := next_reg_idx
+		for ins_at > entry_idx + 1 &&
+		    v.entries[ins_at - 1].is_grace &&
+		    v.entries[ins_at - 1].grace_anchor == .Next {
+			ins_at -= 1
+		}
+		theory.inject_remainder_rests(&v.entries, ins_at, leftover)
 	}
 	return true
 }
@@ -446,8 +577,9 @@ link_incoming_tie_if_matching :: proc(
 	staff: ^Staff,
 	voice_idx, m_idx, e_idx: int,
 	pitch: theory.Pitch,
+	skip_grace: bool = true,
 ) -> bool {
-	_, _, prev_e, has_prev := prev_voice_entry_coords(staff, voice_idx, m_idx, e_idx)
+	_, _, prev_e, has_prev := prev_voice_entry_coords(staff, voice_idx, m_idx, e_idx, skip_grace)
 	if !has_prev || len(prev_e.notes) == 0 {
 		return false
 	}
@@ -476,30 +608,71 @@ apply_note_target :: proc(
 	#partial switch target.kind {
 	case .None:
 		return false, {}
+	case .Insert_Grace_Entry:
+		if is_rest {
+			return false, {}
+		}
+		staff := &s.parts[target.part_idx].staves[target.staff_idx]
+		sm := &staff.measures[target.measure_idx]
+		if len(sm.voices) == 0 {
+			append(&sm.voices, theory.Voice{})
+		}
+		v := &sm.voices[0]
+		ins_idx := clamp(target.entry_idx, 0, len(v.entries))
+		entry := theory.Entry {
+			duration     = target.effective_dur,
+			articulation = artic,
+			is_grace     = true,
+			grace_anchor = target.grace_anchor,
+			grace_beat   = target.grace_beat,
+		}
+		tied_in :=
+			is_tied &&
+			link_incoming_tie_if_matching(
+				staff,
+				0,
+				target.measure_idx,
+				ins_idx,
+				target.pitch,
+				false,
+			)
+		append(&entry.notes, theory.Note{pitch = target.pitch, tie_end = tied_in})
+		inject_at(&v.entries, ins_idx, entry)
+		sanitize_staff_ties(staff)
+		return true, {}
 	case .Append_Entry:
 		staff := &s.parts[target.part_idx].staves[target.staff_idx]
 		sm := &staff.measures[target.measure_idx]
 		if len(sm.voices) == 0 {
 			append(&sm.voices, theory.Voice{})
 		}
+		v := &sm.voices[0]
+		onset_beat := theory.voice_duration_sum(v.entries[:])
+		ins_idx := len(v.entries)
+		for ins_idx > 0 &&
+		    v.entries[ins_idx - 1].is_grace &&
+		    v.entries[ins_idx - 1].grace_anchor == .None &&
+		    theory.rational_cmp(v.entries[ins_idx - 1].grace_beat, onset_beat) > 0 {
+			ins_idx -= 1
+		}
 		entry := theory.Entry {
 			duration     = target.effective_dur,
 			articulation = is_rest ? .None : artic,
 		}
 		if !is_rest {
-			new_e_idx := len(sm.voices[0].entries)
 			tied_in :=
 				is_tied &&
 				link_incoming_tie_if_matching(
 					staff,
 					0,
 					target.measure_idx,
-					new_e_idx,
+					ins_idx,
 					target.pitch,
+					true,
 				)
 			append(&entry.notes, theory.Note{pitch = target.pitch, tie_end = tied_in})
 		}
-		append(&sm.voices[0].entries, entry)
+		inject_at(&v.entries, ins_idx, entry)
 		return true, {}
 	case .Existing_Entry:
 		part := &s.parts[target.part_idx]
@@ -618,6 +791,7 @@ apply_note_target :: proc(
 				target.measure_idx,
 				target.entry_idx,
 				target.pitch,
+				!entry.is_grace,
 			)
 		append(&entry.notes, theory.Note{pitch = target.pitch, tie_end = tied_in})
 		theory.sort_chord_notes(entry.notes[:])
@@ -714,16 +888,15 @@ clear_selection_articulations :: proc(s: ^Score, sel: Selection) -> bool {
 			if flat_s >= sel.start_staff && flat_s <= sel.end_staff {
 				for m in m_lo ..= min(m_hi, len(staff.measures) - 1) {
 					for &voice in staff.measures[m].voices {
-						cur := theory.Rational{0, 1}
-						for &entry in voice.entries {
-							if compare_dynamic_pos(m, cur, m_lo, start_b) >= 0 &&
-							   compare_dynamic_pos(m, cur, m_hi, end_b) < 0 &&
+						for &entry, e_i in voice.entries {
+							eb := voice_entry_effective_beat(voice.entries[:], e_i)
+							if compare_dynamic_pos(m, eb, m_lo, start_b) >= 0 &&
+							   compare_dynamic_pos(m, eb, m_hi, end_b) < 0 &&
 							   entry.articulation != .None {
 								entry.articulation = .None
 								entry.artic_offset = {0.0, 0.0}
 								changed = true
 							}
-							cur = theory.rational_add(cur, entry.duration)
 						}
 					}
 				}
@@ -760,16 +933,15 @@ apply_selection_articulation :: proc(
 			if flat_s >= sel.start_staff && flat_s <= sel.end_staff {
 				for m in m_lo ..= min(m_hi, len(staff.measures) - 1) {
 					for &voice in staff.measures[m].voices {
-						cur := theory.Rational{0, 1}
-						for &entry in voice.entries {
-							if compare_dynamic_pos(m, cur, m_lo, start_b) >= 0 &&
-							   compare_dynamic_pos(m, cur, m_hi, end_b) < 0 &&
+						for &entry, e_i in voice.entries {
+							eb := voice_entry_effective_beat(voice.entries[:], e_i)
+							if compare_dynamic_pos(m, eb, m_lo, start_b) >= 0 &&
+							   compare_dynamic_pos(m, eb, m_hi, end_b) < 0 &&
 							   len(entry.notes) > 0 &&
 							   entry.articulation != kind {
 								entry.articulation = kind
 								changed = true
 							}
-							cur = theory.rational_add(cur, entry.duration)
 						}
 					}
 				}
@@ -789,7 +961,7 @@ toggle_selected_note_tie :: proc(s: ^Score, sn: Selected_Note) -> bool {
 	if !sn.active {
 		return false
 	}
-	_, note_ptr, ok := lookup_note(
+	entry_ptr, note_ptr, ok := lookup_note(
 		s,
 		sn.part_idx,
 		sn.staff_idx,
@@ -803,11 +975,13 @@ toggle_selected_note_tie :: proc(s: ^Score, sn: Selected_Note) -> bool {
 	}
 	staff := &s.parts[sn.part_idx].staves[sn.staff_idx]
 	pitch := note_ptr.pitch
+	skip_g := !entry_ptr.is_grace
 	_, _, next_e, has_next := next_voice_entry_coords(
 		staff,
 		sn.voice_idx,
 		sn.measure_idx,
 		sn.entry_idx,
+		skip_g,
 	)
 	if has_next {
 		for &nn in next_e.notes {
@@ -821,7 +995,7 @@ toggle_selected_note_tie :: proc(s: ^Score, sn: Selected_Note) -> bool {
 				return true
 			}
 		}
-		if len(next_e.notes) == 0 {
+		if len(next_e.notes) == 0 && !entry_ptr.is_grace {
 			note_ptr.tie_start = true
 			append(&next_e.notes, theory.Note{pitch = pitch, tie_end = true})
 			return true
@@ -834,6 +1008,7 @@ toggle_selected_note_tie :: proc(s: ^Score, sn: Selected_Note) -> bool {
 			sn.voice_idx,
 			sn.measure_idx,
 			sn.entry_idx,
+			skip_g,
 		); has_prev {
 			for &pn in prev_e.notes {
 				if pn.pitch == pitch {
@@ -878,17 +1053,18 @@ apply_selection_ties :: proc(s: ^Score, sel: Selection) -> bool {
 			if flat_s >= sel.start_staff && flat_s <= sel.end_staff {
 				for m in m_lo ..= min(m_hi, len(staff.measures) - 1) {
 					for &voice, v_idx in staff.measures[m].voices {
-						cur := theory.Rational{0, 1}
 						for &entry, e_idx in voice.entries {
+							eb := voice_entry_effective_beat(voice.entries[:], e_idx)
 							in_range :=
-								compare_dynamic_pos(m, cur, m_lo, start_b) >= 0 &&
-								compare_dynamic_pos(m, cur, m_hi, end_b) < 0
+								compare_dynamic_pos(m, eb, m_lo, start_b) >= 0 &&
+								compare_dynamic_pos(m, eb, m_hi, end_b) < 0
 							if in_range && len(entry.notes) > 0 {
 								next_m, _, next_e, has_next := next_voice_entry_coords(
 									&staff,
 									v_idx,
 									m,
 									e_idx,
+									!entry.is_grace,
 								)
 								for n in entry.notes {
 									if n.tie_start || n.tie_end {
@@ -904,7 +1080,6 @@ apply_selection_ties :: proc(s: ^Score, sel: Selection) -> bool {
 									}
 								}
 							}
-							cur = theory.rational_add(cur, entry.duration)
 						}
 					}
 				}
@@ -924,11 +1099,11 @@ apply_selection_ties :: proc(s: ^Score, sel: Selection) -> bool {
 			if flat_s >= sel.start_staff && flat_s <= sel.end_staff {
 				for m in m_lo ..= min(m_hi, len(staff.measures) - 1) {
 					for &voice, v_idx in staff.measures[m].voices {
-						cur := theory.Rational{0, 1}
 						for &entry, e_idx in voice.entries {
+							eb := voice_entry_effective_beat(voice.entries[:], e_idx)
 							in_range :=
-								compare_dynamic_pos(m, cur, m_lo, start_b) >= 0 &&
-								compare_dynamic_pos(m, cur, m_hi, end_b) < 0
+								compare_dynamic_pos(m, eb, m_lo, start_b) >= 0 &&
+								compare_dynamic_pos(m, eb, m_hi, end_b) < 0
 							if in_range && len(entry.notes) > 0 {
 								if can_add_tie {
 									next_m, _, next_e, has_next := next_voice_entry_coords(
@@ -936,6 +1111,7 @@ apply_selection_ties :: proc(s: ^Score, sel: Selection) -> bool {
 										v_idx,
 										m,
 										e_idx,
+										!entry.is_grace,
 									)
 									if has_next && next_m <= m_hi {
 										for &n in entry.notes {
@@ -961,7 +1137,6 @@ apply_selection_ties :: proc(s: ^Score, sel: Selection) -> bool {
 									}
 								}
 							}
-							cur = theory.rational_add(cur, entry.duration)
 						}
 					}
 				}

@@ -119,6 +119,12 @@ compute_measure_division_beats :: proc(
 					for &voice in staff.measures[m_idx].voices {
 						cur := theory.Rational{0, 1}
 						for &entry in voice.entries {
+							if entry.is_grace {
+								if entry.grace_anchor == .None {
+									insert_division_beat(out_beats, &cnt, entry.grace_beat, cap)
+								}
+								continue
+							}
 							insert_division_beat(out_beats, &cnt, cur, cap)
 							cur = theory.rational_add(cur, entry.duration)
 							insert_division_beat(out_beats, &cnt, cur, cap)
@@ -215,15 +221,14 @@ selection_articulation_preview :: proc(s: ^Score, sel: Selection) -> theory.Arti
 			if flat_s >= sel.start_staff && flat_s <= sel.end_staff {
 				for m in m_lo ..= min(m_hi, len(staff.measures) - 1) {
 					for &voice in staff.measures[m].voices {
-						cur := theory.Rational{0, 1}
-						for &entry in voice.entries {
-							if compare_dynamic_pos(m, cur, m_lo, start_b) >= 0 &&
-							   compare_dynamic_pos(m, cur, m_hi, end_b) < 0 &&
+						for &entry, e_i in voice.entries {
+							eb := voice_entry_effective_beat(voice.entries[:], e_i)
+							if compare_dynamic_pos(m, eb, m_lo, start_b) >= 0 &&
+							   compare_dynamic_pos(m, eb, m_hi, end_b) < 0 &&
 							   len(entry.notes) > 0 &&
 							   entry.articulation != .None {
 								return entry.articulation
 							}
-							cur = theory.rational_add(cur, entry.duration)
 						}
 					}
 				}
@@ -368,17 +373,16 @@ selection_tie_preview :: proc(s: ^Score, sel: Selection) -> bool {
 			if flat_s >= sel.start_staff && flat_s <= sel.end_staff {
 				for m in m_lo ..= min(m_hi, len(staff.measures) - 1) {
 					for &voice in staff.measures[m].voices {
-						cur := theory.Rational{0, 1}
-						for &entry in voice.entries {
-							if compare_dynamic_pos(m, cur, m_lo, start_b) >= 0 &&
-							   compare_dynamic_pos(m, cur, m_hi, end_b) < 0 {
+						for &entry, e_i in voice.entries {
+							eb := voice_entry_effective_beat(voice.entries[:], e_i)
+							if compare_dynamic_pos(m, eb, m_lo, start_b) >= 0 &&
+							   compare_dynamic_pos(m, eb, m_hi, end_b) < 0 {
 								for n in entry.notes {
 									if n.tie_start || n.tie_end {
 										return true
 									}
 								}
 							}
-							cur = theory.rational_add(cur, entry.duration)
 						}
 					}
 				}

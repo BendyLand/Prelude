@@ -106,26 +106,22 @@ compute_measure_division_xs :: proc(
 								atlas,
 								spans[:],
 							)
-							cur_off := theory.Rational{0, 1}
 							for e_idx in 0 ..< span_n {
-								if theory.rational_cmp(cur_off, b_prev) == 0 {
+								eb := voice_entry_effective_beat(voice.entries[:], e_idx)
+								if theory.rational_cmp(eb, b_prev) == 0 {
 									prev_max_right = max(
 										prev_max_right,
 										spans[e_idx].cx + spans[e_idx].right_ext,
 									)
 									has_prev_right = true
 								}
-								else if theory.rational_cmp(cur_off, b) == 0 {
+								else if theory.rational_cmp(eb, b) == 0 {
 									start_min_left = min(
 										start_min_left,
 										spans[e_idx].cx - spans[e_idx].left_ext,
 									)
 									has_start_at_b = true
 								}
-								cur_off = theory.rational_add(
-									cur_off,
-									voice.entries[e_idx].duration,
-								)
 							}
 						}
 					}

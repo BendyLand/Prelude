@@ -2,6 +2,7 @@ package visuals
 
 import "layer"
 import "score"
+import win "window"
 
 @(private)
 handle_toolbar_click :: proc(
@@ -62,6 +63,9 @@ handle_toolbar_click :: proc(
 		else {
 			tool.is_rest = !tool.is_rest
 		}
+		if tool.is_rest {
+			tool.is_grace = false
+		}
 		set_editor_mode(s, tool, sel, drag, .Note_Entry)
 		res.redraw = true
 	case .Toggle_Dot:
@@ -70,6 +74,8 @@ handle_toolbar_click :: proc(
 		res.redraw = true
 	case .Click_Tie:
 		execute_tie_action(s, sel, tool, drag, &res)
+	case .Toggle_Grace:
+		execute_grace_action(s, sel, tool, drag, win.shift_held(), &res)
 	case .Click_Accidental:
 		if tool.mode == .Note_Select && tool.sel_note.active {
 			reset_editor_interaction(s, drag)

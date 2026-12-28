@@ -39,6 +39,7 @@ Because several punctuation characters and letters carry different meanings depe
 | `-` | After `!` in `voices.v<N>` (loader alias) | Shorthand alias for `!tenuto` | `C4:1/4!-` |
 | `~` (trailing) | After octave in a `<note>` (`voices.v<N>`) | **Tie start** — initiates a tie to the next entry with this pitch | `B3~:1/2` |
 | `~` (leading) | Before step letter in a `<note>` (`voices.v<N>`) | **Tie end** — continues an incoming tie from the previous entry | `~B3:1/4`, `~B3~:1/4` |
+| `*` | Prefix on entry body in `voices.v<N>` | **Grace note** — zero-beat miniature entry (`*` = anchored to next note, `*<` = anchored to previous note, `*[<beat>]` = free-standing at `<beat>`) | `*D5:1/16`, `*<E5:1/8`, `*[1/2]C5:1/8` |
 | `!` | Suffix on note/chord entry in `voices.v<N>` | Attaches an articulation to the entry | `C5:1/4!staccato` |
 | `@` | Suffix on entry in `voices.v<N>` | Manual horizontal X offset within the measure (normalized span units) | `D#4:1/8@0.0383` |
 | `@` | Inside anchor in `dynamics` (before `:`) | Intra-measure beat offset `<measure>@<num>/<den>` from bar start | `0@1/4:p`, `2@1/2..3:<` |
@@ -329,6 +330,10 @@ Every entry token follows this strict left-to-right component order (no internal
 - **Rest:** `r` (serialized as lowercase `r`; uppercase `R` is also accepted on load).
 - **Single Note:** A single `<note>` token (e.g., `C#5`).
 - **Chord:** Two or more `<note>` tokens joined by `+` (e.g., `D4+F#4+A4`). Notes in a chord share the entry's duration, stem/beam, articulation, and `@` offset, and are ordered from lowest pitch to highest pitch on save.
+- **Grace Note / Grace Chord (`*` Prefix):** Prepending `*` to a single note or `+` chord marks the entry as a miniature **grace note** (`0` metrical beats toward measure capacity, rendered and played with its own `:num/den` duration):
+  - `*<note_or_chord>` *(or `*><note_or_chord>` on load)* — **Anchored before next note** (`.Next`): tucked immediately to the left of the following regular pitched note in the measure (e.g., `*D5:1/16 *E5 F5:1/4`).
+  - `*<<note_or_chord>` — **Anchored after previous note** (`.Prev`): tucked immediately to the right of the preceding regular pitched note in the measure (e.g., `G4:1/2 *<F#4:1/16 *<G4`).
+  - `*[<beat>]<note_or_chord>` — **Unanchored / free-standing** (`.None`): placed on its own at whole-note rational offset `<beat>` (`0` or `<num>/<den>`) within the measure (e.g., `*[0]C5:1/8`, `*[1/2]E4+G4:1/4`).
 
 #### 2. Note Token Grammar (`<note>`)
 

@@ -41,12 +41,13 @@ BTN_VIEW_PAGE_H_X :: BTN_VIEW_PAGE_V_X + BTN_STEP_X
 BTN_VIEW_SCROLL_X :: BTN_VIEW_PAGE_H_X + BTN_STEP_X
 BTN_EXPORT_X :: BTN_VIEW_SCROLL_X + BTN_SIZE + BTN_GROUP_GAP
 
-// Row 2 (17 controls): Note Durations, Rest, Augmentation Dot, Tie, Accidentals, Articulations, Slurs, Dynamics, Barline & Pitch
+// Row 2 (18 controls): Note Durations, Rest, Augmentation Dot, Tie, Grace Note, Accidentals, Articulations, Slurs, Dynamics, Barline & Pitch
 BTN_NOTES_X0 :: f32(8.0)
 BTN_REST_X :: BTN_NOTES_X0 + 6.0 * BTN_STEP_X
 BTN_DOT_X :: BTN_REST_X + BTN_STEP_X
 BTN_TIE_X :: BTN_DOT_X + BTN_STEP_X
-BTN_ACC_X0 :: BTN_TIE_X + BTN_SIZE + BTN_GROUP_GAP
+BTN_GRACE_X :: BTN_TIE_X + BTN_STEP_X
+BTN_ACC_X0 :: BTN_GRACE_X + BTN_SIZE + BTN_GROUP_GAP
 BTN_ARTIC_X :: BTN_ACC_X0 + 2.0 * BTN_STEP_X + BTN_SIZE + BTN_GROUP_GAP
 BTN_PHRASE_X :: BTN_ARTIC_X + BTN_STEP_X
 BTN_DYNAMICS_X :: BTN_PHRASE_X + BTN_STEP_X
@@ -68,6 +69,7 @@ Toolbar_Action :: enum {
 	Toggle_Rest,
 	Toggle_Dot,
 	Click_Tie,
+	Toggle_Grace,
 	Click_Accidental,
 	Open_Articulation_Picker,
 	Open_Phrase_Picker,

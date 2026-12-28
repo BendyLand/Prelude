@@ -34,6 +34,7 @@ Key :: enum {
 	B,
 	C,
 	D,
+	G,
 	V,
 	W,
 	X,

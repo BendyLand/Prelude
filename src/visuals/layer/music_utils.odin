@@ -46,19 +46,33 @@ barline_bounds :: proc(
 	return left_x, right_x, center_x
 }
 
+entry_scale :: proc "contextless" (is_grace: bool) -> f32 {
+	return is_grace ? theory.GRACE_SCALE : 1.0
+}
+
 stem_geometry :: proc(
 	min_step, max_step: int,
 	head_x, head_w, top_center_y, space: f32,
+	is_grace: bool = false,
 ) -> (
 	stem_up: bool,
 	stem_x, stem_top, stem_bot, stem_thick: f32,
 ) {
+	high_y := top_center_y + f32(min_step) * (space * 0.5)
+	low_y := top_center_y + f32(max_step) * (space * 0.5)
+	if is_grace {
+		stem_up = true
+		stem_thick = max(0.58, space * 0.095)
+		stem_len := space * 2.30
+		stem_x = head_x + head_w - stem_thick
+		stem_bot = low_y - space * 0.10
+		stem_top = min(high_y - stem_len, top_center_y + 2.35 * space)
+		return stem_up, stem_x, stem_top, stem_bot, stem_thick
+	}
 	stem_up = (max_step - 4) > (4 - min_step)
 	stem_thick = max(0.7, space * 0.12)
 	stem_len := space * 3.5
 	mid_y := top_center_y + 2.0 * space
-	high_y := top_center_y + f32(min_step) * (space * 0.5)
-	low_y := top_center_y + f32(max_step) * (space * 0.5)
 	if stem_up {
 		stem_x = head_x + head_w - stem_thick
 		stem_bot = low_y - space * 0.14

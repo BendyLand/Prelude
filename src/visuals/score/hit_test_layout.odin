@@ -255,6 +255,7 @@ resolve_layout_target :: proc(
 												mf.notes_x0,
 												mf.usable_w,
 												space,
+												voice.entries[:n],
 											)
 											best_note_dist_sq = dist_sq
 											best_note = Layout_Target {
@@ -274,13 +275,14 @@ resolve_layout_target :: proc(
 									}
 									continue
 								}
+								e_scale := layer.entry_scale(entry.is_grace)
 								head_w := layer.glyph_advance(
 									atlas,
 									theory.notehead_glyph(kind),
-									em_size,
+									em_size * e_scale,
 								)
-								hit_rx := max(space * 0.85, head_w * 0.65)
-								hit_ry := space * 0.85
+								hit_rx := max(space * 0.85 * e_scale, head_w * 0.65)
+								hit_ry := space * (entry.is_grace ? f32(0.65) : f32(0.85))
 								dx := abs(world_pos.x - cx)
 								if dx > hit_rx {
 									continue
@@ -305,6 +307,7 @@ resolve_layout_target :: proc(
 											mf.notes_x0,
 											mf.usable_w,
 											space,
+											voice.entries[:n],
 										)
 										best_note_dist_sq = dist_sq
 										best_note = Layout_Target {
