@@ -85,6 +85,27 @@ reset_text_edit_target_style :: proc(s: ^Score, target: Text_Edit_Target) -> boo
 		pt_ptr.style = {}
 		pt_ptr.offset = {0.0, 0.0}
 		return true
+	case .Lyric:
+		entry_ptr, e_ok := lookup_entry(
+			s,
+			target.part_idx,
+			target.staff_idx,
+			target.measure_idx,
+			target.voice_idx,
+			target.entry_idx,
+		)
+		if !e_ok {
+			return false
+		}
+		staff := &s.parts[target.part_idx].staves[target.staff_idx]
+		changed := staff.lyric_style != {}
+		staff.lyric_style = {}
+		if syl_ptr, s_ok := theory.entry_lyric_for_verse(entry_ptr, target.verse_idx);
+		   s_ok && has_vec2_offset(syl_ptr.offset) {
+			syl_ptr.offset = {0.0, 0.0}
+			changed = true
+		}
+		return changed
 	}
 	return false
 }
@@ -173,6 +194,19 @@ remove_text_edit_target :: proc(s: ^Score, target: Text_Edit_Target) -> bool {
 		delete(pt_ptr.text)
 		ordered_remove(&s.page_texts, target.text_idx)
 		return true
+	case .Lyric:
+		entry_ptr, e_ok := lookup_entry(
+			s,
+			target.part_idx,
+			target.staff_idx,
+			target.measure_idx,
+			target.voice_idx,
+			target.entry_idx,
+		)
+		if !e_ok {
+			return false
+		}
+		return theory.clear_entry_lyric(entry_ptr, target.verse_idx)
 	}
 	return false
 }
@@ -323,6 +357,40 @@ apply_text_edit_target :: proc(
 		pt_ptr.text = strings.clone(trimmed)
 		pt_ptr.style = stored_style
 		return true
+	case .Lyric:
+		entry_ptr, e_ok := lookup_entry(
+			s,
+			target.part_idx,
+			target.staff_idx,
+			target.measure_idx,
+			target.voice_idx,
+			target.entry_idx,
+		)
+		if !e_ok || entry_ptr.is_grace || len(entry_ptr.notes) == 0 {
+			return false
+		}
+		staff := &s.parts[target.part_idx].staves[target.staff_idx]
+		style_changed := staff.lyric_style != stored_style
+		staff.lyric_style = stored_style
+		body := trimmed
+		link := theory.Lyric_Link.None
+		if syl_existing, s_ok := theory.entry_lyric_for_verse(entry_ptr, target.verse_idx); s_ok {
+			link = syl_existing.link == .Melisma ? .None : syl_existing.link
+		}
+		if body == "_" {
+			link = .Melisma
+			body = ""
+		}
+		else if len(body) > 1 && body[len(body) - 1] == '-' {
+			link = .Hyphen
+			body = body[:len(body) - 1]
+		}
+		else if len(body) > 1 && body[len(body) - 1] == '_' {
+			link = .Extender
+			body = body[:len(body) - 1]
+		}
+		txt_changed := theory.set_entry_lyric(entry_ptr, target.verse_idx, body, link)
+		return txt_changed || style_changed
 	}
 	return false
 }

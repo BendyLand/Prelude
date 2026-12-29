@@ -84,6 +84,26 @@ min_measure_width :: proc(
 				left_inset,
 			)
 			max_sig = max(max_sig, nx - bar_x)
+			if m_idx >= 0 && m_idx < len(staff.measures) {
+				sm := &staff.measures[m_idx]
+				for &v in sm.voices {
+					for verse in 0 ..< theory.MAX_LYRIC_VERSES {
+						lyr_w: f32 = 0.0
+						for &e in v.entries {
+							if e.is_grace || len(e.notes) == 0 {
+								continue
+							}
+							if syl_ptr, ok := theory.entry_lyric_for_verse(&e, verse);
+							   ok && len(syl_ptr.text) > 0 {
+								lyr_w += f32(len(syl_ptr.text)) * layout.space * 0.92 + layout.space * 1.15
+							}
+						}
+						if lyr_w > 0.0 {
+							max_sig = max(max_sig, (nx - bar_x) + max(0.0, lyr_w - layout.space * 3.0))
+						}
+					}
+				}
+			}
 		}
 	}
 	return max(layout.space * 4.5, max_sig + right_inset + layout.space * 4.0)

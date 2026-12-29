@@ -205,6 +205,12 @@ save_toml :: proc(s: ^Score, path: string) -> bool {
 		for &staff in part.staves {
 			strings.write_string(&b, "\n[[parts.staves]]\n")
 			fmt.sbprintfln(&b, "clef = \"%s\"", theory.clef_to_string(staff.clef))
+			write_text_style_line(
+				&b,
+				"lyric_style",
+				staff.lyric_style,
+				theory.default_lyric_text_style(),
+			)
 			if len(staff.dynamics) > 0 {
 				strings.write_string(&b, "dynamics = \"")
 				first_dyn := true
@@ -299,6 +305,7 @@ save_toml :: proc(s: ^Score, path: string) -> bool {
 				strings.write_byte(&b, '"')
 			}
 			strings.write_string(&b, " }\n")
+			write_staff_lyrics(&b, &staff)
 		}
 	}
 	return os.write_entire_file(path, b.buf[:]) == nil
@@ -427,6 +434,23 @@ load_toml_bytes :: proc(data: []u8, path: string) -> (s: Score, ok: bool) {
 					}
 					parse_meta_voice(meta_str, &staff, root_bpm)
 					sanitize_staff_grace_anchors(&staff)
+					def_lyr_st := theory.default_lyric_text_style()
+					if lyr_st, ok_lst := theory.parse_text_style_spec(
+						toml.get_or(st_tbl, "lyric_style", ""),
+						def_lyr_st,
+					); ok_lst && !theory.text_style_matches_default(lyr_st, def_lyr_st) {
+						staff.lyric_style = lyr_st
+					}
+					if lyrics_tbl, has_lyrics := toml.get_table(st_tbl, "lyrics"); has_lyrics {
+						for l_key, l_val in lyrics_tbl.entries {
+							v_idx, verse_idx, key_ok := parse_lyric_stream_key(l_key)
+							l_str, is_str := l_val.(string)
+							if !key_ok || !is_str {
+								continue
+							}
+							parse_staff_lyrics_stream(l_str, &staff, v_idx, verse_idx)
+						}
+					}
 					dyn_str := toml.get_or(st_tbl, "dynamics", "")
 					if len(dyn_str) > 0 {
 						dyn_tokens := strings.fields(dyn_str)

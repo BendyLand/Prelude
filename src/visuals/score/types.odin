@@ -46,6 +46,7 @@ Edit_Mode :: enum {
 	Erase,
 	Layout,
 	Text,
+	Lyrics,
 	Dynamics,
 	Articulation,
 	Phrase,
@@ -87,6 +88,7 @@ Layout_Target_Kind :: enum {
 	Articulation_Mark,
 	Staff_Text_Mark,
 	Page_Text_Mark,
+	Lyric_Mark,
 }
 
 Text_Edit_Kind :: enum {
@@ -98,6 +100,12 @@ Text_Edit_Kind :: enum {
 	Part_Label,
 	Staff_Text,
 	Page_Text,
+	Lyric,
+}
+
+Lyric_Span_Kind :: enum u8 {
+	Hyphen,
+	Extender,
 }
 
 Score_Format :: enum {
@@ -195,6 +203,7 @@ Layout_Target :: struct {
 	dynamic_idx: int,
 	phrase_idx:  int,
 	text_idx:    int,
+	verse_idx:   int,
 	x:           f32,
 	y:           f32,
 	min_x:       f32,
@@ -281,11 +290,35 @@ Text_Edit_Target :: struct {
 	part_idx:    int,
 	staff_idx:   int,
 	measure_idx: int,
+	voice_idx:   int,
+	entry_idx:   int,
+	verse_idx:   int,
 	text_idx:    int,
 	beat:        theory.Rational,
 	pos:         [2]f32, // page-local pos for Page_Text, or initial offset_sp for new Staff_Text
 	world_pos:   [2]f32,
 	box:         layer.Rect,
+}
+
+MAX_SYSTEM_LYRIC_SPANS :: 256
+
+Lyric_Span_Seg :: struct {
+	kind: Lyric_Span_Kind,
+	x0:   f32,
+	x1:   f32,
+	y:    f32,
+}
+
+Lyric_Cursor :: struct {
+	active:      bool,
+	part_idx:    int,
+	staff_idx:   int,
+	measure_idx: int,
+	voice_idx:   int,
+	entry_idx:   int,
+	verse:       int,
+	caret:       int,
+	sel_anchor:  int,
 }
 
 Dynamic_Sys_Geometry :: struct {
@@ -481,6 +514,7 @@ Editor_Tool :: struct {
 	phrase_kind:  theory.Phrase_Kind,
 	text_style:   theory.Text_Style,
 	sel_note:     Selected_Note,
+	lyric_cur:    Lyric_Cursor,
 }
 
 Articulation_Target :: struct {
@@ -663,11 +697,12 @@ Page_Text :: struct {
 }
 
 Staff :: struct {
-	clef:     theory.Clef,
-	measures: [dynamic]Staff_Measure,
-	dynamics: [dynamic]theory.Dynamic_Mark,
-	phrases:  [dynamic]theory.Phrase_Mark,
-	texts:    [dynamic]Staff_Text,
+	clef:        theory.Clef,
+	lyric_style: theory.Text_Style,
+	measures:    [dynamic]Staff_Measure,
+	dynamics:    [dynamic]theory.Dynamic_Mark,
+	phrases:     [dynamic]theory.Phrase_Mark,
+	texts:       [dynamic]Staff_Text,
 }
 
 Part :: struct {
@@ -719,10 +754,11 @@ Score :: struct {
 }
 
 History_Entry :: struct {
-	snapshot: Score,
-	sel:      Selection,
-	mode:     Edit_Mode,
-	sel_note: Selected_Note,
+	snapshot:  Score,
+	sel:       Selection,
+	mode:      Edit_Mode,
+	sel_note:  Selected_Note,
+	lyric_cur: Lyric_Cursor,
 }
 
 History :: struct {

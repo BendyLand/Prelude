@@ -208,6 +208,9 @@ refit_camera_for_view_switch :: proc(
 	if tool.mode == .Note_Select && tool.sel_note.active {
 		anchor_m = tool.sel_note.measure_idx
 	}
+	else if tool.mode == .Lyrics && tool.lyric_cur.active {
+		anchor_m = tool.lyric_cur.measure_idx
+	}
 	else if sel.active {
 		anchor_m = sel.start_measure
 	}
@@ -384,4 +387,66 @@ follow_playhead_camera :: proc(
 		ideal_x := ph_x + (win_w * 0.5 - left_anchor_s) / cam.zoom
 		cam.pos.x = clamp(ideal_x, h_lo, h_hi)
 	}
+}
+
+ensure_lyric_cursor_visible :: proc(
+	cam: ^layer.Camera,
+	s: ^score.Score,
+	layout: ^score.Score_Layout,
+	fonts: ^layer.Fonts,
+	cur: score.Lyric_Cursor,
+	win_w, win_h: f32,
+) -> bool {
+	if !cur.active || cam == nil {
+		return false
+	}
+	_, note_cx, _, note_bot_y, _, _, caret_x, _, _, box, ok := score.compute_lyric_cursor_geometry(
+		s,
+		layout,
+		fonts,
+		cur,
+	)
+	if !ok {
+		return false
+	}
+	sb := compute_canvas_scrollbars(layout, cam^, win_w, win_h)
+	old_pos := cam.pos
+	zoom := max(f32(0.05), cam.zoom)
+
+	pad_x: f32 = 36.0
+	view_left := pad_x
+	view_right := win_w - pad_x
+	if sb.has_h && view_right > view_left {
+		focus_x := caret_x != 0.0 ? caret_x : note_cx
+		sx0 := (min(box.x, focus_x) - cam.pos.x) * zoom + win_w * 0.5
+		sx1 := (max(box.x + box.w, focus_x) - cam.pos.x) * zoom + win_w * 0.5
+		if sx0 < view_left {
+			delta_w := (sx0 - view_left) / zoom
+			cam.pos.x = clamp(cam.pos.x + delta_w, sb.h_lo, sb.h_hi)
+		}
+		else if sx1 > view_right {
+			delta_w := (sx1 - view_right) / zoom
+			cam.pos.x = clamp(cam.pos.x + delta_w, sb.h_lo, sb.h_hi)
+		}
+	}
+
+	pad_y: f32 = 30.0
+	view_top := layer.TOOLBAR_H + pad_y
+	view_bot := win_h - layer.STATUS_H - pad_y
+	if sb.has_v && view_bot > view_top {
+		top_w := min(note_bot_y - layout.space * 3.5, box.y)
+		bot_w := box.y + box.h + layout.space * 1.2
+		sy0 := (top_w - cam.pos.y) * zoom + win_h * 0.5
+		sy1 := (bot_w - cam.pos.y) * zoom + win_h * 0.5
+		if sy0 < view_top {
+			delta_w := (sy0 - view_top) / zoom
+			cam.pos.y = clamp(cam.pos.y + delta_w, sb.v_lo, sb.v_hi)
+		}
+		else if sy1 > view_bot {
+			delta_w := (sy1 - view_bot) / zoom
+			cam.pos.y = clamp(cam.pos.y + delta_w, sb.v_lo, sb.v_hi)
+		}
+	}
+
+	return cam.pos != old_pos
 }

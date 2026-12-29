@@ -551,7 +551,7 @@ resolve_layout_target :: proc(
 	for sys_idx in 0 ..< layout.system_count {
 		sys := layout.systems[sys_idx]
 		if world_pos.y < sys.y - space * 15.0 ||
-		   world_pos.y > sys.y + system_height_at(layout, sys_idx) + space * 13.0 {
+		   world_pos.y > sys.y + system_height_at(layout, sys_idx) + space * 28.0 {
 			continue
 		}
 		for m_idx in sys.start_measure ..< min(sys.end_measure, layout.total_measures) {
@@ -615,6 +615,64 @@ resolve_layout_target :: proc(
 								st_g,
 								world_pos,
 							)
+						}
+					}
+				}
+				if staff_has_any_lyrics(&st_staff) {
+					m_hi := min(sys.end_measure, len(st_staff.measures))
+					for m_idx in sys.start_measure ..< m_hi {
+						sm := &st_staff.measures[m_idx]
+						for &voice, v_idx in sm.voices {
+							for &entry, e_idx in voice.entries {
+								if entry.is_grace || len(entry.notes) == 0 || len(entry.lyrics) == 0 {
+									continue
+								}
+								for syl in entry.lyrics {
+									if len(syl.text) == 0 {
+										continue
+									}
+									v_num := int(syl.verse)
+									ly_g := compute_lyric_syllable_geometry(
+										s,
+										layout,
+										atlas,
+										text_atlas,
+										p_idx,
+										st_idx,
+										sys_idx,
+										m_idx,
+										v_idx,
+										e_idx,
+										v_num,
+									)
+									if ly_g.visible &&
+									   world_pos.x >= ly_g.box.x - txt_pad &&
+									   world_pos.x <= ly_g.box.x + ly_g.box.w + txt_pad &&
+									   world_pos.y >= ly_g.box.y - txt_pad &&
+									   world_pos.y <= ly_g.box.y + ly_g.box.h + txt_pad {
+										cx := ly_g.box.x + ly_g.box.w * 0.5
+										cy := ly_g.box.y + ly_g.box.h * 0.5
+										dx := world_pos.x - cx
+										dy := world_pos.y - cy
+										dist_sq := dx * dx + dy * dy
+										if dist_sq < best_txt_dist_sq {
+											best_txt_dist_sq = dist_sq
+											best_txt = make_lyric_layout_target(
+												sys.page_idx,
+												sys_idx,
+												p_idx,
+												st_idx,
+												m_idx,
+												v_idx,
+												e_idx,
+												v_num,
+												ly_g,
+												world_pos,
+											)
+										}
+									}
+								}
+							}
 						}
 					}
 				}

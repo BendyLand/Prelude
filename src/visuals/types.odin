@@ -20,7 +20,7 @@ SCROLLBAR_MARGIN :: f32(3.0)
 SCROLLBAR_HIT_PAD :: f32(4.0)
 SCROLL_WHEEL_PX :: f32(84.0)
 
-// Row 1 (18 controls): Document, Undo/Redo, Playback & Tempo, Edit Tools, Measures, System Layout, Parts View, Score View & Export
+// Row 1 (19 controls): Document, Undo/Redo, Playback & Tempo, Edit Tools, Measures, System Layout, Parts View, Score View & Export
 BTN_NEW_X :: f32(8.0)
 BTN_UNDO_X :: BTN_NEW_X + BTN_SIZE + BTN_GROUP_GAP
 BTN_REDO_X :: BTN_UNDO_X + BTN_STEP_X
@@ -29,7 +29,8 @@ BTN_TEMPO_X :: BTN_PLAY_X + BTN_STEP_X
 BTN_SELECT_X :: BTN_TEMPO_X + BTN_TEMPO_W + BTN_GROUP_GAP
 BTN_LAYOUT_X :: BTN_SELECT_X + BTN_STEP_X
 BTN_TEXT_X :: BTN_LAYOUT_X + BTN_STEP_X
-BTN_ERASER_X :: BTN_TEXT_X + BTN_STEP_X
+BTN_LYRICS_X :: BTN_TEXT_X + BTN_STEP_X
+BTN_ERASER_X :: BTN_LYRICS_X + BTN_STEP_X
 BTN_ADD_BAR_X :: BTN_ERASER_X + BTN_SIZE + BTN_GROUP_GAP
 BTN_REM_BAR_X :: BTN_ADD_BAR_X + BTN_STEP_X
 BTN_PUSH_DOWN_X :: BTN_REM_BAR_X + BTN_SIZE + BTN_GROUP_GAP
@@ -64,6 +65,7 @@ Toolbar_Action :: enum {
 	Select_Mode,
 	Toggle_Layout_Mode,
 	Toggle_Text_Mode,
+	Toggle_Lyrics_Mode,
 	Toggle_Erase_Mode,
 	Select_Note_Duration,
 	Toggle_Rest,
@@ -290,6 +292,7 @@ Drag_State :: struct {
 	popup:              Layout_Popup,
 	text_click_pending: bool,
 	text_click_target:  score.Text_Edit_Target,
+	selecting_lyric:    bool,
 	last_add_preset:    theory.Instrument_Preset,
 	scroll_drag:        Scrollbar_Axis,
 	scroll_grab_off:    f32,

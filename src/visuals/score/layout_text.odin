@@ -4,7 +4,7 @@ import "../layer"
 import "../theory"
 import "core:fmt"
 
-@(private = "file")
+@(private = "package")
 measure_text_safe :: proc(
 	text_atlas: ^layer.Glyph_Atlas,
 	str: string,
@@ -16,7 +16,7 @@ measure_text_safe :: proc(
 	return f32(len(str)) * em_size * 0.52
 }
 
-@(private = "file")
+@(private = "package")
 text_ascent_descent_safe :: proc(text_atlas: ^layer.Glyph_Atlas) -> (ascent, descent: f32) {
 	if text_atlas != nil && text_atlas.ascent > 0.0 {
 		return text_atlas.ascent, text_atlas.descent
@@ -33,7 +33,7 @@ text_baseline_in_band_safe :: proc(
 	return y + h * 0.5 + (asc + desc) * 0.5 * em_size
 }
 
-@(private = "file")
+@(private = "package")
 make_text_element_geometry :: proc(
 	base_x, base_y: f32,
 	off: [2]f32,
@@ -82,7 +82,7 @@ header_page_bounds :: proc(s: ^Score, layout: ^Score_Layout) -> (span_w, max_x, 
 	return span_w, max_x, max_y
 }
 
-@(private = "file")
+@(private = "package")
 resolve_score_text_atlas :: proc(
 	fonts: ^layer.Fonts,
 	fallback_atlas: ^layer.Glyph_Atlas,
@@ -530,73 +530,6 @@ compute_tempo_mark_geometry :: proc(
 		max(4.0, sys.y - space * 14.0),
 		sys.y + system_height_at(layout, sys_idx) + space * 6.0,
 	)
-}
-
-compute_text_layout_geometry :: proc(
-	s: ^Score,
-	layout: ^Score_Layout,
-	music_atlas: ^layer.Glyph_Atlas,
-	text_atlas: ^layer.Glyph_Atlas,
-	target: Layout_Target,
-	fonts: ^layer.Fonts = nil,
-) -> Text_Element_Geometry {
-	#partial switch target.kind {
-	case .Title_Text:
-		return compute_title_geometry(s, layout, text_atlas, fonts)
-	case .Subtitle_Text:
-		return compute_subtitle_geometry(s, layout, text_atlas, fonts)
-	case .Composer_Text:
-		return compute_composer_geometry(s, layout, text_atlas, fonts)
-	case .Part_Header_Text:
-		return compute_part_header_geometry(s, layout, text_atlas, fonts)
-	case .Part_Label_Text:
-		return compute_part_label_geometry(
-			s,
-			layout,
-			text_atlas,
-			target.sys_idx,
-			target.part_idx,
-			fonts,
-		)
-	case .Tempo_Mark:
-		return compute_tempo_mark_geometry(
-			s,
-			layout,
-			music_atlas,
-			text_atlas,
-			target.sys_idx,
-			target.measure_idx,
-		)
-	case .Staff_Text_Mark:
-		sys_idx := target.sys_idx
-		if sys_idx < 0 || sys_idx >= layout.system_count {
-			if st_ptr, st_ok := lookup_staff_text(
-				s,
-				target.part_idx,
-				target.staff_idx,
-				target.text_idx,
-			); st_ok {
-				if found_sys, ok_sys := find_system_index_for_measure(layout, st_ptr.measure);
-				   ok_sys {
-					sys_idx = found_sys
-				}
-			}
-		}
-		return compute_staff_text_geometry(
-			s,
-			layout,
-			music_atlas,
-			text_atlas,
-			target.part_idx,
-			target.staff_idx,
-			sys_idx,
-			target.text_idx,
-			fonts,
-		)
-	case .Page_Text_Mark:
-		return compute_page_text_geometry(s, layout, text_atlas, target.text_idx, fonts)
-	}
-	return {}
 }
 
 @(private)

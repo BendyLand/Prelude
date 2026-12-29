@@ -76,9 +76,10 @@ clone_score :: proc(src: ^Score) -> Score {
 				dp.staves = make([dynamic]Staff, len(sp.staves))
 				for &ss, st_i in sp.staves {
 					ds := Staff {
-						clef     = ss.clef,
-						dynamics = clone_slice_to_dynamic(ss.dynamics[:]),
-						phrases  = clone_slice_to_dynamic(ss.phrases[:]),
+						clef        = ss.clef,
+						lyric_style = ss.lyric_style,
+						dynamics    = clone_slice_to_dynamic(ss.dynamics[:]),
+						phrases     = clone_slice_to_dynamic(ss.phrases[:]),
 					}
 					if len(ss.texts) > 0 {
 						ds.texts = make([dynamic]Staff_Text, len(ss.texts))
@@ -108,6 +109,7 @@ clone_score :: proc(src: ^Score) -> Score {
 											dv.entries[e_i] = theory.Entry {
 												duration     = se.duration,
 												notes        = clone_slice_to_dynamic(se.notes[:]),
+												lyrics       = theory.clone_entry_lyrics(se.lyrics[:]),
 												x_offset     = se.x_offset,
 												articulation = se.articulation,
 												artic_offset = se.artic_offset,
@@ -194,8 +196,15 @@ history_capture :: proc(
 	sel: Selection,
 	mode: Edit_Mode,
 	sel_note: Selected_Note,
+	lyric_cur: Lyric_Cursor = {},
 ) -> History_Entry {
-	return History_Entry{snapshot = clone_score(s), sel = sel, mode = mode, sel_note = sel_note}
+	return History_Entry {
+		snapshot  = clone_score(s),
+		sel       = sel,
+		mode      = mode,
+		sel_note  = sel_note,
+		lyric_cur = lyric_cur,
+	}
 }
 
 @(private = "file")
@@ -334,9 +343,37 @@ apply_history_entry :: proc(
 			sel^ = {}
 		}
 	}
+	else if entry.mode == .Lyrics {
+		tool.mode = .Lyrics
+		tool.sel_note = {}
+		sel^ = {}
+		lc := entry.lyric_cur
+		e_ptr, e_ok := lookup_entry(
+			s,
+			lc.part_idx,
+			lc.staff_idx,
+			lc.measure_idx,
+			lc.voice_idx,
+			lc.entry_idx,
+		)
+		_, vis_ok := staff_flat_index(s, lc.part_idx, lc.staff_idx)
+		if lc.active && e_ok && vis_ok && !e_ptr.is_grace && len(e_ptr.notes) > 0 {
+			syl_len := 0
+			if syl, s_ok := theory.entry_lyric_for_verse(e_ptr, lc.verse); s_ok {
+				syl_len = len(syl.text)
+			}
+			lc.caret = clamp(lc.caret, 0, syl_len)
+			lc.sel_anchor = clamp(lc.sel_anchor, 0, syl_len)
+			tool.lyric_cur = lc
+		}
+		else {
+			tool.lyric_cur = {}
+		}
+	}
 	else {
 		tool.mode = entry.mode
 		tool.sel_note = {}
+		tool.lyric_cur = {}
 		sel^ =
 			(tool.mode == .Select && same_view) ? clamp_restored_selection(s, entry.sel) : Selection{}
 	}
@@ -352,7 +389,7 @@ history_undo :: proc(h: ^History, s: ^Score, sel: ^Selection, tool: ^Editor_Tool
 	if len(h.undo_stack) == 0 {
 		return false
 	}
-	cur := history_capture(s, sel^, tool.mode, tool.sel_note)
+	cur := history_capture(s, sel^, tool.mode, tool.sel_note, tool.lyric_cur)
 	history_push_stack(&h.redo_stack, cur)
 	prev := pop(&h.undo_stack)
 	defer destroy_history_entry(&prev)
@@ -370,7 +407,7 @@ history_redo :: proc(h: ^History, s: ^Score, sel: ^Selection, tool: ^Editor_Tool
 	if len(h.redo_stack) == 0 {
 		return false
 	}
-	cur := history_capture(s, sel^, tool.mode, tool.sel_note)
+	cur := history_capture(s, sel^, tool.mode, tool.sel_note, tool.lyric_cur)
 	history_push_stack(&h.undo_stack, cur)
 	next := pop(&h.redo_stack)
 	defer destroy_history_entry(&next)

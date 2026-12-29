@@ -693,7 +693,8 @@ layout_target_metrics :: proc(
 	     .Part_Label_Text,
 	     .Tempo_Mark,
 	     .Staff_Text_Mark,
-	     .Page_Text_Mark:
+	     .Page_Text_Mark,
+	     .Lyric_Mark:
 		tg := compute_text_layout_geometry(s, layout, atlas, text_atlas, target)
 		if !tg.visible {
 			return {}, false

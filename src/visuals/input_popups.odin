@@ -175,6 +175,9 @@ apply_popup_event_result :: proc(
 		if score.apply_text_edit_target(s, txt_target, raw_str, pres.text_style) {
 			res.score_dirty = true
 		}
+		if tool.mode == .Lyrics && tool.lyric_cur.active {
+			score.lyric_cursor_validate(s, &tool.lyric_cur)
+		}
 		res.redraw = true
 	case .Reset_Text_Style:
 		txt_target := drag.popup_text_target
@@ -182,12 +185,18 @@ apply_popup_event_result :: proc(
 		if score.reset_text_edit_target_style(s, txt_target) {
 			res.score_dirty = true
 		}
+		if tool.mode == .Lyrics && tool.lyric_cur.active {
+			score.lyric_cursor_validate(s, &tool.lyric_cur)
+		}
 		res.redraw = true
 	case .Remove_Text:
 		txt_target := drag.popup_text_target
 		drag.popup_text_target = {}
 		if score.remove_text_edit_target(s, txt_target) {
 			res.score_dirty = true
+		}
+		if tool.mode == .Lyrics && tool.lyric_cur.active {
+			score.lyric_cursor_validate(s, &tool.lyric_cur)
 		}
 		res.redraw = true
 	case .Select_Part_View:
@@ -200,6 +209,14 @@ apply_popup_event_result :: proc(
 			if tool.mode == .Note_Select {
 				tool.sel_note = {}
 				tool.mode = .Note_Entry
+			}
+			else if tool.mode == .Lyrics && tool.lyric_cur.active {
+				p_lo, p_hi := score.visible_part_range(s)
+				if tool.lyric_cur.part_idx < p_lo ||
+				   tool.lyric_cur.part_idx >= p_hi ||
+				   !score.lyric_cursor_validate(s, &tool.lyric_cur) {
+					tool.lyric_cur.active = false
+				}
 			}
 			part_layout := score.compute_score_layout(s, &fonts.music)
 			cam^ = score.fit_score_camera(s, &part_layout, win_w, win_h)
@@ -229,6 +246,9 @@ apply_popup_event_result :: proc(
 			if tool.mode == .Note_Select {
 				tool.sel_note = {}
 				tool.mode = .Note_Entry
+			}
+			else if tool.mode == .Lyrics && tool.lyric_cur.active {
+				tool.lyric_cur.active = false
 			}
 			_, now_iso := score.isolated_part_index(s)
 			if was_iso != now_iso {

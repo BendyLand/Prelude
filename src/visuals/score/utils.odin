@@ -412,7 +412,8 @@ is_text_layout_kind :: proc(kind: Layout_Target_Kind) -> bool {
 	     .Part_Label_Text,
 	     .Tempo_Mark,
 	     .Staff_Text_Mark,
-	     .Page_Text_Mark:
+	     .Page_Text_Mark,
+	     .Lyric_Mark:
 		return true
 	}
 	return false

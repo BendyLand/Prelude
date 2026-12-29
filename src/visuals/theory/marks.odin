@@ -425,3 +425,146 @@ phrase_has_custom_offset :: proc(pm: Phrase_Mark) -> bool {
 		abs(pm.arch) >= 0.0005 \
 	)
 }
+
+default_lyric_text_style :: proc "contextless" () -> Text_Style {
+	return Text_Style {
+		font   = .Serif,
+		bold   = false,
+		italic = false,
+		align  = .Center,
+		size   = DEFAULT_LYRIC_TEXT_SIZE_PT,
+	}
+}
+
+destroy_entry_lyrics :: proc(entry: ^Entry) {
+	if entry == nil {
+		return
+	}
+	for &syl in entry.lyrics {
+		if len(syl.text) > 0 {
+			delete(syl.text)
+			syl.text = ""
+		}
+	}
+	delete(entry.lyrics)
+	entry.lyrics = nil
+}
+
+destroy_entry :: proc(entry: ^Entry) {
+	if entry == nil {
+		return
+	}
+	delete(entry.notes)
+	entry.notes = nil
+	destroy_entry_lyrics(entry)
+}
+
+clone_entry_lyrics :: proc(src: []Lyric_Syllable) -> [dynamic]Lyric_Syllable {
+	if len(src) == 0 {
+		return nil
+	}
+	dst := make([dynamic]Lyric_Syllable, len(src))
+	for syl, i in src {
+		dst[i] = Lyric_Syllable {
+			verse  = syl.verse,
+			link   = syl.link,
+			text   = len(syl.text) > 0 ? strings.clone(syl.text) : "",
+			offset = syl.offset,
+		}
+	}
+	return dst
+}
+
+entry_lyric_for_verse :: proc(entry: ^Entry, verse: int) -> (^Lyric_Syllable, bool) {
+	if entry == nil || verse < 0 || verse >= MAX_LYRIC_VERSES {
+		return nil, false
+	}
+	for &syl in entry.lyrics {
+		if int(syl.verse) == verse {
+			if len(syl.text) > 0 || syl.link == .Melisma {
+				return &syl, true
+			}
+			return nil, false
+		}
+	}
+	return nil, false
+}
+
+clear_entry_lyric :: proc(entry: ^Entry, verse: int) -> bool {
+	if entry == nil || verse < 0 || verse >= MAX_LYRIC_VERSES {
+		return false
+	}
+	for i in 0 ..< len(entry.lyrics) {
+		if int(entry.lyrics[i].verse) == verse {
+			if len(entry.lyrics[i].text) > 0 {
+				delete(entry.lyrics[i].text)
+			}
+			ordered_remove(&entry.lyrics, i)
+			return true
+		}
+	}
+	return false
+}
+
+set_entry_lyric :: proc(
+	entry: ^Entry,
+	verse: int,
+	text: string,
+	link: Lyric_Link,
+	preserve_offset: bool = true,
+	custom_offset: [2]f32 = {},
+) -> bool {
+	if entry == nil || verse < 0 || verse >= MAX_LYRIC_VERSES {
+		return false
+	}
+	if len(text) == 0 && link != .Melisma {
+		return clear_entry_lyric(entry, verse)
+	}
+	eff_link := link
+	eff_text := link == .Melisma ? "" : text
+	for &syl in entry.lyrics {
+		if int(syl.verse) == verse {
+			next_off := preserve_offset ? syl.offset : custom_offset
+			if syl.text == eff_text && syl.link == eff_link && syl.offset == next_off {
+				return false
+			}
+			if len(syl.text) > 0 {
+				delete(syl.text)
+			}
+			syl.text = len(eff_text) > 0 ? strings.clone(eff_text) : ""
+			syl.link = eff_link
+			syl.offset = next_off
+			return true
+		}
+	}
+	insert_at := len(entry.lyrics)
+	for i in 0 ..< len(entry.lyrics) {
+		if int(entry.lyrics[i].verse) > verse {
+			insert_at = i
+			break
+		}
+	}
+	inject_at(
+		&entry.lyrics,
+		insert_at,
+		Lyric_Syllable {
+			verse  = u8(verse),
+			link   = eff_link,
+			text   = len(eff_text) > 0 ? strings.clone(eff_text) : "",
+			offset = custom_offset,
+		},
+	)
+	return true
+}
+
+entry_has_any_lyrics :: proc(entry: ^Entry) -> bool {
+	if entry == nil {
+		return false
+	}
+	for syl in entry.lyrics {
+		if len(syl.text) > 0 || syl.link == .Melisma {
+			return true
+		}
+	}
+	return false
+}

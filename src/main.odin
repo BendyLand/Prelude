@@ -171,7 +171,12 @@ main_loop :: proc(
 			)
 		}
 
-		win.set_text_input(scene.window, (wiz.active && wiz.focus != .None) || drag.popup.active)
+		win.set_text_input(
+			scene.window,
+			(wiz.active && wiz.focus != .None) ||
+				drag.popup.active ||
+				(tool.mode == .Lyrics && tool.lyric_cur.active),
+		)
 		if hide_os_cursor &&
 		   visuals.point_over_canvas_scrollbar(&frame_layout, cam^, win_w, win_h, mouse) {
 			hide_os_cursor = false

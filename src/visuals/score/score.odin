@@ -8,7 +8,7 @@ import "core:strings"
 clear_measure :: proc(sm: ^Staff_Measure) {
 	for &v in sm.voices {
 		for &entry in v.entries {
-			delete(entry.notes)
+			theory.destroy_entry(&entry)
 		}
 		delete(v.entries)
 	}
@@ -27,7 +27,7 @@ pop_last_entry :: proc(sm: ^Staff_Measure) -> bool {
 	}
 	v := &sm.voices[0]
 	last := pop(&v.entries)
-	delete(last.notes)
+	theory.destroy_entry(&last)
 	return true
 }
 
@@ -251,7 +251,7 @@ clear_selection_range :: proc(s: ^Score, sel: Selection) -> bool {
 									eb := voice_entry_effective_beat(v.entries[:], e_i)
 									if theory.rational_cmp(eb, lo_b) >= 0 &&
 									   theory.rational_cmp(eb, hi_b) < 0 {
-										delete(v.entries[e_i].notes)
+										theory.destroy_entry(&v.entries[e_i])
 										ordered_remove(&v.entries, e_i)
 										v_changed = true
 									}
@@ -266,9 +266,11 @@ clear_selection_range :: proc(s: ^Score, sel: Selection) -> bool {
 								if theory.rational_cmp(cur, lo_b) >= 0 &&
 								   theory.rational_cmp(next, hi_b) <= 0 {
 									if len(entry.notes) > 0 ||
+									   len(entry.lyrics) > 0 ||
 									   entry.articulation != .None ||
 									   abs(entry.x_offset) >= 0.0005 {
 										clear(&entry.notes)
+										theory.destroy_entry_lyrics(&entry)
 										entry.articulation = .None
 										entry.artic_offset = {0.0, 0.0}
 										entry.x_offset = 0.0
@@ -282,7 +284,7 @@ clear_selection_range :: proc(s: ^Score, sel: Selection) -> bool {
 								    !v.entries[len(v.entries) - 1].is_grace &&
 								    len(v.entries[len(v.entries) - 1].notes) == 0 {
 									last := pop(&v.entries)
-									delete(last.notes)
+									theory.destroy_entry(&last)
 								}
 								changed = true
 							}

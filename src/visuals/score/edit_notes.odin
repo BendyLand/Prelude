@@ -88,11 +88,12 @@ remove_note_at :: proc(
 	ordered_remove(&entry.notes, note_idx)
 	if len(entry.notes) == 0 {
 		if entry.is_grace {
-			delete(entry.notes)
+			theory.destroy_entry(entry)
 			ordered_remove(&v.entries, entry_idx)
 			sanitize_staff_ties(&s.parts[part_idx].staves[staff_idx])
 			return true
 		}
+		theory.destroy_entry_lyrics(entry)
 		entry.x_offset = 0.0
 		entry.articulation = .None
 		entry.artic_offset = {0.0, 0.0}
@@ -108,7 +109,7 @@ remove_note_at :: proc(
 			for i := len(v.entries) - 1; i >= entry_idx; i -= 1 {
 				if !v.entries[i].is_grace && len(v.entries[i].notes) == 0 {
 					removed := v.entries[i]
-					delete(removed.notes)
+					theory.destroy_entry(&removed)
 					ordered_remove(&v.entries, i)
 				}
 			}
@@ -171,7 +172,7 @@ apply_erase_target :: proc(s: ^Score, target: Erase_Target) -> bool {
 	for i := len(v.entries) - 1; i >= target.entry_idx; i -= 1 {
 		if !v.entries[i].is_grace && len(v.entries[i].notes) == 0 {
 			rem_e := v.entries[i]
-			delete(rem_e.notes)
+			theory.destroy_entry(&rem_e)
 			ordered_remove(&v.entries, i)
 			removed = true
 		}
@@ -215,7 +216,7 @@ resize_voice_entry_duration :: proc(
 				}
 				rem = theory.rational_add(rem, v.entries[i].duration)
 				removed := v.entries[i]
-				delete(removed.notes)
+				theory.destroy_entry(&removed)
 				ordered_remove(&v.entries, i)
 			}
 		}
@@ -246,7 +247,7 @@ resize_voice_entry_duration :: proc(
 		}
 		freed = theory.rational_add(freed, v.entries[i].duration)
 		removed := v.entries[i]
-		delete(removed.notes)
+		theory.destroy_entry(&removed)
 		ordered_remove(&v.entries, i)
 		if theory.rational_cmp(freed, needed) >= 0 {
 			// Locate next regular entry index for any leftover rest injection

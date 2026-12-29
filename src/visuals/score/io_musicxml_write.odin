@@ -310,7 +310,12 @@ export_musicxml :: proc(s: ^Score, path: string) -> bool {
 		st_count := len(part.staves)
 		has_multi_staves := st_count > 1
 
-		for m_idx in 0 ..< total_bars {
+		// Pre-track ongoing hyphenated lyric state per (staff, voice, verse) across measures
+	MAX_EXPORT_STAVES :: 8
+	MAX_EXPORT_VOICES :: 8
+	prev_lyric_hyphen: [MAX_EXPORT_STAVES][MAX_EXPORT_VOICES][theory.MAX_LYRIC_VERSES]bool
+
+	for m_idx in 0 ..< total_bars {
 			fmt.sbprintf(&b, "    <measure number=\"%d\">\n", m_idx + 1)
 			meta := measure_meta_at(s, m_idx)
 			prev_meta := m_idx > 0 ? measure_meta_at(s, m_idx - 1) : theory.Measure_Meta{}
@@ -643,6 +648,52 @@ export_musicxml :: proc(s: ^Score, path: string) -> bool {
 										write_musicxml_articulations(&b, entry.articulation)
 									}
 									strings.write_string(&b, "        </notations>\n")
+								}
+								if n_idx == 0 && !entry.is_grace && len(entry.lyrics) > 0 {
+									st_slot := clamp(st_i, 0, MAX_EXPORT_STAVES - 1)
+									v_slot := clamp(v_idx, 0, MAX_EXPORT_VOICES - 1)
+									for syl in entry.lyrics {
+										vr := clamp(int(syl.verse), 0, theory.MAX_LYRIC_VERSES - 1)
+										if syl.link == .Melisma {
+											fmt.sbprintf(
+												&b,
+												"        <lyric number=\"%d\">\n          <extend type=\"continue\"/>\n        </lyric>\n",
+												vr + 1,
+											)
+											continue
+										}
+										if len(syl.text) == 0 {
+											continue
+										}
+										was_hyph := prev_lyric_hyphen[st_slot][v_slot][vr]
+										is_hyph := syl.link == .Hyphen
+										syl_kind := "single"
+										if !was_hyph && is_hyph {
+											syl_kind = "begin"
+										}
+										else if was_hyph && is_hyph {
+											syl_kind = "middle"
+										}
+										else if was_hyph && !is_hyph {
+											syl_kind = "end"
+										}
+										prev_lyric_hyphen[st_slot][v_slot][vr] = is_hyph
+										fmt.sbprintf(&b, "        <lyric number=\"%d\">\n", vr + 1)
+										fmt.sbprintf(
+											&b,
+											"          <syllabic>%s</syllabic>\n          <text>",
+											syl_kind,
+										)
+										write_xml_escaped(&b, syl.text)
+										strings.write_string(&b, "</text>\n")
+										if syl.link == .Extender {
+											strings.write_string(
+												&b,
+												"          <extend type=\"start\"/>\n",
+											)
+										}
+										strings.write_string(&b, "        </lyric>\n")
+									}
 								}
 								strings.write_string(&b, "      </note>\n")
 							}

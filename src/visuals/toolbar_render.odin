@@ -220,6 +220,31 @@ draw_toolbar :: proc(
 	layer.draw_rect(l, tcx - 1.0, BTN_ROW1_Y + 7.5, 2.0, 13.5, txt_col)
 	layer.draw_rect(l, tcx - 3.6, BTN_ROW1_Y + 19.6, 7.2, 1.6, txt_col)
 
+	// Lyrics Tool Mode button (sung notehead + rhythm-locked syllable & hyphen bars)
+	lyr_active := tool.mode == .Lyrics
+	layer.draw_rect(
+		l,
+		BTN_LYRICS_X,
+		BTN_ROW1_Y,
+		BTN_SIZE,
+		BTN_SIZE,
+		lyr_active ? bg_active : bg_idle,
+	)
+	lyr_col := lyr_active ? fg_active : fg_idle
+	layer.draw_note_symbol(
+		l,
+		atlas,
+		.Eighth,
+		true,
+		BTN_LYRICS_X + 12.2,
+		BTN_ROW1_Y + 15.2,
+		2.25,
+		lyr_col,
+	)
+	layer.draw_rect(l, BTN_LYRICS_X + 5.5, BTN_ROW1_Y + 20.2, 8.2, 1.7, lyr_col)
+	layer.draw_rect(l, BTN_LYRICS_X + 15.2, BTN_ROW1_Y + 20.4, 2.4, 1.3, lyr_col)
+	layer.draw_rect(l, BTN_LYRICS_X + 19.1, BTN_ROW1_Y + 20.2, 3.8, 1.7, lyr_col)
+
 	// Eraser Mode button (angled block eraser + wipe baseline)
 	erase_active := tool.mode == .Erase
 	bg_eraser := [4]f32{0.78, 0.26, 0.24, 1.0}

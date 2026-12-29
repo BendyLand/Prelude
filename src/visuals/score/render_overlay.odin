@@ -535,7 +535,7 @@ draw_text_tool_overlay :: proc(
 			tg = compute_subtitle_geometry(s, layout, text_atlas, fonts)
 		case .Composer:
 			tg = compute_composer_geometry(s, layout, text_atlas, fonts)
-		case .None, .Part_Header, .Part_Label, .Staff_Text, .Page_Text:
+		case .None, .Part_Header, .Part_Label, .Staff_Text, .Page_Text, .Lyric:
 		}
 		hot := !hovered.is_new && hovered.kind == hk
 		rem_hot := hovered_remove.kind == hk

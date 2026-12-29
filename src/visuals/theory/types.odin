@@ -67,6 +67,8 @@ MAX_TEMPO_BPM :: f32(320.0)
 MIN_TEXT_SIZE_PT :: f32(6.0)
 MAX_TEXT_SIZE_PT :: f32(48.0)
 DEFAULT_CUSTOM_TEXT_SIZE_PT :: f32(11.0)
+DEFAULT_LYRIC_TEXT_SIZE_PT :: f32(10.0)
+MAX_LYRIC_VERSES :: 8
 
 GRACE_SCALE :: f32(0.64)
 
@@ -222,10 +224,25 @@ Grace_Anchor :: enum u8 {
 	Prev,
 }
 
+Lyric_Link :: enum u8 {
+	None,
+	Hyphen,
+	Extender,
+	Melisma,
+}
+
+Lyric_Syllable :: struct {
+	verse:  u8,
+	link:   Lyric_Link,
+	text:   string,
+	offset: [2]f32,
+}
+
 // A single rhythmic slot in a voice. Empty `notes` array = Rest (when `!is_grace`).
 Entry :: struct {
 	duration:     Rational,
 	notes:        [dynamic]Note,
+	lyrics:       [dynamic]Lyric_Syllable,
 	x_offset:     f32,
 	articulation: Articulation_Kind,
 	artic_offset: [2]f32,

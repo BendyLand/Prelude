@@ -261,6 +261,49 @@ handle_canvas_mouse_down :: proc(
 			}
 		}
 	}
+	else if tool.mode == .Lyrics {
+		skip_history^ = true
+		drag.selecting_lyric = false
+		if e.clicks >= 2 {
+			et, _ := score.resolve_text_edit_target(s, &layout, fonts, world, false, false)
+			if et.kind == .Lyric && open_text_editor_popup(drag, s, tool, et) {
+				res.redraw = true
+				return res
+			}
+		}
+		next_cur, caret_clicked, hit_ok := score.resolve_lyric_click_target(
+			s,
+			&layout,
+			fonts,
+			world,
+			tool.lyric_cur.verse,
+		)
+		if hit_ok {
+			same_slot :=
+				tool.lyric_cur.active &&
+				tool.lyric_cur.part_idx == next_cur.part_idx &&
+				tool.lyric_cur.staff_idx == next_cur.staff_idx &&
+				tool.lyric_cur.measure_idx == next_cur.measure_idx &&
+				tool.lyric_cur.voice_idx == next_cur.voice_idx &&
+				tool.lyric_cur.entry_idx == next_cur.entry_idx &&
+				tool.lyric_cur.verse == next_cur.verse
+			if win.shift_held() && caret_clicked && same_slot {
+				tool.lyric_cur.caret = next_cur.caret
+			}
+			else {
+				tool.lyric_cur = next_cur
+			}
+			drag.selecting_lyric = caret_clicked
+			ensure_lyric_cursor_visible(cam, s, &layout, fonts, tool.lyric_cur, win_w, win_h)
+			res.redraw = true
+		}
+		else if tool.lyric_cur.active {
+			tool.lyric_cur.active = false
+			tool.lyric_cur.caret = 0
+			tool.lyric_cur.sel_anchor = 0
+			res.redraw = true
+		}
+	}
 	return res
 }
 
@@ -313,6 +356,7 @@ handle_editor_mouse_up :: proc(
 		drag.left_down = false
 		drag.marquee = false
 		drag.erasing = false
+		drag.selecting_lyric = false
 		drag.scroll_drag = .None
 		drag.scroll_grab_off = 0.0
 	}
@@ -412,6 +456,21 @@ handle_editor_mouse_move :: proc(
 				res.redraw = true
 			}
 		}
+		else if drag.selecting_lyric && tool.mode == .Lyrics && tool.lyric_cur.active {
+			layout := score.compute_score_layout(s, &fonts.music)
+			world := layer.screen_to_world(cam^, win_w, win_h, {f32(e.x), f32(e.y)})
+			next_caret := score.lyric_cursor_caret_at_world_x(
+				s,
+				&layout,
+				fonts,
+				tool.lyric_cur,
+				world.x,
+			)
+			if next_caret != tool.lyric_cur.caret {
+				tool.lyric_cur.caret = next_caret
+				res.redraw = true
+			}
+		}
 		else if drag.left_down && tool.mode == .Select {
 			drag.cur_pos = {e.x, e.y}
 			dx := abs(drag.cur_pos.x - drag.press_pos.x)
@@ -449,6 +508,7 @@ handle_editor_mouse_move :: proc(
 		   tool.mode == .Erase ||
 		   tool.mode == .Layout ||
 		   tool.mode == .Text ||
+		   tool.mode == .Lyrics ||
 		   tool.mode == .Dynamics ||
 		   tool.mode == .Articulation ||
 		   tool.mode == .Phrase ||

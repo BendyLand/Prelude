@@ -71,6 +71,24 @@ handle_editor_event_core :: proc(
 		}
 		return {redraw = true}
 	case win.Event_Text_Input:
+		if tool.mode == .Lyrics && tool.lyric_cur.active && !win.ctrl_held() {
+			text := e.text
+			mut, moved := score.lyric_cursor_insert_text(
+				s,
+				&tool.lyric_cur,
+				text[:e.len],
+				win.shift_held(),
+			)
+			if !mut {
+				skip_history^ = true
+			}
+			if moved {
+				layout := score.compute_score_layout(s, &fonts.music)
+				ensure_lyric_cursor_visible(cam, s, &layout, fonts, tool.lyric_cur, win_w, win_h)
+			}
+			return {score_dirty = mut, redraw = mut || moved}
+		}
+		skip_history^ = true
 		return {}
 	case win.Event_Key_Down:
 		return handle_editor_key_down(
@@ -103,7 +121,8 @@ handle_editor_event_core :: proc(
 					)
 					if box_target.kind != .None &&
 					   box_target.kind != .Staff_Text_Mark &&
-					   box_target.kind != .Page_Text_Mark {
+					   box_target.kind != .Page_Text_Mark &&
+					   box_target.kind != .Lyric_Mark {
 						score.cancel_layout_drag(s, &drag.layout)
 						skip_history^ = true
 						if open_target_popup(
@@ -218,12 +237,12 @@ handle_editor_event :: proc(
 	was_stroke := drag.layout.active || drag.erasing
 	want_pre := false
 	#partial switch _ in event {
-	case win.Event_Key_Down, win.Event_Mouse_Down, win.Event_Mouse_Up:
+	case win.Event_Key_Down, win.Event_Mouse_Down, win.Event_Mouse_Up, win.Event_Text_Input:
 		want_pre = !hist.stroke_active
 	}
 	pre: score.History_Entry
 	if want_pre {
-		pre = score.history_capture(s, sel^, tool.mode, tool.sel_note)
+		pre = score.history_capture(s, sel^, tool.mode, tool.sel_note, tool.lyric_cur)
 	}
 
 	res := handle_editor_event_core(

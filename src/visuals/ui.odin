@@ -111,6 +111,26 @@ draw_scene_with_layout :: proc(
 			hov_rem,
 		)
 	}
+	else if !wiz_open && tool.mode == .Lyrics {
+		hov_cur := score.Lyric_Cursor{}
+		has_hov := false
+		if !drag.panning &&
+		   !on_scrollbar &&
+		   !drag.popup.active &&
+		   !drag.selecting_lyric &&
+		   mouse.y > layer.TOOLBAR_H &&
+		   mouse.y < win_h - layer.STATUS_H {
+			world_mouse := layer.screen_to_world(cam, win_w, win_h, mouse)
+			hov_cur, _, has_hov = score.resolve_lyric_click_target(
+				s,
+				layout,
+				fonts,
+				world_mouse,
+				tool.lyric_cur.verse,
+			)
+		}
+		score.draw_lyrics_tool_overlay(overlay, s, layout, fonts, tool, hov_cur, has_hov)
+	}
 	else if !wiz_open && tool.mode == .Note_Select && tool.sel_note.active {
 		score.draw_selected_note_overlay(overlay, s, layout, &fonts.music, tool.sel_note)
 	}

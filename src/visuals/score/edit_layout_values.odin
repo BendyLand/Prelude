@@ -238,7 +238,8 @@ reset_layout_target :: proc(
 	     .Part_Label_Text,
 	     .Tempo_Mark,
 	     .Staff_Text_Mark,
-	     .Page_Text_Mark:
+	     .Page_Text_Mark,
+	     .Lyric_Mark:
 		cur_off, ok := get_text_layout_offset(s, target)
 		if !ok || !has_vec2_offset(cur_off) {
 			return false

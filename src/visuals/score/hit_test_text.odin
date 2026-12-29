@@ -142,6 +142,70 @@ resolve_text_edit_target :: proc(
 						&best_lay,
 					)
 				}
+				if staff_has_any_lyrics(&staff) {
+					m_hi := min(sys.end_measure, len(staff.measures))
+					for m_idx in sys.start_measure ..< m_hi {
+						sm := &staff.measures[m_idx]
+						for &voice, v_idx in sm.voices {
+							for &entry, e_idx in voice.entries {
+								if entry.is_grace || len(entry.notes) == 0 || len(entry.lyrics) == 0 {
+									continue
+								}
+								for syl in entry.lyrics {
+									if len(syl.text) == 0 {
+										continue
+									}
+									v_num := int(syl.verse)
+									tg_ly := compute_lyric_syllable_geometry(
+										s,
+										layout,
+										music_atlas,
+										text_atlas,
+										p_idx,
+										st_idx,
+										sys_idx,
+										m_idx,
+										v_idx,
+										e_idx,
+										v_num,
+										fonts,
+									)
+									try_hit(
+										world_pos,
+										pad,
+										tg_ly,
+										Text_Edit_Target {
+											kind        = .Lyric,
+											page_idx    = sys.page_idx,
+											sys_idx     = sys_idx,
+											part_idx    = p_idx,
+											staff_idx   = st_idx,
+											measure_idx = m_idx,
+											voice_idx   = v_idx,
+											entry_idx   = e_idx,
+											verse_idx   = v_num,
+										},
+										make_lyric_layout_target(
+											sys.page_idx,
+											sys_idx,
+											p_idx,
+											st_idx,
+											m_idx,
+											v_idx,
+											e_idx,
+											v_num,
+											tg_ly,
+											world_pos,
+										),
+										&best_dist_sq,
+										&best_edit,
+										&best_lay,
+									)
+								}
+							}
+						}
+					}
+				}
 			}
 		}
 	}

@@ -49,6 +49,14 @@ handle_toolbar_click :: proc(
 	case .Toggle_Text_Mode:
 		set_editor_mode(s, tool, sel, drag, tool.mode == .Text ? .Select : .Text)
 		res.redraw = true
+	case .Toggle_Lyrics_Mode:
+		if tool.mode == .Lyrics {
+			set_editor_mode(s, tool, sel, drag, .Select)
+		}
+		else {
+			enter_lyrics_mode(s, fonts, cam, tool, sel, drag, win_w, win_h)
+		}
+		res.redraw = true
 	case .Toggle_Erase_Mode:
 		set_editor_mode(s, tool, sel, drag, tool.mode == .Erase ? .Select : .Erase)
 		res.redraw = true

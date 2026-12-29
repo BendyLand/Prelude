@@ -40,6 +40,7 @@ import_musicxml_part :: proc(
 
 		wedges: [MAX_MXML_PART_STAVES][8]Open_Wedge
 		slurs: [MAX_MXML_PART_STAVES][8]Open_Slur
+		open_lyric_extend: [MAX_MXML_PART_STAVES][theory.MAX_LYRIC_VERSES]bool
 
 		for m_el_u32, m_idx in ps.measures {
 			m_el := xml.Element_ID(m_el_u32)
@@ -777,6 +778,104 @@ import_musicxml_part :: proc(
 						}
 						if has_pitch {
 							append(&ne.notes, note_val)
+							parsed_verse: [theory.MAX_LYRIC_VERSES]bool
+							for lnv in doc.elements[cid].value {
+								lid, is_lel := lnv.(xml.Element_ID)
+								if !is_lel ||
+								   doc.elements[lid].kind != .Element ||
+								   doc.elements[lid].ident != "lyric" {
+									continue
+								}
+								vnum := 1
+								if num_str, has_num := xml.find_attribute_val_by_key(
+									doc,
+									lid,
+									"number",
+								); has_num {
+									if pn, ok_pn := strconv.parse_int(num_str); ok_pn && pn >= 1 {
+										vnum = pn
+									}
+								}
+								verse := clamp(vnum - 1, 0, theory.MAX_LYRIC_VERSES - 1)
+								syllabic_str, _ := xml_child_text(doc, lid, "syllabic")
+								has_ext := false
+								ext_stop := false
+								ext_start := false
+								tb_lyr := strings.builder_make()
+								defer strings.builder_destroy(&tb_lyr)
+								first_txt := true
+								for lcv in doc.elements[lid].value {
+									lcid, is_lcel := lcv.(xml.Element_ID)
+									if !is_lcel || doc.elements[lcid].kind != .Element {
+										continue
+									}
+									if doc.elements[lcid].ident == "text" {
+										seg := strings.trim_space(xml_elem_text(doc, lcid))
+										if len(seg) > 0 {
+											if !first_txt {
+												strings.write_byte(&tb_lyr, ' ')
+											}
+											first_txt = false
+											strings.write_string(&tb_lyr, seg)
+										}
+									}
+									else if doc.elements[lcid].ident == "extend" {
+										has_ext = true
+										etype, has_et := xml.find_attribute_val_by_key(
+											doc,
+											lcid,
+											"type",
+										)
+										if has_et {
+											if shared.equal_ci(etype, "stop") {
+												ext_stop = true
+											}
+											else if shared.equal_ci(etype, "start") {
+												ext_start = true
+											}
+										}
+									}
+								}
+								ltxt := strings.to_string(tb_lyr)
+								parsed_verse[verse] = true
+								if len(ltxt) > 0 {
+									lnk := theory.Lyric_Link.None
+									if shared.equal_ci(syllabic_str, "begin") ||
+									   shared.equal_ci(syllabic_str, "middle") {
+										lnk = .Hyphen
+										open_lyric_extend[st_i][verse] = false
+									}
+									else if has_ext && !ext_stop {
+										lnk = .Extender
+										open_lyric_extend[st_i][verse] = true
+									}
+									else {
+										open_lyric_extend[st_i][verse] = false
+									}
+									theory.set_entry_lyric(&ne, verse, ltxt, lnk)
+								}
+								else if has_ext {
+									theory.set_entry_lyric(&ne, verse, "", .Melisma)
+									if ext_stop {
+										open_lyric_extend[st_i][verse] = false
+									}
+									else if ext_start {
+										open_lyric_extend[st_i][verse] = true
+									}
+								}
+							}
+							if target_v == 0 {
+								for verse in 0 ..< theory.MAX_LYRIC_VERSES {
+									if !parsed_verse[verse] && open_lyric_extend[st_i][verse] {
+										if entry_is_tied_continuation(&ne) {
+											theory.set_entry_lyric(&ne, verse, "", .Melisma)
+										}
+										else {
+											open_lyric_extend[st_i][verse] = false
+										}
+									}
+								}
+							}
 						}
 						append(&sm.voices[target_v].entries, ne)
 						last_entry[st_i][target_v] = {

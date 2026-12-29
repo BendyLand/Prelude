@@ -144,6 +144,13 @@ open_target_popup :: proc(
 				"Page Text Offset (Page %d)",
 				target.page_idx + 1,
 			)
+		case .Lyric_Mark:
+			title_str = fmt.bprintf(
+				title_buf[:],
+				"Lyric Offset (V%d, Bar %d)",
+				target.verse_idx + 1,
+				target.measure_idx + 1,
+			)
 		}
 	}
 	else if is_phr {
@@ -323,6 +330,13 @@ open_text_editor_popup :: proc(
 			title_buf[:],
 			target.is_new ? "Add Page Text (Page %d)" : "Edit Page Text (Page %d)",
 			target.page_idx + 1,
+		)
+	case .Lyric:
+		title_str = fmt.bprintf(
+			title_buf[:],
+			"Edit Lyric & Staff Font (V%d, Bar %d)",
+			target.verse_idx + 1,
+			target.measure_idx + 1,
 		)
 	}
 	popup_open_text_editor(

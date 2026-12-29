@@ -59,6 +59,7 @@ draw_status_bar :: proc(
 		.Erase        = "Eraser",
 		.Layout       = "Reposition",
 		.Text         = "Text",
+		.Lyrics       = "Lyrics",
 		.Dynamics     = "Dynamics",
 		.Articulation = "Articulations",
 		.Phrase       = "Slur / Phrase",
@@ -152,6 +153,25 @@ draw_status_bar :: proc(
 			"Text [%s]  |  Click empty space: Add  |  Click/Right-Click text: Edit & Format  |  Drag: Move  |  Click [x] / Del: Remove  |  X: Exit",
 			pitch_str,
 		)
+	}
+	else if tool.mode == .Lyrics {
+		v_num := clamp(tool.lyric_cur.verse, 0, theory.MAX_LYRIC_VERSES - 1) + 1
+		if tool.lyric_cur.active {
+			status_str = fmt.bprintf(
+				status_buf[:],
+				"Lyrics [V%d, Bar %d]  |  Type text  |  Space: Next  |  -: Hyphen  |  _: Melisma  |  Up/Down: Verse  |  Right-Click: Font  |  Esc: Done",
+				v_num,
+				tool.lyric_cur.measure_idx + 1,
+			)
+		}
+		else {
+			status_str = fmt.bprintf(
+				status_buf[:],
+				"Lyrics [Verse %d, %s]  |  Click note or lyric to type  |  Up/Down: Verse  |  Right-Click lyric: Font  |  Y / Esc: Exit",
+				v_num,
+				pitch_str,
+			)
+		}
 	}
 	else if tool.mode == .Dynamics {
 		act_dyn := tool.dyn_kind != .None ? tool.dyn_kind : .MF

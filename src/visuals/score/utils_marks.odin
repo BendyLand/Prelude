@@ -150,7 +150,7 @@ sanitize_staff_grace_anchors :: proc(staff: ^Staff) -> bool {
 		for &v in sm.voices {
 			for i := len(v.entries) - 1; i >= 0; i -= 1 {
 				if v.entries[i].is_grace && len(v.entries[i].notes) == 0 {
-					delete(v.entries[i].notes)
+					theory.destroy_entry(&v.entries[i])
 					ordered_remove(&v.entries, i)
 					changed = true
 				}
@@ -358,6 +358,20 @@ get_text_layout_offset :: proc(s: ^Score, target: Layout_Target) -> ([2]f32, boo
 			return pt_ptr.offset, true
 		}
 		return {}, false
+	case .Lyric_Mark:
+		if entry_ptr, ok := lookup_entry(
+			s,
+			target.part_idx,
+			target.staff_idx,
+			target.measure_idx,
+			target.voice_idx,
+			target.entry_idx,
+		); ok && len(entry_ptr.notes) > 0 {
+			if syl_ptr, s_ok := theory.entry_lyric_for_verse(entry_ptr, target.verse_idx); s_ok {
+				return syl_ptr.offset, true
+			}
+		}
+		return {}, false
 	}
 	return {}, false
 }
@@ -415,6 +429,20 @@ lookup_text_layout_offset_mut :: proc(s: ^Score, target: Layout_Target) -> (^[2]
 			return &pt_ptr.offset, true
 		}
 		return nil, false
+	case .Lyric_Mark:
+		if entry_ptr, ok := lookup_entry(
+			s,
+			target.part_idx,
+			target.staff_idx,
+			target.measure_idx,
+			target.voice_idx,
+			target.entry_idx,
+		); ok && len(entry_ptr.notes) > 0 {
+			if syl_ptr, s_ok := theory.entry_lyric_for_verse(entry_ptr, target.verse_idx); s_ok {
+				return &syl_ptr.offset, true
+			}
+		}
+		return nil, false
 	}
 	return nil, false
 }
@@ -451,6 +479,8 @@ text_edit_target_default_style :: proc "contextless" (kind: Text_Edit_Kind) -> t
 		return DEFAULT_PART_LABEL_STYLE
 	case .Staff_Text, .Page_Text:
 		return theory.default_custom_text_style()
+	case .Lyric:
+		return theory.default_lyric_text_style()
 	}
 	return theory.default_custom_text_style()
 }
@@ -535,6 +565,25 @@ inspect_text_edit_target :: proc(
 			def_style,
 			true,
 			true
+	case .Lyric:
+		entry_ptr, e_ok := lookup_entry(
+			s,
+			target.part_idx,
+			target.staff_idx,
+			target.measure_idx,
+			target.voice_idx,
+			target.entry_idx,
+		)
+		if !e_ok || entry_ptr.is_grace || len(entry_ptr.notes) == 0 {
+			return "", def_style, def_style, false, false
+		}
+		staff := &s.parts[target.part_idx].staves[target.staff_idx]
+		eff := theory.resolve_text_style(staff.lyric_style, def_style)
+		if syl_ptr, s_ok := theory.entry_lyric_for_verse(entry_ptr, target.verse_idx); s_ok {
+			b_txt := syl_ptr.text
+			return b_txt, eff, def_style, true, true
+		}
+		return "", eff, def_style, false, true
 	}
 	return "", def_style, def_style, false, false
 }

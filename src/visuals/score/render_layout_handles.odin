@@ -368,6 +368,99 @@ draw_staff_mark_layout_handles :: proc(
 						)
 					}
 				}
+				// Rhythm-locked lyric syllable reposition handles
+				if staff_has_any_lyrics(staff) {
+					sys := layout.systems[sys_idx]
+					m_hi := min(sys.end_measure, len(staff.measures))
+					for m_idx in sys.start_measure ..< m_hi {
+						sm := &staff.measures[m_idx]
+						for &voice, v_idx in sm.voices {
+							for &entry, e_idx in voice.entries {
+								if entry.is_grace || len(entry.notes) == 0 || len(entry.lyrics) == 0 {
+									continue
+								}
+								for syl in entry.lyrics {
+									if len(syl.text) == 0 {
+										continue
+									}
+									v_num := int(syl.verse)
+									if tg := compute_lyric_syllable_geometry(
+										s,
+										layout,
+										atlas,
+										text_atlas,
+										p_idx,
+										s_idx,
+										sys_idx,
+										m_idx,
+										v_idx,
+										e_idx,
+										v_num,
+									); tg.visible {
+										match_ly :: proc(
+											t: Layout_Target,
+											p_i, s_i, m_i, v_i, e_i, vr_i: int,
+										) -> bool {
+											return(
+												t.kind == .Lyric_Mark &&
+												t.part_idx == p_i &&
+												t.staff_idx == s_i &&
+												t.measure_idx == m_i &&
+												t.voice_idx == v_i &&
+												t.entry_idx == e_i &&
+												t.verse_idx == vr_i \
+											)
+										}
+										ly_active :=
+											(drag.active &&
+												match_ly(
+													drag.target,
+													p_idx,
+													s_idx,
+													m_idx,
+													v_idx,
+													e_idx,
+													v_num,
+												)) ||
+											match_ly(
+												popup_target,
+												p_idx,
+												s_idx,
+												m_idx,
+												v_idx,
+												e_idx,
+												v_num,
+											) ||
+											(!drag.active &&
+													match_ly(
+														hovered,
+														p_idx,
+														s_idx,
+														m_idx,
+														v_idx,
+														e_idx,
+														v_num,
+													))
+										draw_text_layout_handle(
+											l,
+											tg,
+											space,
+											border_thick,
+											ly_active,
+											has_vec2_offset(syl.offset),
+											idle_fill,
+											idle_border,
+											custom_fill,
+											custom_border,
+											hot_fill,
+											hot_border,
+										)
+									}
+								}
+							}
+						}
+					}
+				}
 }
 
 @(private = "package")

@@ -276,6 +276,97 @@ draw_measure_barline_dots :: proc(
 	layer.draw_barline_dots(l, atlas, style, left_x, top_center_y, space, em_size, color)
 }
 
+@(private = "file")
+draw_staff_lyrics_on_system :: proc(
+	l: ^layer.Layer,
+	s: ^Score,
+	layout: ^Score_Layout,
+	fonts: ^layer.Fonts,
+	part_idx, staff_idx, sys_idx: int,
+	color: [4]f32,
+) {
+	staff := &s.parts[part_idx].staves[staff_idx]
+	if !staff_has_any_lyrics(staff) {
+		return
+	}
+	sys := layout.systems[sys_idx]
+	music_atlas := &fonts.music
+	text_atlas := &fonts.text
+	eff := theory.resolve_text_style(staff.lyric_style, theory.default_lyric_text_style())
+	lyric_atlas := layer.resolve_style_atlas(fonts, eff)
+
+	m_hi := min(sys.end_measure, len(staff.measures))
+	for m_idx in sys.start_measure ..< m_hi {
+		sm := &staff.measures[m_idx]
+		for &voice, v_idx in sm.voices {
+			for &entry, e_idx in voice.entries {
+				if entry.is_grace || len(entry.notes) == 0 || len(entry.lyrics) == 0 {
+					continue
+				}
+				for syl in entry.lyrics {
+					if len(syl.text) == 0 {
+						continue
+					}
+					if tg := compute_lyric_syllable_geometry(
+						s,
+						layout,
+						music_atlas,
+						text_atlas,
+						part_idx,
+						staff_idx,
+						sys_idx,
+						m_idx,
+						v_idx,
+						e_idx,
+						int(syl.verse),
+						fonts,
+					); tg.visible {
+						layer.draw_text(
+							l,
+							lyric_atlas,
+							syl.text,
+							tg.draw_x,
+							tg.draw_y,
+							eff.size,
+							color,
+						)
+					}
+				}
+			}
+		}
+	}
+
+	span_segs: [MAX_SYSTEM_LYRIC_SPANS]Lyric_Span_Seg
+	span_n := collect_staff_system_lyric_spans(
+		s,
+		layout,
+		music_atlas,
+		text_atlas,
+		part_idx,
+		staff_idx,
+		sys_idx,
+		fonts,
+		span_segs[:],
+	)
+	rule_h := max(0.75, min(layout.space * 0.16, eff.size * 0.085))
+	for i in 0 ..< span_n {
+		seg := span_segs[i]
+		switch seg.kind {
+		case .Hyphen:
+			layer.draw_text(l, lyric_atlas, "-", seg.x0, seg.y, eff.size, color)
+		case .Extender:
+			layer.draw_rect(
+				l,
+				seg.x0,
+				seg.y - rule_h * 0.85,
+				max(1.0, seg.x1 - seg.x0),
+				rule_h,
+				color,
+			)
+		}
+	}
+}
+
 draw_score :: proc(l: ^layer.Layer, s: ^Score, layout: ^Score_Layout, fonts: ^layer.Fonts) {
 	atlas := &fonts.music
 	text_atlas := &fonts.text
@@ -705,6 +796,7 @@ draw_score :: proc(l: ^layer.Layer, s: ^Score, layout: ^Score_Layout, fonts: ^la
 						)
 					}
 				}
+				draw_staff_lyrics_on_system(l, s, layout, fonts, p_idx, st_idx, sys_idx, ink)
 				flat_s += 1
 			}
 			if part_staff_count > 0 {

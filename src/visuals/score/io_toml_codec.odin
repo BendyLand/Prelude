@@ -582,3 +582,162 @@ parse_layout_overrides :: proc(
 		}
 	}
 }
+
+@(private = "package")
+parse_lyric_stream_key :: proc(k: string) -> (voice_idx, verse_idx: int, ok: bool) {
+	s := strings.trim_space(k)
+	if len(s) > 0 && (s[0] == 'v' || s[0] == 'V') {
+		s = s[1:]
+	}
+	if len(s) == 0 {
+		return 0, 0, false
+	}
+	if under := strings.index_byte(s, '_'); under >= 0 {
+		v_num, ok_v := strconv.parse_int(s[:under])
+		verse_num, ok_vr := strconv.parse_int(s[under + 1:])
+		if !ok_v || !ok_vr || v_num < 1 || verse_num < 1 || verse_num > theory.MAX_LYRIC_VERSES {
+			return 0, 0, false
+		}
+		return v_num - 1, verse_num - 1, true
+	}
+	v_num, ok_v := strconv.parse_int(s)
+	if !ok_v || v_num < 1 {
+		return 0, 0, false
+	}
+	return v_num - 1, 0, true
+}
+
+@(private = "package")
+write_staff_lyrics :: proc(b: ^strings.Builder, staff: ^Staff) {
+	if staff == nil || len(staff.measures) == 0 {
+		return
+	}
+	max_voices := 0
+	for &sm in staff.measures {
+		max_voices = max(max_voices, len(sm.voices))
+	}
+	if max_voices == 0 {
+		return
+	}
+
+	any_stream := false
+	for v_idx in 0 ..< max_voices {
+		for verse in 0 ..< theory.MAX_LYRIC_VERSES {
+			stream_has_any := false
+			for &sm in staff.measures {
+				if v_idx >= len(sm.voices) {
+					continue
+				}
+				for &e in sm.voices[v_idx].entries {
+					if e.is_grace || len(e.notes) == 0 {
+						continue
+					}
+					if _, ok := theory.entry_lyric_for_verse(&e, verse); ok {
+						stream_has_any = true
+						break
+					}
+				}
+				if stream_has_any {
+					break
+				}
+			}
+			if !stream_has_any {
+				continue
+			}
+			if !any_stream {
+				strings.write_string(b, "lyrics = { ")
+			}
+			else {
+				strings.write_string(b, ", ")
+			}
+			any_stream = true
+			if verse == 0 {
+				fmt.sbprintf(b, "v%d = \"|", v_idx + 1)
+			}
+			else {
+				fmt.sbprintf(b, "v%d_%d = \"|", v_idx + 1, verse + 1)
+			}
+			for &sm in staff.measures {
+				bar_has_any := false
+				if v_idx < len(sm.voices) {
+					for &e in sm.voices[v_idx].entries {
+						if !e.is_grace && len(e.notes) > 0 {
+							if _, ok := theory.entry_lyric_for_verse(&e, verse); ok {
+								bar_has_any = true
+								break
+							}
+						}
+					}
+				}
+				if bar_has_any && v_idx < len(sm.voices) {
+					for &e in sm.voices[v_idx].entries {
+						if e.is_grace || len(e.notes) == 0 {
+							continue
+						}
+						strings.write_byte(b, ' ')
+						if syl_ptr, ok := theory.entry_lyric_for_verse(&e, verse); ok {
+							theory.write_lyric_token(b, syl_ptr^)
+						}
+						else {
+							strings.write_byte(b, '.')
+						}
+					}
+				}
+				strings.write_string(b, " |")
+			}
+			strings.write_byte(b, '"')
+		}
+	}
+	if any_stream {
+		strings.write_string(b, " }\n")
+	}
+}
+
+@(private = "package")
+parse_staff_lyrics_stream :: proc(text: string, staff: ^Staff, voice_idx, verse_idx: int) {
+	if staff == nil ||
+	   len(text) == 0 ||
+	   voice_idx < 0 ||
+	   verse_idx < 0 ||
+	   verse_idx >= theory.MAX_LYRIC_VERSES {
+		return
+	}
+	cur_bar := 0
+	rest := text
+	for raw_line in strings.split_lines_iterator(&rest) {
+		line := strings.trim_space(raw_line)
+		if len(line) == 0 || line[0] != '|' {
+			continue
+		}
+		trimmed := strings.trim_suffix(strings.trim_prefix(line, "|"), "|")
+		for bar_text in strings.split_iterator(&trimmed, "|") {
+			seg := strings.trim_space(bar_text)
+			if cur_bar < len(staff.measures) && len(seg) > 0 {
+				sm := &staff.measures[cur_bar]
+				if voice_idx < len(sm.voices) {
+					entries := sm.voices[voice_idx].entries[:]
+					tokens := strings.fields(seg)
+					defer delete(tokens)
+					tok_i := 0
+					for &e in entries {
+						if e.is_grace || len(e.notes) == 0 {
+							continue
+						}
+						if tok_i >= len(tokens) {
+							break
+						}
+						txt, lnk, off, is_empty, p_ok := theory.parse_lyric_token(tokens[tok_i])
+						tok_i += 1
+						if p_ok && !is_empty {
+							theory.set_entry_lyric(&e, verse_idx, txt, lnk, false, off)
+						}
+						if len(txt) > 0 {
+							delete(txt)
+						}
+					}
+				}
+			}
+			cur_bar += 1
+		}
+	}
+}

@@ -14,6 +14,7 @@ reset_editor_interaction :: proc(s: ^score.Score, drag: ^Drag_State) {
 	drag.popup_style_target = .None
 	drag.text_click_pending = false
 	drag.text_click_target = {}
+	drag.selecting_lyric = false
 	drag.left_down = false
 	drag.marquee = false
 	drag.erasing = false
@@ -84,8 +85,55 @@ set_editor_mode :: proc(
 	if next_mode != .Note_Select {
 		tool.sel_note = {}
 	}
+	if next_mode != .Lyrics {
+		tool.lyric_cur.active = false
+		tool.lyric_cur.caret = 0
+		tool.lyric_cur.sel_anchor = 0
+	}
 	if next_mode != .Select {
 		sel^ = {}
+	}
+}
+
+@(private)
+enter_lyrics_mode :: proc(
+	s: ^score.Score,
+	fonts: ^layer.Fonts,
+	cam: ^layer.Camera,
+	tool: ^score.Editor_Tool,
+	sel: ^score.Selection,
+	drag: ^Drag_State,
+	win_w, win_h: f32,
+) {
+	prev_mode := tool.mode
+	prev_sn := tool.sel_note
+	prev_sel := sel^
+	keep_verse := clamp(tool.lyric_cur.verse, 0, theory.MAX_LYRIC_VERSES - 1)
+	set_editor_mode(s, tool, sel, drag, .Lyrics)
+	tool.lyric_cur.verse = keep_verse
+
+	if prev_mode == .Note_Select && prev_sn.active {
+		if next_cur, ok := score.lyric_cursor_for_note(
+			s,
+			prev_sn.part_idx,
+			prev_sn.staff_idx,
+			prev_sn.measure_idx,
+			prev_sn.voice_idx,
+			prev_sn.entry_idx,
+			keep_verse,
+		); ok {
+			tool.lyric_cur = next_cur
+		}
+	}
+	else if prev_sel.active {
+		if next_cur, ok := score.first_lyric_cursor_in_selection(s, prev_sel, keep_verse); ok {
+			tool.lyric_cur = next_cur
+		}
+	}
+
+	if tool.lyric_cur.active && fonts != nil && cam != nil {
+		layout := score.compute_score_layout(s, &fonts.music)
+		ensure_lyric_cursor_visible(cam, s, &layout, fonts, tool.lyric_cur, win_w, win_h)
 	}
 }
 

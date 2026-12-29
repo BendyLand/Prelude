@@ -36,6 +36,9 @@ toolbar_hit_test :: proc(mx, my: f32) -> (hit_res: Toolbar_Hit, rect: layer.Rect
 		if r, ok := hit(mx, BTN_TEXT_X, BTN_ROW1_Y); ok {
 			return {action = .Toggle_Text_Mode}, r
 		}
+		if r, ok := hit(mx, BTN_LYRICS_X, BTN_ROW1_Y); ok {
+			return {action = .Toggle_Lyrics_Mode}, r
+		}
 		if r, ok := hit(mx, BTN_ERASER_X, BTN_ROW1_Y); ok {
 			return {action = .Toggle_Erase_Mode}, r
 		}
@@ -137,6 +140,8 @@ toolbar_hit_label :: proc(thit: Toolbar_Hit, is_playing: bool = false) -> string
 		return "Reposition Mode (M)"
 	case .Toggle_Text_Mode:
 		return "Text Tool (X)"
+	case .Toggle_Lyrics_Mode:
+		return "Lyrics Tool (Y)"
 	case .Toggle_Erase_Mode:
 		return "Eraser"
 	case .Add_Measure:

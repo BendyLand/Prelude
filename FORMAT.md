@@ -238,10 +238,12 @@ Nested beneath its owning `[[parts]]` entry. Single-staff instruments have one `
 | Key | TOML Type | Default | Save Condition | Description |
 | :--- | :--- | :--- | :--- | :--- |
 | `clef` | String | `"treble"` | Always written | Staff clef (see **Clef Values** below). |
+| `lyric_style` | String | `"serif,10,center"` | Written if non-default | Typography spec for rhythm-locked lyrics on this staff. |
 | `dynamics` | String | `""` | Written if staff has $\ge 1$ dynamic mark | Whitespace-separated dynamic mark tokens (see **Section 5**). |
 | `slurs` | String | `""` | Written if staff has $\ge 1$ slur/portamento | Whitespace-separated slur & portamento phrase tokens (`<start>..<end>:<kind>[(start_dx,end_dx,dy[,arch])]`, where `<kind>` is `slur`, `above`, `below`, or `portamento`). |
 | `texts` | Array of Inline Tables | `[]` | Written if staff has $\ge 1$ text mark | Staff-anchored text annotations (`{ at = "<measure>[@<num>/<den>]", text = "...", style = "...", offset = "dx,dy" }`). |
 | `voices` | Table | `{}` | Always written | Inline table containing `meta` and polyphonic voice streams `v1`, `v2`, ... (see **Section 4**). Written as `voices = {}` if the staff has 0 measures. |
+| `lyrics` | Table | `{}` | Written if staff has $\ge 1$ lyric | Inline table mapping `<voice>[_<verse>]` keys (`v1`, `v1_2`, `v2`, ...) to pipe-delimited measure strings locking syllables (`Hal-`, `jah_`, `_`, `.`, optional `(dx,dy)` offset) 1-to-1 to non-grace pitched notes in that voice. |
 
 #### Clef Values (`[[parts.staves]].clef`)
 
