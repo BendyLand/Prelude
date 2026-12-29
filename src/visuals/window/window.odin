@@ -189,7 +189,8 @@ wait_events :: proc(w: ^Window, timeout_ms: i32 = -1) -> ([]Event, bool) {
 			append(&w.events, Event_Quit{})
 		case .KEYDOWN:
 			sc := ev.key.keysym.scancode
-			if (sc == .LCTRL || sc == .RCTRL) && ev.key.repeat == 0 {
+			if (sc == .LCTRL || sc == .RCTRL || sc == .LSHIFT || sc == .RSHIFT) &&
+			   ev.key.repeat == 0 {
 				append(&w.events, Event_Redraw{})
 			}
 			else {
@@ -294,7 +295,7 @@ wait_events :: proc(w: ^Window, timeout_ms: i32 = -1) -> ([]Event, bool) {
 			}
 		case .KEYUP:
 			sc := ev.key.keysym.scancode
-			if sc == .LCTRL || sc == .RCTRL {
+			if sc == .LCTRL || sc == .RCTRL || sc == .LSHIFT || sc == .RSHIFT {
 				append(&w.events, Event_Redraw{})
 			}
 		case .TEXTINPUT:

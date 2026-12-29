@@ -335,7 +335,7 @@ handle_editor_key_down :: proc(
 					world,
 					&fonts.text,
 				)
-				if score.reset_layout_target(s, &layout, ltarget) {
+				if score.reset_layout_target(s, &layout, ltarget, e.shift || e.ctrl) {
 					res.score_dirty = true
 					res.redraw = true
 				}

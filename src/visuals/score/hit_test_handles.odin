@@ -172,7 +172,7 @@ hit_test_layout_box :: proc(
 	for sys_idx in 0 ..< layout.system_count {
 		sys := layout.systems[sys_idx]
 		if world_pos.y < sys.y - space * 15.0 ||
-		   world_pos.y > sys.y + layout.system_h + space * 13.0 {
+		   world_pos.y > sys.y + system_height_at(layout, sys_idx) + space * 13.0 {
 			continue
 		}
 		for m_idx in sys.start_measure ..< min(sys.end_measure, layout.total_measures) {
@@ -238,7 +238,7 @@ hit_test_layout_box :: proc(
 			}
 		}
 		if world_pos.y < sys.y - space * 8.0 ||
-		   world_pos.y > sys.y + layout.system_h + space * 10.5 {
+		   world_pos.y > sys.y + system_height_at(layout, sys_idx) + space * 10.5 {
 			continue
 		}
 		sys_right_x := sys.x + sys.staff_w

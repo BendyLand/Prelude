@@ -120,6 +120,7 @@ draw_layout_overlay :: proc(
 	hovered: Layout_Target,
 	popup_target: Layout_Target = {},
 	text_atlas: ^layer.Glyph_Atlas = nil,
+	sync_mod: bool = false,
 ) {
 	space := layout.space
 	spans: [MAX_VOICE_ENTRIES]Entry_Span
@@ -136,8 +137,54 @@ draw_layout_overlay :: proc(
 	   drag.target.kind == .Note_Handle &&
 	   drag.target.sys_idx >= 0 &&
 	   drag.target.sys_idx < layout.system_count {
-		if flat_s, found_staff := staff_flat_index(s, drag.target.part_idx, drag.target.staff_idx);
-		   found_staff {
+		d_sys := layout.systems[drag.target.sys_idx]
+		d_sys_h := system_height_at(layout, drag.target.sys_idx)
+		if drag.sync_all && drag.peer_count > 0 {
+			lo_x := drag.shared_min_x
+			hi_x := drag.shared_max_x
+			if hi_x >= lo_x {
+				layer.draw_rect(
+					l,
+					lo_x,
+					d_sys.y - space * 0.4,
+					max(0.5, hi_x - lo_x),
+					d_sys_h + space * 0.8,
+					{0.20, 0.54, 0.96, 0.07},
+				)
+				tick_w := max(0.9, space * 0.16)
+				tick_col := [4]f32{0.20, 0.54, 0.96, 0.48}
+				layer.draw_rect(
+					l,
+					lo_x - tick_w * 0.5,
+					d_sys.y - space * 0.75,
+					tick_w,
+					d_sys_h + space * 1.5,
+					tick_col,
+				)
+				layer.draw_rect(
+					l,
+					hi_x - tick_w * 0.5,
+					d_sys.y - space * 0.75,
+					tick_w,
+					d_sys_h + space * 1.5,
+					tick_col,
+				)
+			}
+			guide_w := max(1.1, space * 0.20)
+			layer.draw_rect(
+				l,
+				drag.cur_x - guide_w * 0.5,
+				d_sys.y - space * 1.1,
+				guide_w,
+				d_sys_h + space * 1.9,
+				{0.96, 0.68, 0.12, 0.62},
+			)
+		}
+		else if flat_s, found_staff := staff_flat_index(
+			s,
+			drag.target.part_idx,
+			drag.target.staff_idx,
+		); found_staff {
 			sy := staff_y_in_system(layout, drag.target.sys_idx, flat_s)
 			lo_x := drag.target.min_x
 			hi_x := drag.target.max_x
@@ -176,6 +223,7 @@ draw_layout_overlay :: proc(
 	sys_widths := active_sys_widths(s)
 	for sys_idx in 0 ..< layout.system_count {
 		sys := layout.systems[sys_idx]
+		sys_h := system_height_at(layout, sys_idx)
 		sys_right_x := sys.x + sys.staff_w
 		handle_y := barline_handle_y(sys.y, space)
 		if sys_idx == 0 {
@@ -203,7 +251,7 @@ draw_layout_overlay :: proc(
 				open_cx - open_strip_w * 0.5,
 				sys.y,
 				open_strip_w,
-				layout.system_h,
+				sys_h,
 				open_strip_col,
 			)
 			open_stem_col :=
@@ -258,7 +306,7 @@ draw_layout_overlay :: proc(
 			strip_w := highlight ? max(2.2, base_span + space * 0.16) : max(1.4, base_span)
 			strip_col :=
 				highlight ? [4]f32{0.98, 0.70, 0.14, 0.65} : (is_dragged ? [4]f32{0.20, 0.52, 0.95, 0.28} : (b_style == .Invisible ? [4]f32{0.10, 0.62, 0.78, 0.34} : [4]f32{0.20, 0.52, 0.95, 0.18}))
-			layer.draw_rect(l, line_cx - strip_w * 0.5, sys.y, strip_w, layout.system_h, strip_col)
+			layer.draw_rect(l, line_cx - strip_w * 0.5, sys.y, strip_w, sys_h, strip_col)
 
 			stem_col := highlight ? hot_border : (is_custom ? custom_border : idle_border)
 			layer.draw_rect(l, line_cx - 0.6, handle_y, 1.2, sys.y - handle_y, stem_col)
@@ -277,6 +325,7 @@ draw_layout_overlay :: proc(
 	   drag.target.sys_idx >= 0 &&
 	   drag.target.sys_idx < layout.system_count {
 		d_sys := layout.systems[drag.target.sys_idx]
+		d_sys_h := system_height_at(layout, drag.target.sys_idx)
 		handle_y := barline_handle_y(d_sys.y, space)
 		lo_x := drag.target.min_x
 		hi_x := drag.target.max_x
@@ -299,7 +348,7 @@ draw_layout_overlay :: proc(
 			drag.cur_x - preview_w * 0.5,
 			handle_y,
 			preview_w,
-			(d_sys.y + layout.system_h) - handle_y,
+			(d_sys.y + d_sys_h) - handle_y,
 			{0.96, 0.68, 0.12, 0.92},
 		)
 		draw_handle_box(l, drag.cur_x, handle_y, space * 0.50, border_thick, hot_fill, hot_border)
@@ -414,13 +463,16 @@ draw_layout_overlay :: proc(
 						st_active =
 							(drag.active &&
 								drag.target.kind == .Staff_Spacing &&
-								drag.target.flat_staff == flat_s) ||
+								drag.target.flat_staff == flat_s &&
+								(drag.sync_all || drag.target.sys_idx == sys_idx)) ||
 							(popup_target.kind == .Staff_Spacing &&
-									popup_target.flat_staff == flat_s) ||
+									popup_target.flat_staff == flat_s &&
+									(sync_mod || popup_target.sys_idx == sys_idx)) ||
 							(!drag.active &&
 									hovered.kind == .Staff_Spacing &&
-									hovered.flat_staff == flat_s)
-						st_custom = has_f32_offset(active_staff_gap_at(s, flat_s))
+									hovered.flat_staff == flat_s &&
+									(sync_mod || hovered.sys_idx == sys_idx))
+						st_custom = has_f32_offset(effective_staff_gap_at(s, sys_idx, flat_s))
 					}
 					if st_active {
 						layer.draw_rect(
@@ -544,9 +596,54 @@ draw_layout_overlay :: proc(
 								hovered.measure_idx == m_idx &&
 								hovered.voice_idx == v_idx &&
 								hovered.entry_idx == e_idx
+							is_synced_peer := false
+							if drag.active &&
+							   drag.target.kind == .Note_Handle &&
+							   drag.sync_all &&
+							   drag.target.measure_idx == m_idx {
+								if _, ref_ok := lookup_entry(
+									s,
+									drag.target.part_idx,
+									drag.target.staff_idx,
+									drag.target.measure_idx,
+									drag.target.voice_idx,
+									drag.target.entry_idx,
+								); ref_ok {
+									ref_v :=
+										&s.parts[drag.target.part_idx].staves[drag.target.staff_idx].measures[drag.target.measure_idx].voices[drag.target.voice_idx]
+									is_synced_peer = entry_matches_beat_peer(
+										ref_v.entries[:],
+										drag.target.entry_idx,
+										voice.entries[:],
+										e_idx,
+									)
+								}
+							}
+							else if !drag.active &&
+							   sync_mod &&
+							   hovered.kind == .Note_Handle &&
+							   hovered.measure_idx == m_idx {
+								if _, ref_ok := lookup_entry(
+									s,
+									hovered.part_idx,
+									hovered.staff_idx,
+									hovered.measure_idx,
+									hovered.voice_idx,
+									hovered.entry_idx,
+								); ref_ok {
+									ref_v :=
+										&s.parts[hovered.part_idx].staves[hovered.staff_idx].measures[hovered.measure_idx].voices[hovered.voice_idx]
+									is_synced_peer = entry_matches_beat_peer(
+										ref_v.entries[:],
+										hovered.entry_idx,
+										voice.entries[:],
+										e_idx,
+									)
+								}
+							}
 							is_custom := abs(entry.x_offset) >= 0.0005
 
-							active := is_dragged || is_hovered || is_popup
+							active := is_dragged || is_hovered || is_popup || is_synced_peer
 							h_sz := active ? space * 0.44 : space * 0.34
 							fill := active ? hot_fill : (is_custom ? custom_fill : idle_fill)
 							bord := active ? hot_border : (is_custom ? custom_border : idle_border)

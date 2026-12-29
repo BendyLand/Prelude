@@ -34,6 +34,7 @@ clone_score :: proc(src: ^Score) -> Score {
 		sys_widths      = clone_slice_to_dynamic(src.sys_widths[:]),
 		tempo_offsets   = clone_slice_to_dynamic(src.tempo_offsets[:]),
 		staff_gaps      = clone_slice_to_dynamic(src.staff_gaps[:]),
+		sys_staff_gaps  = clone_slice_to_dynamic(src.sys_staff_gaps[:]),
 		sys_y_offsets   = clone_slice_to_dynamic(src.sys_y_offsets[:]),
 		concert_pitch   = src.concert_pitch,
 		view_mode       = src.view_mode,
@@ -68,6 +69,7 @@ clone_score :: proc(src: ^Score) -> Score {
 				label_style     = sp.label_style,
 				tempo_offsets   = clone_slice_to_dynamic(sp.tempo_offsets[:]),
 				staff_gaps      = clone_slice_to_dynamic(sp.staff_gaps[:]),
+				sys_staff_gaps  = clone_slice_to_dynamic(sp.sys_staff_gaps[:]),
 				sys_y_offsets   = clone_slice_to_dynamic(sp.sys_y_offsets[:]),
 			}
 			if len(sp.staves) > 0 {

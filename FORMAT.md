@@ -120,7 +120,8 @@ Holds score-wide display preferences, barline styles, and full-score system/meas
 | `subtitle_style` | String | `"mono,11.5,center"` | Written if non-default | Typography spec for the page-1 subtitle. |
 | `composer_style` | String | `"mono,10.5,right"` | Written if non-default | Typography spec for the page-1 composer credit. |
 | `tempo_offsets` | String | `""` (all `0,0`) | Written if any measure non-zero | Whitespace-separated `<measure_idx>:<dx>,<dy>` 2D offsets in staff spaces for full-score tempo markings. |
-| `staff_gaps` | String | `""` (all `0`) | Written if any staff `>= 1` non-zero | Whitespace-separated `<flat_staff_idx>:<delta>` vertical gap deltas in staff spaces added to the default `5.5` staff-space gap above `<flat_staff_idx>` within each system. |
+| `staff_gaps` | String | `""` (all `0`) | Written if any staff `>= 1` non-zero | Whitespace-separated `<flat_staff_idx>:<delta>` global vertical gap deltas in staff spaces added to the default `5.5` staff-space gap above `<flat_staff_idx>` across all systems. |
+| `sys_staff_gaps` | String | `""` (all `0`) | Written if any `(system, staff >= 1)` non-zero | Whitespace-separated `<system_idx>.<flat_staff_idx>:<delta>` per-system vertical gap deltas in staff spaces added on top of `staff_gaps` for `<flat_staff_idx>` on `<system_idx>`. |
 | `sys_y_offsets` | String | `""` (all `0`) | Written if any system non-zero | Whitespace-separated `<system_idx>:<dy>` vertical position offsets in staff spaces (`+` shifts downward) for full-score systems. |
 
 #### View Modes (`[layout].view`)
@@ -190,7 +191,8 @@ Each `[[parts]]` entry defines one instrument or vocal part, ordered from top to
 | `label_offsets` | String | `""` (all `0,0`) | Written if any system non-zero | Whitespace-separated `<system_idx>:<dx>,<dy>` 2D offsets in staff spaces for full-score left-margin part labels. |
 | `label_style` | String | `"mono,8.5,right"` | Written if non-default | Typography spec for full-score left-margin part labels. |
 | `tempo_offsets` | String | `""` (all `0,0`) | Written if any measure non-zero | Whitespace-separated `<measure_idx>:<dx>,<dy>` 2D offsets in staff spaces for isolated-part tempo markings. |
-| `staff_gaps` | String | `""` (all `0`) | Written if any staff `>= 1` non-zero | Whitespace-separated `<staff_idx>:<delta>` vertical gap deltas in staff spaces between multi-staff staves in isolated-part view. |
+| `staff_gaps` | String | `""` (all `0`) | Written if any staff `>= 1` non-zero | Whitespace-separated `<staff_idx>:<delta>` global vertical gap deltas in staff spaces between multi-staff staves across all systems in isolated-part view. |
+| `sys_staff_gaps` | String | `""` (all `0`) | Written if any `(system, staff >= 1)` non-zero | Whitespace-separated `<system_idx>.<staff_idx>:<delta>` per-system vertical gap deltas in staff spaces added on top of `staff_gaps` in isolated-part view. |
 | `sys_y_offsets` | String | `""` (all `0`) | Written if any system non-zero | Whitespace-separated `<system_idx>:<dy>` vertical position offsets in staff spaces (`+` shifts downward) for isolated-part systems. |
 
 #### Sound Identifiers (`[[parts]].sound`)

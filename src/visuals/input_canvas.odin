@@ -231,6 +231,7 @@ handle_canvas_mouse_down :: proc(
 				}
 			}
 			drag.layout = score.begin_layout_drag(s, target)
+			drag.layout.sync_all = win.shift_held() || win.ctrl_held()
 			res.redraw = true
 		}
 	}
@@ -371,7 +372,15 @@ handle_editor_mouse_move :: proc(
 			}
 			layout := score.compute_score_layout(s, &fonts.music)
 			world := layer.screen_to_world(cam^, win_w, win_h, {f32(e.x), f32(e.y)})
-			if score.update_layout_drag(s, &layout, &fonts.music, &drag.layout, world) {
+			sync_mod := win.shift_held() || win.ctrl_held()
+			if score.update_layout_drag(
+				s,
+				&layout,
+				&fonts.music,
+				&drag.layout,
+				world,
+				sync_mod,
+			) {
 				res.redraw = true
 			}
 		}

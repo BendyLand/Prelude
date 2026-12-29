@@ -100,15 +100,16 @@ draw_playhead :: proc(
 	em_size := space * 4.0
 	disp_transposed := !s.concert_pitch
 	bar_x, bar_w := measure_x_and_w(layout, ph.measure_idx)
+	sys_h := system_height_at(layout, sys_idx)
 	top_y := sys.y - space * 1.4
-	bot_y := sys.y + layout.system_h + space * 1.4
+	bot_y := sys.y + sys_h + space * 1.4
 
 	layer.draw_rect(
 		l,
 		bar_x,
 		sys.y - space * 0.6,
 		bar_w,
-		layout.system_h + space * 1.2,
+		sys_h + space * 1.2,
 		{0.15, 0.76, 0.45, 0.06},
 	)
 

@@ -2,6 +2,7 @@ package visuals
 
 import "layer"
 import "score"
+import win "window"
 
 @(private)
 apply_popup_event_result :: proc(
@@ -285,6 +286,7 @@ apply_popup_event_result :: proc(
 		res.redraw = true
 	case .Apply:
 		layout := score.compute_score_layout(s, &fonts.music)
+		sync_mod := win.shift_held() || win.ctrl_held()
 		if score.apply_layout_target_value(
 			s,
 			&layout,
@@ -293,6 +295,7 @@ apply_popup_event_result :: proc(
 			pres.value,
 			pres.value_y,
 			&fonts.text,
+			sync_mod,
 		) {
 			res.score_dirty = true
 		}
@@ -302,7 +305,8 @@ apply_popup_event_result :: proc(
 		res.redraw = true
 	case .Reset:
 		layout := score.compute_score_layout(s, &fonts.music)
-		if score.reset_layout_target(s, &layout, drag.popup_target) {
+		sync_mod := win.shift_held() || win.ctrl_held()
+		if score.reset_layout_target(s, &layout, drag.popup_target, sync_mod) {
 			res.score_dirty = true
 		}
 		drag.popup_target = {}

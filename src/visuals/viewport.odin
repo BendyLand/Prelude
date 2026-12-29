@@ -217,7 +217,7 @@ refit_camera_for_view_switch :: proc(
 		best_dist := max(f32)
 		for sys_i in 0 ..< old_layout.system_count {
 			sys := old_layout.systems[sys_i]
-			sys_cy := sys.y + old_layout.system_h * 0.5
+			sys_cy := sys.y + score.system_height_at(old_layout, sys_i) * 0.5
 			dy := abs(center_world.y - sys_cy)
 			for m in sys.start_measure ..< sys.end_measure {
 				bx, bw := score.measure_x_and_w(old_layout, m)
@@ -250,7 +250,7 @@ refit_camera_for_view_switch :: proc(
 	}
 	if sb.has_v {
 		canvas_cy := (layer.TOOLBAR_H + (win_h - layer.STATUS_H)) * 0.5
-		sys_mid_y := sys.y + new_layout.system_h * 0.5
+		sys_mid_y := sys.y + score.system_height_at(new_layout, sys_idx) * 0.5
 		target_y := sys_mid_y - (canvas_cy - win_h * 0.5) / max(0.05, next_cam.zoom)
 		next_cam.pos.y = clamp(target_y, sb.v_lo, sb.v_hi)
 	}
@@ -308,7 +308,7 @@ follow_playhead_camera :: proc(
 		}
 		else {
 			sys_top_w := sys.y - layout.space * 2.5
-			sys_bot_w := sys.y + layout.system_h + layout.space * 2.5
+			sys_bot_w := sys.y + score.system_height_at(layout, sys_idx) + layout.space * 2.5
 			sys_top_s := (sys_top_w - cam.pos.y) * cam.zoom + win_h * 0.5
 			sys_bot_s := (sys_bot_w - cam.pos.y) * cam.zoom + win_h * 0.5
 			if sys_top_s < view_top || sys_bot_s > view_bot {

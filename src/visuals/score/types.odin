@@ -112,6 +112,8 @@ System_Layout :: struct {
 	music_x0:      f32,
 	staff_w:       f32,
 	measure_w:     f32,
+	system_h:      f32,
+	staff_y_off:   [MAX_STAVES]f32,
 }
 
 Score_Layout :: struct {
@@ -194,16 +196,44 @@ Layout_Target :: struct {
 	norm_y:      f32,
 }
 
-Layout_Drag :: struct {
-	active:        bool,
-	target:        Layout_Target,
-	cur_x:         f32,
-	cur_y:         f32,
+MAX_LAYOUT_SYNC_PEERS :: 128
+
+Layout_Note_Peer :: struct {
+	part_idx:      i16,
+	staff_idx:     i16,
+	voice_idx:     i16,
+	entry_idx:     i16,
 	orig_x_offset: f32,
-	orig_start_dx: f32,
-	orig_end_dx:   f32,
-	orig_dy:       f32,
-	moved:         bool,
+	min_x:         f32,
+	max_x:         f32,
+	bounds_ready:  bool,
+}
+
+Sys_Staff_Gap :: struct {
+	sys_idx:    i16,
+	flat_staff: i16,
+	gap:        f32,
+}
+
+Layout_Drag :: struct {
+	active:                 bool,
+	target:                 Layout_Target,
+	cur_x:                  f32,
+	cur_y:                  f32,
+	last_world_pos:         [2]f32,
+	sync_all:               bool,
+	orig_x_offset:          f32,
+	orig_start_dx:          f32,
+	orig_end_dx:            f32,
+	orig_dy:                f32,
+	orig_prev_page_eff_sum: f32,
+	orig_sys_gaps:          [MAX_SYSTEMS]f32,
+	orig_has_sys_gap:       [MAX_SYSTEMS]bool,
+	peers:                  [MAX_LAYOUT_SYNC_PEERS]Layout_Note_Peer,
+	peer_count:             int,
+	shared_min_x:           f32,
+	shared_max_x:           f32,
+	moved:                  bool,
 }
 
 Layout_Target_Metrics :: struct {
@@ -526,6 +556,7 @@ Part :: struct {
 	label_style:     theory.Text_Style,
 	tempo_offsets:   [dynamic][2]f32,
 	staff_gaps:      [dynamic]f32,
+	sys_staff_gaps:  [dynamic]Sys_Staff_Gap,
 	sys_y_offsets:   [dynamic]f32,
 }
 
@@ -551,6 +582,7 @@ Score :: struct {
 	sys_widths:      [dynamic]f32,
 	tempo_offsets:   [dynamic][2]f32,
 	staff_gaps:      [dynamic]f32,
+	sys_staff_gaps:  [dynamic]Sys_Staff_Gap,
 	sys_y_offsets:   [dynamic]f32,
 	concert_pitch:   bool,
 	view_mode:       View_Mode,

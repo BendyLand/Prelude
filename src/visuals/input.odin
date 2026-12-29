@@ -53,6 +53,22 @@ handle_editor_event_core :: proc(
 	case win.Event_Quit:
 		return {quit = true}
 	case win.Event_Redraw:
+		if drag.layout.active &&
+		   drag.layout.moved &&
+		   (tool.mode == .Layout || tool.mode == .Text) {
+			sync_mod := win.shift_held() || win.ctrl_held()
+			if sync_mod != drag.layout.sync_all {
+				layout := score.compute_score_layout(s, &fonts.music)
+				score.update_layout_drag(
+					s,
+					&layout,
+					&fonts.music,
+					&drag.layout,
+					drag.layout.last_world_pos,
+					sync_mod,
+				)
+			}
+		}
 		return {redraw = true}
 	case win.Event_Text_Input:
 		return {}

@@ -54,7 +54,7 @@ resolve_layout_target :: proc(
 	for sys_idx in 0 ..< layout.system_count {
 		sys := layout.systems[sys_idx]
 		if world_pos.y < sys.y - space * 12.0 ||
-		   world_pos.y > sys.y + layout.system_h + space * 12.0 {
+		   world_pos.y > sys.y + system_height_at(layout, sys_idx) + space * 12.0 {
 			continue
 		}
 		flat_s := 0
@@ -342,7 +342,7 @@ resolve_layout_target :: proc(
 	for sys_idx in 0 ..< layout.system_count {
 		sys := layout.systems[sys_idx]
 		if world_pos.y < sys.y - space * 7.5 ||
-		   world_pos.y > sys.y + layout.system_h + space * 10.5 {
+		   world_pos.y > sys.y + system_height_at(layout, sys_idx) + space * 10.5 {
 			continue
 		}
 		sys_right_x := sys.x + sys.staff_w
@@ -433,7 +433,7 @@ resolve_layout_target :: proc(
 	for sys_idx in 0 ..< layout.system_count {
 		sys := layout.systems[sys_idx]
 		if world_pos.y < sys.y - space * 8.5 ||
-		   world_pos.y > sys.y + layout.system_h + space * 8.5 {
+		   world_pos.y > sys.y + system_height_at(layout, sys_idx) + space * 8.5 {
 			continue
 		}
 		sys_right_x := sys.x + sys.staff_w
@@ -551,7 +551,7 @@ resolve_layout_target :: proc(
 	for sys_idx in 0 ..< layout.system_count {
 		sys := layout.systems[sys_idx]
 		if world_pos.y < sys.y - space * 15.0 ||
-		   world_pos.y > sys.y + layout.system_h + space * 13.0 {
+		   world_pos.y > sys.y + system_height_at(layout, sys_idx) + space * 13.0 {
 			continue
 		}
 		for m_idx in sys.start_measure ..< min(sys.end_measure, layout.total_measures) {
@@ -657,7 +657,8 @@ resolve_layout_target :: proc(
 	for sys_idx in 0 ..< layout.system_count {
 		sys := layout.systems[sys_idx]
 		bhy := barline_handle_y(sys.y, space)
-		if world_pos.y < bhy - space * 0.6 || world_pos.y > sys.y + layout.system_h + space * 1.0 {
+		if world_pos.y < bhy - space * 0.6 ||
+		   world_pos.y > sys.y + system_height_at(layout, sys_idx) + space * 1.0 {
 			continue
 		}
 		sys_right_x := sys.x + sys.staff_w

@@ -711,18 +711,26 @@ lookup_note_mark_layout_offset_mut :: proc(s: ^Score, target: Layout_Target) -> 
 	return nil, false
 }
 
-staff_y_in_system :: proc "contextless" (layout: ^Score_Layout, sys_idx, flat_staff: int) -> f32 {
-	base_y := layout.first_staff_y
-	if sys_idx >= 0 && sys_idx < layout.system_count {
-		base_y = layout.systems[sys_idx].y
+system_height_at :: proc "contextless" (layout: ^Score_Layout, sys_idx: int) -> f32 {
+	if sys_idx >= 0 && sys_idx < layout.system_count && layout.systems[sys_idx].system_h > 0.0 {
+		return layout.systems[sys_idx].system_h
 	}
+	return layout.system_h
+}
+
+staff_y_in_system :: proc "contextless" (layout: ^Score_Layout, sys_idx, flat_staff: int) -> f32 {
+	has_sys := sys_idx >= 0 && sys_idx < layout.system_count
+	base_y := has_sys ? layout.systems[sys_idx].y : layout.first_staff_y
 	if flat_staff <= 0 {
 		return base_y
 	}
+	use_sys_offs := has_sys && layout.systems[sys_idx].system_h > 0.0
 	if flat_staff < MAX_STAVES {
-		return base_y + layout.staff_y_off[flat_staff]
+		off := use_sys_offs ? layout.systems[sys_idx].staff_y_off[flat_staff] : layout.staff_y_off[flat_staff]
+		return base_y + off
 	}
-	last_off := layout.staff_y_off[MAX_STAVES - 1]
+	last_off :=
+		use_sys_offs ? layout.systems[sys_idx].staff_y_off[MAX_STAVES - 1] : layout.staff_y_off[MAX_STAVES - 1]
 	return base_y + last_off + f32(flat_staff - (MAX_STAVES - 1)) * layout.staff_step_y
 }
 
@@ -753,6 +761,98 @@ active_staff_gap_at :: proc(s: ^Score, flat_staff: int) -> f32 {
 		return gaps[flat_staff]
 	}
 	return 0.0
+}
+
+active_sys_staff_gaps_ptr :: proc(s: ^Score) -> ^[dynamic]Sys_Staff_Gap {
+	if p_idx, ok := isolated_part_index(s); ok {
+		return &s.parts[p_idx].sys_staff_gaps
+	}
+	return &s.sys_staff_gaps
+}
+
+active_sys_staff_gaps :: proc(s: ^Score) -> []Sys_Staff_Gap {
+	return active_sys_staff_gaps_ptr(s)[:]
+}
+
+active_sys_staff_gap_at :: proc(s: ^Score, sys_idx, flat_staff: int) -> (f32, bool) {
+	if sys_idx < 0 || sys_idx >= MAX_SYSTEMS || flat_staff <= 0 || flat_staff >= MAX_STAVES {
+		return 0.0, false
+	}
+	for entry in active_sys_staff_gaps(s) {
+		if int(entry.sys_idx) == sys_idx && int(entry.flat_staff) == flat_staff {
+			if has_f32_offset(entry.gap) {
+				return entry.gap, true
+			}
+			return 0.0, false
+		}
+	}
+	return 0.0, false
+}
+
+set_sys_staff_gap_in_list :: proc(
+	list: ^[dynamic]Sys_Staff_Gap,
+	sys_idx, flat_staff: int,
+	gap: f32,
+) {
+	if list == nil ||
+	   sys_idx < 0 ||
+	   sys_idx >= MAX_SYSTEMS ||
+	   flat_staff <= 0 ||
+	   flat_staff >= MAX_STAVES {
+		return
+	}
+	for i in 0 ..< len(list^) {
+		if int(list[i].sys_idx) == sys_idx && int(list[i].flat_staff) == flat_staff {
+			if has_f32_offset(gap) {
+				list[i].gap = gap
+			}
+			else {
+				ordered_remove(list, i)
+			}
+			return
+		}
+	}
+	if !has_f32_offset(gap) {
+		return
+	}
+	insert_at := len(list^)
+	for i in 0 ..< len(list^) {
+		cur_s := int(list[i].sys_idx)
+		cur_f := int(list[i].flat_staff)
+		if sys_idx < cur_s || (sys_idx == cur_s && flat_staff < cur_f) {
+			insert_at = i
+			break
+		}
+	}
+	inject_at(
+		list,
+		insert_at,
+		Sys_Staff_Gap{sys_idx = i16(sys_idx), flat_staff = i16(flat_staff), gap = gap},
+	)
+}
+
+set_active_sys_staff_gap_at :: proc(s: ^Score, sys_idx, flat_staff: int, gap: f32) {
+	set_sys_staff_gap_in_list(active_sys_staff_gaps_ptr(s), sys_idx, flat_staff, gap)
+}
+
+clear_active_sys_staff_gaps_for_staff :: proc(s: ^Score, flat_staff: int) -> bool {
+	list := active_sys_staff_gaps_ptr(s)
+	removed := false
+	for i := len(list^) - 1; i >= 0; i -= 1 {
+		if int(list[i].flat_staff) == flat_staff {
+			if has_f32_offset(list[i].gap) {
+				removed = true
+			}
+			ordered_remove(list, i)
+		}
+	}
+	return removed
+}
+
+effective_staff_gap_at :: proc(s: ^Score, sys_idx, flat_staff: int) -> f32 {
+	base := active_staff_gap_at(s, flat_staff)
+	sys_delta, _ := active_sys_staff_gap_at(s, sys_idx, flat_staff)
+	return base + sys_delta
 }
 
 active_sys_y_offsets_ptr :: proc(s: ^Score) -> ^[dynamic]f32 {

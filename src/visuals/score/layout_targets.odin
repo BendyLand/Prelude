@@ -163,20 +163,22 @@ compute_system_base_and_bounds_y :: proc(
 	}
 	page_y := f32(sys.page_idx) * layout.page_step_y
 	page_bottom := page_y + s.page.height_pt - s.page.margin_bottom
+	cur_sys_h := system_height_at(layout, sys_idx)
 	is_first_on_page := sys_idx == 0 || layout.systems[sys_idx - 1].page_idx != sys.page_idx
 	if is_first_on_page {
 		base_y = (sys.page_idx == 0) ? layout.first_staff_y : (page_y + s.page.margin_top)
 		min_sys_y = page_y + 8.0
 		max_sys_y = max(
 			sys.y,
-			page_y + s.page.height_pt - max(MIN_PAGE_MARGIN_PT, s.page.margin_bottom * 0.25) - layout.system_h,
+			page_y + s.page.height_pt - max(MIN_PAGE_MARGIN_PT, s.page.margin_bottom * 0.25) - cur_sys_h,
 		)
 	}
 	else {
 		prev_sys_y := layout.systems[sys_idx - 1].y
-		base_y = prev_sys_y + layout.system_step_y
-		min_sys_y = prev_sys_y + layout.system_h + MIN_SYSTEM_CLEARANCE_SPACES * space
-		max_sys_y = max(sys.y, max(min_sys_y, page_bottom - layout.system_h))
+		prev_sys_h := system_height_at(layout, sys_idx - 1)
+		base_y = prev_sys_y + prev_sys_h + space * 8.5
+		min_sys_y = prev_sys_y + prev_sys_h + MIN_SYSTEM_CLEARANCE_SPACES * space
+		max_sys_y = max(sys.y, max(min_sys_y, page_bottom - cur_sys_h))
 	}
 	return base_y, min_sys_y, max_sys_y, true
 }
@@ -237,7 +239,7 @@ compute_staff_position_target :: proc(
 		}
 	}
 	mult := f32(same_page_before + 1)
-	cur_raw_sp := active_staff_gap_at(s, flat_staff)
+	cur_raw_sp := effective_staff_gap_at(s, sys_idx, flat_staff)
 	cur_eff_sp :=
 		clamp(
 			DEFAULT_STAFF_GAP_SPACES + cur_raw_sp,
@@ -258,8 +260,8 @@ compute_staff_position_target :: proc(
 			y          = hy,
 			min_x      = hx,
 			max_x      = hx,
-			min_y      = hy + (min_delta_sp - cur_eff_sp) * space * mult,
-			max_y      = hy + (max_delta_sp - cur_eff_sp) * space * mult,
+			min_y      = hy + (min_delta_sp - cur_eff_sp) * space,
+			max_y      = hy + (max_delta_sp - cur_eff_sp) * space,
 			norm_y     = mult,
 		},
 		true
@@ -754,7 +756,7 @@ layout_target_metrics :: proc(
 		if !t_ok || target.flat_staff <= 0 {
 			return {}, false
 		}
-		cur_raw_sp := active_staff_gap_at(s, target.flat_staff)
+		cur_raw_sp := effective_staff_gap_at(s, target.sys_idx, target.flat_staff)
 		cur_eff_sp :=
 			clamp(
 				DEFAULT_STAFF_GAP_SPACES + cur_raw_sp,

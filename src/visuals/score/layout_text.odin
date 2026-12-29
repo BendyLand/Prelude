@@ -335,7 +335,7 @@ compute_part_label_geometry :: proc(
 		sys.page_x + 4.0,
 		sys.x + sys.staff_w - 4.0,
 		max(4.0, sys.y - space * 12.0),
-		sys.y + layout.system_h + space * 12.0,
+		sys.y + system_height_at(layout, sys_idx) + space * 12.0,
 	)
 }
 
@@ -528,7 +528,7 @@ compute_tempo_mark_geometry :: proc(
 		sys.page_x + 6.0,
 		sys.x + sys.staff_w + space * 2.0,
 		max(4.0, sys.y - space * 14.0),
-		sys.y + layout.system_h + space * 6.0,
+		sys.y + system_height_at(layout, sys_idx) + space * 6.0,
 	)
 }
 

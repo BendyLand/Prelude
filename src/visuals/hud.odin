@@ -142,7 +142,7 @@ draw_status_bar :: proc(
 	else if tool.mode == .Layout {
 		status_str = fmt.bprintf(
 			status_buf[:],
-			"Reposition [%s]  |  Drag notes/rests, staves, margins, barlines, or marks  |  Right/Dbl-Click Box: Value  |  Del: Reset  |  M: Exit",
+			"Reposition [%s]  |  Drag item (Shift/Ctrl: Align Beat / All Staves)  |  Right/Dbl-Click: Value  |  Del: Reset  |  M: Exit",
 			pitch_str,
 		)
 	}

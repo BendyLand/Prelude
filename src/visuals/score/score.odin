@@ -97,6 +97,7 @@ destroy_part :: proc(part: ^Part) {
 	delete(part.label_offsets)
 	delete(part.tempo_offsets)
 	delete(part.staff_gaps)
+	delete(part.sys_staff_gaps)
 	delete(part.sys_y_offsets)
 	part^ = {}
 }
@@ -120,6 +121,7 @@ destroy_score :: proc(s: ^Score) {
 	delete(s.sys_widths)
 	delete(s.tempo_offsets)
 	delete(s.staff_gaps)
+	delete(s.sys_staff_gaps)
 	delete(s.sys_y_offsets)
 }
 
@@ -659,7 +661,7 @@ remove_part :: proc(s: ^Score, part_idx: int) -> bool {
 	if len(s.parts) <= 1 || part_idx < 0 || part_idx >= len(s.parts) {
 		return false
 	}
-	if len(s.staff_gaps) > 0 {
+	if len(s.staff_gaps) > 0 || len(s.sys_staff_gaps) > 0 {
 		flat_start := 0
 		for i in 0 ..< part_idx {
 			flat_start += len(s.parts[i].staves)
@@ -672,6 +674,21 @@ remove_part :: proc(s: ^Score, part_idx: int) -> bool {
 		}
 		if len(s.staff_gaps) > 0 {
 			s.staff_gaps[0] = 0.0
+		}
+		for i := len(s.sys_staff_gaps) - 1; i >= 0; i -= 1 {
+			fs := int(s.sys_staff_gaps[i].flat_staff)
+			if fs >= flat_start && fs < flat_start + removed_staves {
+				ordered_remove(&s.sys_staff_gaps, i)
+			}
+			else if fs >= flat_start + removed_staves {
+				new_fs := fs - removed_staves
+				if new_fs <= 0 {
+					ordered_remove(&s.sys_staff_gaps, i)
+				}
+				else {
+					s.sys_staff_gaps[i].flat_staff = i16(new_fs)
+				}
+			}
 		}
 	}
 	destroy_part(&s.parts[part_idx])
@@ -703,7 +720,8 @@ move_part :: proc(s: ^Score, src_idx, dst_idx: int) -> bool {
 	part_first_flat: [MAX_PARTS]int
 	old_gaps: [MAX_STAVES]f32
 	has_gaps := len(s.staff_gaps) > 0
-	if has_gaps {
+	has_sys_gaps := len(s.sys_staff_gaps) > 0
+	if has_gaps || has_sys_gaps {
 		cur_flat := 0
 		for p_i in 0 ..< min(len(s.parts), MAX_PARTS) {
 			part_first_flat[p_i] = cur_flat
@@ -727,8 +745,14 @@ move_part :: proc(s: ^Score, src_idx, dst_idx: int) -> bool {
 		}
 	}
 	s.parts[dst_idx] = moved
-	if has_gaps {
-		clear(&s.staff_gaps)
+	if has_gaps || has_sys_gaps {
+		old_to_new_flat: [MAX_STAVES]int
+		for k in 0 ..< MAX_STAVES {
+			old_to_new_flat[k] = -1
+		}
+		if has_gaps {
+			clear(&s.staff_gaps)
+		}
 		new_flat := 0
 		for p_i in 0 ..< min(len(s.parts), MAX_PARTS) {
 			orig_p := p_i
@@ -744,12 +768,35 @@ move_part :: proc(s: ^Score, src_idx, dst_idx: int) -> bool {
 			old_base := part_first_flat[orig_p]
 			for st_i in 0 ..< len(s.parts[p_i].staves) {
 				old_f := old_base + st_i
-				g: f32 = (new_flat > 0 && old_f > 0 && old_f < MAX_STAVES) ? old_gaps[old_f] : 0.0
-				if has_f32_offset(g) {
-					ensure_zero_f32_slice_len(&s.staff_gaps, new_flat + 1)
-					s.staff_gaps[new_flat] = g
+				if old_f >= 0 && old_f < MAX_STAVES && new_flat < MAX_STAVES {
+					old_to_new_flat[old_f] = new_flat
+				}
+				if has_gaps {
+					g: f32 =
+						(new_flat > 0 && old_f > 0 && old_f < MAX_STAVES) ? old_gaps[old_f] : 0.0
+					if has_f32_offset(g) {
+						ensure_zero_f32_slice_len(&s.staff_gaps, new_flat + 1)
+						s.staff_gaps[new_flat] = g
+					}
 				}
 				new_flat += 1
+			}
+		}
+		if has_sys_gaps {
+			remapped := make([dynamic]Sys_Staff_Gap, 0, len(s.sys_staff_gaps))
+			defer delete(remapped)
+			for entry in s.sys_staff_gaps {
+				old_f := int(entry.flat_staff)
+				if old_f > 0 && old_f < MAX_STAVES {
+					nf := old_to_new_flat[old_f]
+					if nf > 0 && nf < MAX_STAVES && has_f32_offset(entry.gap) {
+						set_sys_staff_gap_in_list(&remapped, int(entry.sys_idx), nf, entry.gap)
+					}
+				}
+			}
+			clear(&s.sys_staff_gaps)
+			for entry in remapped {
+				append(&s.sys_staff_gaps, entry)
 			}
 		}
 	}

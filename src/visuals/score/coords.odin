@@ -215,7 +215,8 @@ locate_measure_at_world :: proc(
 		if world_pos.x < sys.music_x0 || world_pos.x > sys.x + sys.staff_w {
 			continue
 		}
-		if world_pos.y < sys.y - pad_y || world_pos.y > sys.y + layout.system_h + pad_y {
+		if world_pos.y < sys.y - pad_y ||
+		   world_pos.y > sys.y + system_height_at(layout, s_i) + pad_y {
 			continue
 		}
 		m_hit := -1

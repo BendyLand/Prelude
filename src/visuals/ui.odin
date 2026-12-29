@@ -59,6 +59,7 @@ draw_scene_with_layout :: proc(
 			hovered = score.resolve_layout_target(s, layout, &fonts.music, world_mouse, &fonts.text)
 		}
 		popup_target := drag.popup.active ? drag.popup_target : score.Layout_Target{}
+		sync_mod := win.shift_held() || win.ctrl_held()
 		score.draw_layout_overlay(
 			overlay,
 			s,
@@ -68,6 +69,7 @@ draw_scene_with_layout :: proc(
 			hovered,
 			popup_target,
 			&fonts.text,
+			sync_mod,
 		)
 	}
 	else if !wiz_open && tool.mode == .Text {

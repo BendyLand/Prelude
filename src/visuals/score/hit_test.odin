@@ -123,7 +123,7 @@ select_measures_in_rect :: proc(
 			x = sys.music_x0,
 			y = sys.y - pad_above,
 			w = max(0.0, (sys.x + sys.staff_w) - sys.music_x0),
-			h = layout.system_h + pad_above + pad_below,
+			h = system_height_at(layout, sys_idx) + pad_above + pad_below,
 		}
 		if !layer.rects_overlap(world_r, sys_rect) {
 			continue
@@ -1068,7 +1068,7 @@ resolve_erase_target :: proc(
 	for sys_idx in 0 ..< layout.system_count {
 		sys := layout.systems[sys_idx]
 		if world_pos.y < sys.y - space * 5.5 ||
-		   world_pos.y > sys.y + layout.system_h + space * 5.5 {
+		   world_pos.y > sys.y + system_height_at(layout, sys_idx) + space * 5.5 {
 			continue
 		}
 		flat_s := 0
@@ -1513,7 +1513,7 @@ resolve_articulation_target :: proc(
 	for sys_idx in 0 ..< layout.system_count {
 		sys := layout.systems[sys_idx]
 		if world_pos.y < sys.y - space * 5.5 ||
-		   world_pos.y > sys.y + layout.system_h + space * 5.5 {
+		   world_pos.y > sys.y + system_height_at(layout, sys_idx) + space * 5.5 {
 			continue
 		}
 		flat_s := 0

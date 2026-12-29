@@ -463,6 +463,81 @@ parse_indexed_f32_offsets :: proc(raw: string, out: ^[dynamic]f32, min_idx, max_
 }
 
 @(private = "file")
+has_any_sys_staff_gaps :: proc(gaps: []Sys_Staff_Gap, staff_limit: int) -> bool {
+	hi := min(staff_limit, MAX_STAVES)
+	for entry in gaps {
+		sys_i := int(entry.sys_idx)
+		st_i := int(entry.flat_staff)
+		if sys_i >= 0 && sys_i < MAX_SYSTEMS && st_i >= 1 && st_i < hi && has_f32_offset(entry.gap) {
+			return true
+		}
+	}
+	return false
+}
+
+@(private = "file")
+write_sys_staff_gaps :: proc(
+	b: ^strings.Builder,
+	key: string,
+	gaps: []Sys_Staff_Gap,
+	staff_limit: int,
+) {
+	if !has_any_sys_staff_gaps(gaps, staff_limit) {
+		return
+	}
+	hi := min(staff_limit, MAX_STAVES)
+	strings.write_string(b, key)
+	strings.write_string(b, " = \"")
+	first := true
+	for entry in gaps {
+		sys_i := int(entry.sys_idx)
+		st_i := int(entry.flat_staff)
+		if sys_i < 0 || sys_i >= MAX_SYSTEMS || st_i < 1 || st_i >= hi || !has_f32_offset(entry.gap) {
+			continue
+		}
+		if !first {
+			strings.write_byte(b, ' ')
+		}
+		first = false
+		fmt.sbprintf(b, "%d.%d:", sys_i, st_i)
+		write_compact_offset_val(b, entry.gap)
+	}
+	strings.write_string(b, "\"\n")
+}
+
+@(private = "file")
+parse_sys_staff_gaps :: proc(raw: string, out: ^[dynamic]Sys_Staff_Gap) {
+	if len(raw) == 0 {
+		return
+	}
+	tokens := strings.fields(raw)
+	defer delete(tokens)
+	for tok in tokens {
+		colon := strings.index_byte(tok, ':')
+		if colon <= 0 || colon + 1 >= len(tok) {
+			continue
+		}
+		lhs := tok[:colon]
+		dot := strings.index_byte(lhs, '.')
+		if dot <= 0 || dot + 1 >= len(lhs) {
+			continue
+		}
+		sys_i, ok_sys := strconv.parse_int(lhs[:dot])
+		st_i, ok_st := strconv.parse_int(lhs[dot + 1:])
+		v, ok_v := strconv.parse_f32(strings.trim_space(tok[colon + 1:]))
+		if !ok_sys || !ok_st || !ok_v {
+			continue
+		}
+		if sys_i < 0 || sys_i >= MAX_SYSTEMS || st_i < 1 || st_i >= MAX_STAVES {
+			continue
+		}
+		if has_f32_offset(v) {
+			set_sys_staff_gap_in_list(out, sys_i, st_i, v)
+		}
+	}
+}
+
+@(private = "file")
 has_layout_overrides :: proc(
 	breaks: []Measure_Break,
 	measure_weights: []f32,
@@ -677,6 +752,7 @@ save :: proc(s: ^Score, path: string) -> bool {
 		all_staves += len(part.staves)
 	}
 	has_staff_gaps := has_any_f32_offsets(s.staff_gaps[:], 1, min(all_staves, MAX_STAVES))
+	has_sys_staff_gaps := has_any_sys_staff_gaps(s.sys_staff_gaps[:], all_staves)
 	has_sys_y_offs := has_any_f32_offsets(s.sys_y_offsets[:], 0, MAX_SYSTEMS)
 	if has_breaks ||
 	   has_start_barline ||
@@ -693,6 +769,7 @@ save :: proc(s: ^Score, path: string) -> bool {
 	   has_comp_style ||
 	   has_tempo_offs ||
 	   has_staff_gaps ||
+	   has_sys_staff_gaps ||
 	   has_sys_y_offs {
 		strings.write_string(&b, "\n[layout]\n")
 		if has_view_mode {
@@ -715,6 +792,7 @@ save :: proc(s: ^Score, path: string) -> bool {
 			1,
 			min(all_staves, MAX_STAVES),
 		)
+		write_sys_staff_gaps(&b, "sys_staff_gaps", s.sys_staff_gaps[:], all_staves)
 		write_indexed_f32_offsets(&b, "sys_y_offsets", s.sys_y_offsets[:], 0, MAX_SYSTEMS)
 		if has_start_barline {
 			fmt.sbprintfln(
@@ -813,6 +891,7 @@ save :: proc(s: ^Score, path: string) -> bool {
 			1,
 			min(len(part.staves), MAX_STAVES),
 		)
+		write_sys_staff_gaps(&b, "sys_staff_gaps", part.sys_staff_gaps[:], len(part.staves))
 		write_indexed_f32_offsets(&b, "sys_y_offsets", part.sys_y_offsets[:], 0, MAX_SYSTEMS)
 		for &staff in part.staves {
 			strings.write_string(&b, "\n[[parts.staves]]\n")
@@ -1006,6 +1085,7 @@ load_toml_bytes :: proc(data: []u8, path: string) -> (s: Score, ok: bool) {
 				1,
 				MAX_STAVES,
 			)
+			parse_sys_staff_gaps(toml.get_or(p_tbl, "sys_staff_gaps", ""), &part.sys_staff_gaps)
 			parse_indexed_f32_offsets(
 				toml.get_or(p_tbl, "sys_y_offsets", ""),
 				&part.sys_y_offsets,
@@ -1183,6 +1263,7 @@ load_toml_bytes :: proc(data: []u8, path: string) -> (s: Score, ok: bool) {
 			1,
 			MAX_STAVES,
 		)
+		parse_sys_staff_gaps(toml.get_or(layout_tbl, "sys_staff_gaps", ""), &s.sys_staff_gaps)
 		parse_indexed_f32_offsets(
 			toml.get_or(layout_tbl, "sys_y_offsets", ""),
 			&s.sys_y_offsets,
