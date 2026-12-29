@@ -2,6 +2,7 @@ package score
 
 import "../layer"
 import "../theory"
+import "core:math"
 
 measure_u_to_x :: proc(notes_x0, usable_w, space, u: f32) -> f32 {
 	left_pad := min(space * 1.8, usable_w * 0.20)
@@ -263,4 +264,49 @@ locate_measure_at_world :: proc(
 		return best_sys, best_p, best_st, best_flat, best_m, best_y, true
 	}
 	return -1, 0, 0, 0, 0, 0.0, false
+}
+
+compute_ribbon_arch_and_peak :: proc(
+	x0, y0, x1, y1: f32,
+	default_above: bool,
+	default_arch_h: f32,
+	arch_offset_sp: f32,
+	space, min_arch_pt, max_arch_pt: f32,
+) -> (
+	eff_above: bool,
+	eff_arch_h: f32,
+	peak_x, peak_y: f32,
+	down_nx, down_ny: f32,
+	min_delta_pt, max_delta_pt: f32,
+) {
+	dx := x1 - x0
+	dy := y1 - y0
+	span := math.sqrt_f32(dx * dx + dy * dy)
+	if span <= 0.001 {
+		down_nx = 0.0
+		down_ny = 1.0
+	}
+	else {
+		down_nx = -dy / span
+		down_ny = dx / span
+	}
+	default_signed := default_above ? (-default_arch_h) : default_arch_h
+	signed_pt := clamp(default_signed + arch_offset_sp * space, -max_arch_pt, max_arch_pt)
+	if signed_pt <= 0.0 {
+		eff_above = true
+		eff_arch_h = max(min_arch_pt, -signed_pt)
+	}
+	else {
+		eff_above = false
+		eff_arch_h = max(min_arch_pt, signed_pt)
+	}
+	out_nx := eff_above ? (-down_nx) : down_nx
+	out_ny := eff_above ? (-down_ny) : down_ny
+	mid_x := (x0 + x1) * 0.5
+	mid_y := (y0 + y1) * 0.5
+	peak_x = mid_x + out_nx * eff_arch_h
+	peak_y = mid_y + out_ny * eff_arch_h
+	min_delta_pt = -max_arch_pt - default_signed
+	max_delta_pt = max_arch_pt - default_signed
+	return
 }

@@ -162,26 +162,6 @@ toggle_measure_break :: proc(s: ^Score, m_idx: int, target: Measure_Break) -> bo
 	return true
 }
 
-set_measure_barline :: proc(s: ^Score, m_idx: int, style: theory.Barline_Style) -> bool {
-	if m_idx == -1 {
-		if s.start_barline == style {
-			return false
-		}
-		s.start_barline = style
-		return true
-	}
-	total := measure_count(s)
-	if m_idx < 0 || m_idx >= total {
-		return false
-	}
-	if barline_style_at(s, m_idx) == style {
-		return false
-	}
-	ensure_barlines_len(s, total)
-	s.barlines[m_idx] = style
-	return true
-}
-
 apply_selection_barline :: proc(s: ^Score, sel: Selection, style: theory.Barline_Style) -> bool {
 	if !sel.active {
 		return false

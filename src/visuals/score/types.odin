@@ -13,6 +13,9 @@ MAX_VOICE_ENTRIES :: 128
 MAX_BEAM_SEGMENTS :: 256
 MAX_MEASURE_DIVISIONS :: 128
 MAX_HISTORY_STEPS :: 128
+MIDI_EXPORT_TPQ :: 480
+MIDI_EXPORT_WHOLE_TICKS :: MIDI_EXPORT_TPQ * 4
+MIDI_QUANT_DEN :: 32
 
 DEFAULT_STAFF_GAP_SPACES :: f32(5.5)
 MIN_STAFF_GAP_SPACES :: f32(1.5)
@@ -95,6 +98,12 @@ Text_Edit_Kind :: enum {
 	Part_Label,
 	Staff_Text,
 	Page_Text,
+}
+
+Score_Format :: enum {
+	TOML,
+	MusicXML,
+	MIDI,
 }
 
 // ---------------------------------------------------------------------------
@@ -390,6 +399,59 @@ Erase_Target :: struct {
 	staff_step:   int,
 }
 
+Zip_Entry_Meta :: struct {
+	name:         string,
+	method:       u16,
+	comp_size:    u32,
+	uncomp_size:  u32,
+	local_offset: u32,
+}
+
+Raw_Midi_Note :: struct {
+	start_tick: i64,
+	end_tick:   i64,
+	pitch:      u8,
+	velocity:   u8,
+	channel:    u8,
+}
+
+Midi_Tempo_Evt :: struct {
+	tick: i64,
+	bpm:  f32,
+}
+
+Midi_Key_Sig_Evt :: struct {
+	tick:   i64,
+	fifths: i8,
+}
+
+Midi_Note_Stream :: struct {
+	name:    string,
+	channel: u8,
+	program: int,
+	notes:   [dynamic]Raw_Midi_Note,
+}
+
+Midi_Scheduled_Note :: struct {
+	start_tick: i64,
+	end_tick:   i64,
+	pitch:      u8,
+	velocity:   u8,
+}
+
+Midi_Track_Event :: struct {
+	tick:  i64,
+	is_on: bool,
+	b0:    u8,
+	b1:    u8,
+	b2:    u8,
+}
+
+Last_Voice_Entry :: struct {
+	valid:     bool,
+	entry_idx: int,
+}
+
 // ---------------------------------------------------------------------------
 // Theory & document model structs (strictly bottom-up)
 // ---------------------------------------------------------------------------
@@ -511,6 +573,72 @@ Staff_Measure_Frame :: struct {
 	c_to_written: int,
 	written_key:  i8,
 	cap:          theory.Rational,
+}
+
+Midi_Time_Sig_Evt :: struct {
+	tick: i64,
+	ts:   theory.Rational,
+}
+
+Midi_Bar_Span :: struct {
+	start_tick: i64,
+	end_tick:   i64,
+	meta:       theory.Measure_Meta,
+	cap_units:  int, // capacity in 1/32 whole-note units
+}
+
+Quant_Slice :: struct {
+	u_start:   int,
+	u_end:     int,
+	pitch:     theory.Pitch,
+	velocity:  u8,
+	tie_start: bool,
+	tie_end:   bool,
+}
+
+Quant_Grace :: struct {
+	u_beat: int,
+	pitch:  theory.Pitch,
+	order:  i64,
+}
+
+Quant_Chord :: struct {
+	u_start:  int,
+	u_end:    int,
+	velocity: u8,
+	notes:    [dynamic]theory.Note,
+}
+
+Midi_Pending_Tie :: struct {
+	active:          bool,
+	pitch:           theory.Pitch,
+	start_tick:      i64,
+	end_tick:        i64,
+	abs_start_whole: f64,
+	abs_end_whole:   f64,
+	artic:           theory.Articulation_Kind,
+}
+
+MXML_Part_Spec :: struct {
+	id:        string,
+	name:      string,
+	sound:     theory.Sound_Kind,
+	transpose: theory.Transposition,
+	measures:  [dynamic]u32,
+}
+
+Open_Wedge :: struct {
+	active: bool,
+	kind:   theory.Dynamic_Kind,
+	m_idx:  int,
+	beat:   theory.Rational,
+}
+
+Open_Slur :: struct {
+	active: bool,
+	kind:   theory.Phrase_Kind,
+	m_idx:  int,
+	beat:   theory.Rational,
 }
 
 Staff_Measure :: struct {

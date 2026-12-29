@@ -1,7 +1,6 @@
 package score
 
 import "../layer"
-import "../theory"
 
 page_margin_bounds_pt :: proc(s: ^Score, layout: ^Score_Layout, kind: Layout_Target_Kind) -> (
 	cur_pt, def_pt, min_pt, max_pt: f32,
