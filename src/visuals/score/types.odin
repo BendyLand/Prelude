@@ -453,6 +453,7 @@ Note_Target :: struct {
 	entry_idx:        int,
 	match_note_idx:   int,
 	cx:               f32,
+	note_cx:          f32,
 	top_center_y:     f32,
 	staff_step:       int,
 	clef:             theory.Clef,

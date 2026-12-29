@@ -3958,3 +3958,249 @@ test_all_sample_scores_musicxml_and_midi_conversion :: proc(t: ^testing.T) {
 		}
 	}
 }
+
+@(test)
+test_chord_seconds_displacement_and_accidental_staggering :: proc(t: ^testing.T) {
+	space: f32 = 6.0
+	cx: f32 = 120.0
+	top_y: f32 = 100.0
+
+	// 1. Stem-up second (Bb4 + C#5 with stem_up override = true, matching beamed 16th in bugs.md)
+	{
+		e := theory.Entry{duration = {1, 16}}
+		defer delete(e.notes)
+		append(
+			&e.notes,
+			theory.Note{pitch = {step = .B, octave = 4, alter = -1}},
+			theory.Note{pitch = {step = .C, octave = 5, alter = 1}},
+		)
+		bar_acc := theory.bar_accidentals_init(0)
+		cl := layer.compute_entry_chord_layout(
+			nil,
+			&e,
+			.Treble,
+			&bar_acc,
+			cx,
+			top_y,
+			space,
+			0,
+			0,
+			true,
+			true, // beamed stem-up
+		)
+		testing.expect(t, cl.stem_up && cl.note_count == 2, "Expected stem-up 2-note chord layout")
+		n_low := cl.notes[0] // Bb4 (lower)
+		n_high := cl.notes[1] // C#5 (upper)
+		testing.expect(
+			t,
+			!n_low.shifted &&
+			n_high.shifted &&
+			abs(n_low.head_x - cl.base_head_x) < 0.001 &&
+			abs(n_high.head_x - (cl.base_head_x + cl.head_w - cl.stem_thick)) < 0.001 &&
+			abs(n_high.head_x - cl.stem_x) < 0.001,
+			"Stem-up second must keep lower note left of stem and shift upper note right by (head_w - stem_thick)",
+		)
+	}
+
+	// 2. Stem-down second (Bb4 + C#5 quarter note, natural stem-down, plus accidental clearance & staggering)
+	{
+		e := theory.Entry{duration = {1, 4}}
+		defer delete(e.notes)
+		append(
+			&e.notes,
+			theory.Note{pitch = {step = .B, octave = 4, alter = -1}},
+			theory.Note{pitch = {step = .C, octave = 5, alter = 1}},
+		)
+		bar_acc := theory.bar_accidentals_init(0)
+		cl := layer.compute_entry_chord_layout(nil, &e, .Treble, &bar_acc, cx, top_y, space)
+		testing.expect(t, !cl.stem_up && cl.note_count == 2, "Bb4 + C#5 standalone must be stem-down")
+		n_low := cl.notes[0] // Bb4 (lower)
+		n_high := cl.notes[1] // C#5 (upper)
+		testing.expect(
+			t,
+			n_low.shifted &&
+			!n_high.shifted &&
+			abs(n_high.head_x - cl.stem_x) < 0.001 &&
+			abs((n_low.head_x + cl.head_w) - (cl.stem_x + cl.stem_thick)) < 0.001,
+			"Stem-down second must keep upper note right of stem and shift lower note left by (head_w - stem_thick)",
+		)
+		testing.expect(
+			t,
+			n_low.shows_acc &&
+			n_high.shows_acc &&
+			(n_high.acc_base_x + n_high.acc_w) <= n_low.head_x - space * 0.24 &&
+			(n_low.acc_base_x + n_low.acc_w) <= n_high.acc_base_x - space * 0.19,
+			"Stem-down second accidentals must clear the left-shifted notehead AND stagger horizontally without overlap",
+		)
+	}
+
+	// 3. Close-interval accidental staggering without notehead shift (G#4 + C♮5 in key of 1# / after C#5)
+	{
+		e := theory.Entry{duration = {1, 16}}
+		defer delete(e.notes)
+		append(
+			&e.notes,
+			theory.Note{pitch = {step = .G, octave = 4, alter = 1}},
+			theory.Note{pitch = {step = .C, octave = 5, alter = 0}},
+		)
+		// Key of D major (2 sharps: F#, C#) so C5 requires a natural sign and G#4 requires a sharp sign
+		bar_acc := theory.bar_accidentals_init(2)
+		cl := layer.compute_entry_chord_layout(nil, &e, .Treble, &bar_acc, cx, top_y, space)
+		n_gsharp := cl.notes[0]
+		n_cnat := cl.notes[1]
+		testing.expect(
+			t,
+			!n_gsharp.shifted &&
+			!n_cnat.shifted &&
+			n_gsharp.shows_acc &&
+			n_cnat.shows_acc &&
+			(n_gsharp.acc_base_x + n_gsharp.acc_w) <= n_cnat.acc_base_x - space * 0.19,
+			"G#4 + C natural 5 accidentals must stagger horizontally so they do not clip vertically",
+		)
+	}
+
+	// 4. 3-note cluster alternating walk (C4 + D4 + E4 stem-up -> L, R, L) & wide octave alignment (F#4 + F#5)
+	{
+		cluster := theory.Entry{duration = {1, 4}}
+		defer delete(cluster.notes)
+		append(
+			&cluster.notes,
+			theory.Note{pitch = {step = .C, octave = 4}},
+			theory.Note{pitch = {step = .D, octave = 4}},
+			theory.Note{pitch = {step = .E, octave = 4}},
+		)
+		cl3 := layer.compute_entry_chord_layout(nil, &cluster, .Treble, nil, cx, top_y, space)
+		testing.expect(
+			t,
+			cl3.stem_up &&
+			!cl3.notes[0].shifted &&
+			cl3.notes[1].shifted &&
+			!cl3.notes[2].shifted,
+			"Stem-up 3-note second cluster C4+D4+E4 must alternate Left, Right, Left",
+		)
+
+		oct_e := theory.Entry{duration = {1, 4}}
+		defer delete(oct_e.notes)
+		append(
+			&oct_e.notes,
+			theory.Note{pitch = {step = .F, octave = 4, alter = 1}},
+			theory.Note{pitch = {step = .F, octave = 5, alter = 1}},
+		)
+		bar_acc := theory.bar_accidentals_init(0)
+		cl_oct := layer.compute_entry_chord_layout(
+			nil,
+			&oct_e,
+			.Treble,
+			&bar_acc,
+			cx,
+			top_y,
+			space,
+		)
+		testing.expect(
+			t,
+			abs(cl_oct.notes[0].acc_base_x - cl_oct.notes[1].acc_base_x) < 0.001,
+			"Non-overlapping octave accidentals F#4 + F#5 must share the primary accidental column",
+		)
+	}
+
+	// 5. Full score render & eraser hit-testing on the exact bugs.md measure:
+	//    beamed stem-up Bb4+C#5 16th + G#4+C5 16th + D4 8th, followed by tied stem-down Bb4+C#5 quarter & 16th
+	{
+		s := score.make_demo()
+		defer score.destroy(&s)
+		v := theory.Voice{}
+
+		e0 := theory.Entry{duration = {1, 16}} // Beamed with D4 -> forces group stem-up!
+		append(
+			&e0.notes,
+			theory.Note{pitch = {step = .B, octave = 4, alter = -1}},
+			theory.Note{pitch = {step = .C, octave = 5, alter = 1}},
+		)
+		e1 := theory.Entry{duration = {1, 16}}
+		append(
+			&e1.notes,
+			theory.Note{pitch = {step = .G, octave = 4, alter = 1}},
+			theory.Note{pitch = {step = .C, octave = 5, alter = 0}},
+		)
+		e2 := theory.Entry{duration = {1, 8}}
+		append(&e2.notes, theory.Note{pitch = {step = .C, octave = 4, alter = 0}})
+
+		e3 := theory.Entry{duration = {1, 4}} // Stem-down tied quarter
+		append(
+			&e3.notes,
+			theory.Note{pitch = {step = .B, octave = 4, alter = -1}, tie_start = true},
+			theory.Note{pitch = {step = .C, octave = 5, alter = 1}, tie_start = true},
+		)
+		e4 := theory.Entry{duration = {1, 16}} // Stem-down tied 16th
+		append(
+			&e4.notes,
+			theory.Note{pitch = {step = .B, octave = 4, alter = -1}, tie_end = true},
+			theory.Note{pitch = {step = .C, octave = 5, alter = 1}, tie_end = true},
+		)
+		append(&v.entries, e0, e1, e2, e3, e4)
+		theory.inject_remainder_rests(&v.entries, len(v.entries), {7, 16})
+		append(&s.parts[0].staves[0].measures[0].voices, v)
+
+		font_bytes, font_err := os.read_entire_file("Bravura.otf", context.allocator)
+		testing.expect(t, font_err == nil, "Bravura.otf should be readable")
+		defer delete(font_bytes)
+		fonts := layer.Fonts{}
+		fonts.music.font_bytes = font_bytes
+
+		layout := score.compute_score_layout(&s, &fonts.music)
+		cmds: [dynamic]layer.Pdf_Cmd
+		defer delete(cmds)
+		pdf_layer := layer.Layer{space = .World, visible = true, pdf_cmds = &cmds}
+		score.draw_score(&pdf_layer, &s, &layout, &fonts)
+
+		// Collect rendered black notehead glyphs and verify e0 (stem-up) vs e3 (stem-down) displacement
+		heads: [dynamic]layer.Pdf_Glyph
+		defer delete(heads)
+		for cmd in cmds {
+			if g, is_g := cmd.(layer.Pdf_Glyph); is_g && g.cp == theory.SMUFL_NOTEHEAD_BLACK {
+				append(&heads, g)
+			}
+		}
+		// e0 (2 heads), e1 (2 heads), e2 (1 head), e3 (2 heads), e4 (2 heads) = 9 black noteheads
+		testing.expect(t, len(heads) == 9, "Expected 9 rendered black noteheads in test measure")
+		if len(heads) == 9 {
+			// e0 (beamed stem-up): heads[0] is Bb4 (left), heads[1] is C#5 (shifted right)
+			testing.expect(
+				t,
+				heads[1].origin_x > heads[0].origin_x + layout.space * 0.8,
+				"Beamed stem-up Bb4+C#5 must render C#5 shifted right of Bb4",
+			)
+			// e3 (standalone stem-down): heads[5] is Bb4 (shifted left), heads[6] is C#5 (right)
+			testing.expect(
+				t,
+				heads[5].origin_x < heads[6].origin_x - layout.space * 0.8,
+				"Tied stem-down Bb4+C#5 must render Bb4 shifted left of C#5",
+			)
+
+			// Verify eraser hit-test distinguishes the left-shifted Bb4 and right C#5 on e3
+			hw_est := layout.space * 1.18
+			hit_low := score.resolve_erase_target(
+				&s,
+				&layout,
+				&fonts.music,
+				{heads[5].origin_x + hw_est * 0.5, heads[5].origin_y},
+			)
+			hit_high := score.resolve_erase_target(
+				&s,
+				&layout,
+				&fonts.music,
+				{heads[6].origin_x + hw_est * 0.5, heads[6].origin_y},
+			)
+			testing.expect(
+				t,
+				hit_low.valid &&
+				hit_low.entry_idx == 3 &&
+				hit_low.note_idx == 0 &&
+				hit_high.valid &&
+				hit_high.entry_idx == 3 &&
+				hit_high.note_idx == 1,
+				"Hit-testing must lock onto displaced left and right noteheads accurately",
+			)
+		}
+	}
+}

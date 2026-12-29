@@ -463,6 +463,46 @@ draw_articulation :: proc(
 	}
 }
 
+@(private = "file")
+draw_chord_ledger_lines :: proc(
+	l: ^Layer,
+	cl: ^Entry_Chord_Layout,
+	top_center_y, space, line_thick: f32,
+	color: [4]f32,
+	is_grace: bool,
+) {
+	ext := is_grace ? (space * 0.25) : (space * 0.375)
+	ledger_thick := is_grace ? line_thick : (line_thick * 1.15)
+	for st := -2; st >= cl.min_step; st -= 2 {
+		lx := max(f32)
+		rx := -max(f32)
+		for i in 0 ..< cl.note_count {
+			if cl.notes[i].staff_step <= st {
+				lx = min(lx, cl.notes[i].head_x)
+				rx = max(rx, cl.notes[i].head_x + cl.head_w)
+			}
+		}
+		if rx > lx {
+			ly := top_center_y + f32(st) * (space * 0.5) - ledger_thick * 0.5
+			draw_rect(l, lx - ext, ly, (rx - lx) + ext * 2.0, ledger_thick, color)
+		}
+	}
+	for st := 10; st <= cl.max_step; st += 2 {
+		lx := max(f32)
+		rx := -max(f32)
+		for i in 0 ..< cl.note_count {
+			if cl.notes[i].staff_step >= st {
+				lx = min(lx, cl.notes[i].head_x)
+				rx = max(rx, cl.notes[i].head_x + cl.head_w)
+			}
+		}
+		if rx > lx {
+			ly := top_center_y + f32(st) * (space * 0.5) - ledger_thick * 0.5
+			draw_rect(l, lx - ext, ly, (rx - lx) + ext * 2.0, ledger_thick, color)
+		}
+	}
+}
+
 draw_entry :: proc(
 	l: ^Layer,
 	atlas: ^Glyph_Atlas,
@@ -487,65 +527,47 @@ draw_entry :: proc(
 		}
 		return
 	}
-	scale := entry_scale(entry.is_grace)
-	eff_space := space * scale
-	eff_em := em_size * scale
-	min_step := max(int)
-	max_step := min(int)
-	for note in entry.notes {
-		disp_p := theory.transpose_pitch(note.pitch, diatonic_delta, chromatic_delta)
-		st := theory.pitch_to_staff_step(disp_p, clef)
-		if st < min_step {min_step = st}
-		if st > max_step {max_step = st}
-	}
-	head_cp := theory.notehead_glyph(kind)
-	head_w := glyph_advance(atlas, head_cp, eff_em)
-	head_x := cx - head_w * 0.5
-	stem_up, stem_x, stem_top, stem_bot, stem_thick := stem_geometry(
-		min_step,
-		max_step,
-		head_x,
-		head_w,
-		top_center_y,
-		space,
-		entry.is_grace,
-	)
-	draw_ledger_lines(
-		l,
+	cl := compute_entry_chord_layout(
+		atlas,
+		entry,
+		clef,
+		bar_acc,
 		cx,
 		top_center_y,
-		min_step,
-		max_step,
-		head_w,
 		space,
-		line_thick,
-		color,
-		entry.is_grace,
+		diatonic_delta,
+		chromatic_delta,
+		beamed,
+		beam_stem_up,
 	)
-	for note in entry.notes {
-		disp_note := note
-		disp_note.pitch = theory.transpose_pitch(note.pitch, diatonic_delta, chromatic_delta)
-		st := theory.pitch_to_staff_step(disp_note.pitch, clef)
-		cy := top_center_y + f32(st) * (space * 0.5)
-		draw_glyph(l, atlas, head_cp, head_x, cy, eff_em, color)
-		if theory.should_draw_accidental(bar_acc, disp_note) {
-			acc_cp := theory.accidental_glyph(disp_note.pitch.alter)
-			acc_w := glyph_advance(atlas, acc_cp, eff_em)
+	draw_chord_ledger_lines(l, &cl, top_center_y, space, line_thick, color, entry.is_grace)
+	for i in 0 ..< cl.note_count {
+		note := entry.notes[i]
+		np := cl.notes[i]
+		draw_glyph(l, atlas, cl.head_cp, np.head_x, np.cy, cl.eff_em, color)
+		if np.shows_acc {
 			draw_glyph(
 				l,
 				atlas,
-				acc_cp,
-				head_x - acc_w - eff_space * 0.25 + note.acc_offset.x * space,
-				cy + note.acc_offset.y * space,
-				eff_em,
+				np.acc_cp,
+				np.acc_base_x + note.acc_offset.x * space,
+				np.cy + note.acc_offset.y * space,
+				cl.eff_em,
 				color,
 			)
 		}
 		if dots > 0 {
-			dot_y := (st % 2 == 0) ? cy - space * 0.5 : cy
 			for d in 0 ..< dots {
-				dot_x := head_x + head_w + eff_space * (0.35 + f32(d) * 0.55)
-				draw_glyph(l, atlas, theory.SMUFL_AUGMENTATION_DOT, dot_x, dot_y, eff_em, color)
+				dot_x := cl.max_head_r + cl.eff_space * (0.35 + f32(d) * 0.55)
+				draw_glyph(
+					l,
+					atlas,
+					theory.SMUFL_AUGMENTATION_DOT,
+					dot_x,
+					np.dot_y,
+					cl.eff_em,
+					color,
+				)
 			}
 		}
 	}
@@ -563,26 +585,32 @@ draw_entry :: proc(
 			}
 		}
 		else {
-			draw_rect(l, stem_x, stem_top, stem_thick, stem_bot - stem_top, color)
-			if flag_cp, has_flag := theory.flag_glyph(kind, stem_up); has_flag {
-				tip_y := stem_up ? stem_top : stem_bot
-				draw_glyph(l, atlas, flag_cp, stem_x, tip_y, eff_em, color)
+			draw_rect(
+				l,
+				cl.stem_x,
+				cl.stem_top,
+				cl.stem_thick,
+				cl.stem_bot - cl.stem_top,
+				color,
+			)
+			if flag_cp, has_flag := theory.flag_glyph(kind, cl.stem_up); has_flag {
+				tip_y := cl.stem_up ? cl.stem_top : cl.stem_bot
+				draw_glyph(l, atlas, flag_cp, cl.stem_x, tip_y, cl.eff_em, color)
 			}
 		}
 	}
 	if entry.articulation != .None {
-		eff_stem_up := beamed ? beam_stem_up : stem_up
 		draw_articulation(
 			l,
 			atlas,
 			entry.articulation,
-			min_step,
-			max_step,
-			eff_stem_up,
+			cl.min_step,
+			cl.max_step,
+			cl.stem_up,
 			cx,
 			top_center_y,
 			space,
-			eff_em,
+			cl.eff_em,
 			color,
 			entry.artic_offset,
 		)

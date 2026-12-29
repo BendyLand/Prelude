@@ -554,14 +554,22 @@ hit_test_layout_box :: proc(
 							for e_idx in 0 ..< n {
 								entry := &voice.entries[e_idx]
 								cx := spans[e_idx].cx
-								for note, n_idx in entry.notes {
-									disp_note := note
-									disp_note.pitch = theory.transpose_pitch(
-										note.pitch,
-										mf.d_to_written,
-										mf.c_to_written,
-									)
-									if !theory.should_draw_accidental(&bar_acc, disp_note) {
+								bs := beam_stems[e_idx]
+								cl := layer.compute_entry_chord_layout(
+									atlas,
+									entry,
+									staff.clef,
+									&bar_acc,
+									cx,
+									top_center_y,
+									space,
+									mf.d_to_written,
+									mf.c_to_written,
+									bs.beamed,
+									bs.stem_up,
+								)
+								for n_idx in 0 ..< cl.note_count {
+									if !cl.notes[n_idx].shows_acc {
 										continue
 									}
 									ag := compute_note_accidental_geometry(
@@ -577,6 +585,7 @@ hit_test_layout_box :: proc(
 										mf.c_to_written,
 										mf.bar_x,
 										mf.bar_w,
+										&cl,
 									)
 									if ag.visible {
 										dx := abs(world_pos.x - ag.handle_x)

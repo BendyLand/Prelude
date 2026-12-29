@@ -760,6 +760,8 @@ collect_voice_measure_tie_arcs :: proc(
 	has_next_bar_spans := false
 	next_mf: Staff_Measure_Frame
 	next_spans: [MAX_VOICE_ENTRIES]Entry_Span
+	next_beam_stems: [MAX_VOICE_ENTRIES]Entry_Beam_Stem
+	next_beam_segs: [MAX_BEAM_SEGMENTS]Beam_Segment
 	next_span_n := 0
 
 	arc_cnt := 0
@@ -783,39 +785,23 @@ collect_voice_measure_tie_arcs :: proc(
 		cx := spans[e_idx].cx
 		e_scale := layer.entry_scale(entry.is_grace)
 		eff_sp := space * e_scale
-		eff_em := em_size * e_scale
-		kind, dots := theory.classify_duration(entry.duration)
-		head_w := max(
-			eff_sp * 1.1,
-			layer.glyph_advance(atlas, theory.notehead_glyph(kind), eff_em),
+		_, dots := theory.classify_duration(entry.duration)
+		cl := layer.compute_entry_chord_layout(
+			atlas,
+			entry,
+			staff.clef,
+			nil,
+			cx,
+			top_center_y,
+			space,
+			mf.d_to_written,
+			mf.c_to_written,
+			beam_stems[e_idx].beamed,
+			beam_stems[e_idx].stem_up,
 		)
+		head_w := max(eff_sp * 1.1, cl.head_w)
 		dot_extra := dots > 0 ? (layer.augmentation_dots_span(dots, eff_sp) * 0.45) : 0.0
-
-		min_step := max(int)
-		max_step := min(int)
-		for note in entry.notes {
-			wp := theory.transpose_pitch(note.pitch, mf.d_to_written, mf.c_to_written)
-			st := theory.pitch_to_staff_step(wp, staff.clef)
-			min_step = min(min_step, st)
-			max_step = max(max_step, st)
-		}
-		eff_stem_up := entry.is_grace ? true : ((max_step - 4) > (4 - min_step))
-		if kind != .Whole {
-			if beam_stems[e_idx].beamed {
-				eff_stem_up = beam_stems[e_idx].stem_up
-			}
-			else {
-				eff_stem_up, _, _, _, _ = layer.stem_geometry(
-					min_step,
-					max_step,
-					0.0,
-					head_w,
-					top_center_y,
-					space,
-					entry.is_grace,
-				)
-			}
-		}
+		eff_stem_up := cl.stem_up
 
 		skip_g := !entry.is_grace
 		next_m, next_e, next_entry, has_next := next_voice_entry_coords(
@@ -837,31 +823,44 @@ collect_voice_measure_tie_arcs :: proc(
 			wp := theory.transpose_pitch(note.pitch, mf.d_to_written, mf.c_to_written)
 			st := theory.pitch_to_staff_step(wp, staff.clef)
 			cy := top_center_y + f32(st) * half_space
+			note_cx := n_idx < cl.note_count ? cl.notes[n_idx].note_cx : cx
 			default_above := note_cnt == 1 ? (!eff_stem_up) : (n_idx * 2 >= note_cnt)
 
 			if note.tie_start && arc_cnt < len(out_arcs) {
 				matched_next := false
+				matched_next_n_idx := 0
 				if has_next && len(next_entry.notes) > 0 {
-					for nn in next_entry.notes {
+					for nn, nn_i in next_entry.notes {
 						if nn.pitch == note.pitch && nn.tie_end {
 							matched_next = true
+							matched_next_n_idx = nn_i
 							break
 						}
 					}
 				}
-				x0 := cx + head_w * 0.38 + dot_extra
+				x0 := note_cx + head_w * 0.38 + dot_extra
 				x1 := x0 + space * 2.0
 				if matched_next && next_m < sys.end_measure {
 					next_cx := x1
 					next_hw := head_w
 					if next_m == m_idx && next_e < span_n {
-						next_cx = spans[next_e].cx
-						nk, _ := theory.classify_duration(entries[next_e].duration)
-						n_scale := layer.entry_scale(entries[next_e].is_grace)
-						next_hw = max(
-							space * n_scale * 1.1,
-							layer.glyph_advance(atlas, theory.notehead_glyph(nk), em_size * n_scale),
+						ncl := layer.compute_entry_chord_layout(
+							atlas,
+							&entries[next_e],
+							staff.clef,
+							nil,
+							spans[next_e].cx,
+							top_center_y,
+							space,
+							mf.d_to_written,
+							mf.c_to_written,
+							beam_stems[next_e].beamed,
+							beam_stems[next_e].stem_up,
 						)
+						next_cx =
+							matched_next_n_idx < ncl.note_count ? ncl.notes[matched_next_n_idx].note_cx : spans[next_e].cx
+						n_scale := layer.entry_scale(entries[next_e].is_grace)
+						next_hw = max(space * n_scale * 1.1, ncl.head_w)
 					}
 					else if next_m == m_idx + 1 && next_m < len(staff.measures) {
 						if !has_next_bar_spans {
@@ -875,8 +874,9 @@ collect_voice_measure_tie_arcs :: proc(
 								next_m,
 							)
 							if v_idx < len(staff.measures[next_m].voices) {
+								next_entries := staff.measures[next_m].voices[v_idx].entries[:]
 								next_span_n = compute_voice_entry_spans(
-									staff.measures[next_m].voices[v_idx].entries[:],
+									next_entries,
 									next_mf.notes_x0,
 									next_mf.usable_w,
 									space,
@@ -888,26 +888,45 @@ collect_voice_measure_tie_arcs :: proc(
 									atlas,
 									next_spans[:],
 								)
+								compute_voice_beams(
+									next_entries[:next_span_n],
+									next_spans[:next_span_n],
+									staff.measures[next_m].meta.time_sig,
+									staff.clef,
+									top_center_y,
+									space,
+									next_mf.d_to_written,
+									next_mf.c_to_written,
+									atlas,
+									next_beam_stems[:next_span_n],
+									next_beam_segs[:],
+								)
 							}
 							has_next_bar_spans = true
 						}
 						if next_e < next_span_n {
-							next_cx = next_spans[next_e].cx
-							nk, _ := theory.classify_duration(next_entry.duration)
-							n_scale := layer.entry_scale(next_entry.is_grace)
-							next_hw = max(
-								space * n_scale * 1.1,
-								layer.glyph_advance(
-									atlas,
-									theory.notehead_glyph(nk),
-									em_size * n_scale,
-								),
+							ncl := layer.compute_entry_chord_layout(
+								atlas,
+								next_entry,
+								staff.clef,
+								nil,
+								next_spans[next_e].cx,
+								top_center_y,
+								space,
+								next_mf.d_to_written,
+								next_mf.c_to_written,
+								next_beam_stems[next_e].beamed,
+								next_beam_stems[next_e].stem_up,
 							)
+							next_cx =
+								matched_next_n_idx < ncl.note_count ? ncl.notes[matched_next_n_idx].note_cx : next_spans[next_e].cx
+							n_scale := layer.entry_scale(next_entry.is_grace)
+							next_hw = max(space * n_scale * 1.1, ncl.head_w)
 						}
 					}
 					x1 = next_cx - next_hw * 0.38
 					if x1 <= x0 + space * 0.55 {
-						x0 = cx + head_w * 0.18
+						x0 = note_cx + head_w * 0.18
 						x1 = max(x0 + space * 0.65, next_cx - next_hw * 0.18)
 					}
 				}
@@ -970,7 +989,7 @@ collect_voice_measure_tie_arcs :: proc(
 				}
 				// Draw incoming tie stub only if the tie originated on the previous system (or has no predecessor)
 				if !matched_prev || prev_m < sys.start_measure {
-					x1 := cx - head_w * 0.38
+					x1 := note_cx - head_w * 0.38
 					x0 :=
 						(matched_prev && prev_m < sys.start_measure) ? min(x1 - space * 1.4, mf.notes_x0 - space * 0.30) : (x1 - space * 1.8)
 					owner_m := matched_prev ? prev_m : m_idx
@@ -1037,6 +1056,7 @@ compute_note_accidental_geometry :: proc(
 	cx, top_center_y, space: f32,
 	d_to_written, c_to_written: int,
 	bar_x, bar_w: f32,
+	cl_override: ^layer.Entry_Chord_Layout = nil,
 ) -> Text_Element_Geometry {
 	if !shows_acc || entry == nil || note_idx < 0 || note_idx >= len(entry.notes) {
 		return {}
@@ -1046,13 +1066,33 @@ compute_note_accidental_geometry :: proc(
 	e_scale := layer.entry_scale(entry.is_grace)
 	eff_space := space * e_scale
 	em_size := eff_space * 4.0
-	kind, _ := theory.classify_duration(entry.duration)
-	head_w := layer.glyph_advance(atlas, theory.notehead_glyph(kind), em_size)
-	head_x := cx - head_w * 0.5
 	acc_cp := theory.accidental_glyph(disp_p.alter)
 	acc_w := max(eff_space * 0.72, layer.glyph_advance(atlas, acc_cp, em_size))
 	st := theory.pitch_to_staff_step(disp_p, clef)
-	base_x := head_x - acc_w - eff_space * 0.25
+
+	base_x: f32
+	if cl_override != nil &&
+	   note_idx < cl_override.note_count &&
+	   cl_override.notes[note_idx].shows_acc {
+		base_x = cl_override.notes[note_idx].acc_base_x
+	}
+	else {
+		local_cl := layer.compute_entry_chord_layout(
+			atlas,
+			entry,
+			clef,
+			nil,
+			cx,
+			top_center_y,
+			space,
+			d_to_written,
+			c_to_written,
+		)
+		raw_aw := layer.glyph_advance(atlas, acc_cp, em_size)
+		eff_aw :=
+			raw_aw > 0.0 ? raw_aw : (abs(disp_p.alter) >= 2 ? eff_space * 1.42 : eff_space * 0.92)
+		base_x = local_cl.min_head_x - eff_aw - eff_space * 0.25
+	}
 	base_y := top_center_y + f32(st) * (space * 0.5)
 	off := note.acc_offset
 	draw_x := base_x + off.x * space
@@ -1262,6 +1302,21 @@ compute_note_mark_layout_geometry :: proc(
 		return {}
 	}
 	cx := spans[target.entry_idx].cx
+	beam_stems: [MAX_VOICE_ENTRIES]Entry_Beam_Stem
+	beam_segs: [MAX_BEAM_SEGMENTS]Beam_Segment
+	compute_voice_beams(
+		voice.entries[:span_n],
+		spans[:span_n],
+		sm.meta.time_sig,
+		staff.clef,
+		top_center_y,
+		space,
+		mf.d_to_written,
+		mf.c_to_written,
+		atlas,
+		beam_stems[:span_n],
+		beam_segs[:],
+	)
 	if target.kind == .Accidental {
 		if target.note_idx < 0 || target.note_idx >= len(entry_ptr.notes) {
 			return {}
@@ -1273,15 +1328,22 @@ compute_note_mark_layout_geometry :: proc(
 			mf.d_to_written,
 			mf.c_to_written,
 		)
-		shows_acc := false
-		for n_i in 0 ..= target.note_idx {
-			dn := entry_ptr.notes[n_i]
-			dn.pitch = theory.transpose_pitch(dn.pitch, mf.d_to_written, mf.c_to_written)
-			drawn := theory.should_draw_accidental(&bar_acc, dn)
-			if n_i == target.note_idx {
-				shows_acc = drawn
-			}
-		}
+		bs := beam_stems[target.entry_idx]
+		cl := layer.compute_entry_chord_layout(
+			atlas,
+			entry_ptr,
+			staff.clef,
+			&bar_acc,
+			cx,
+			top_center_y,
+			space,
+			mf.d_to_written,
+			mf.c_to_written,
+			bs.beamed,
+			bs.stem_up,
+		)
+		shows_acc :=
+			target.note_idx < cl.note_count ? cl.notes[target.note_idx].shows_acc : false
 		return compute_note_accidental_geometry(
 			atlas,
 			entry_ptr,
@@ -1295,24 +1357,10 @@ compute_note_mark_layout_geometry :: proc(
 			mf.c_to_written,
 			mf.bar_x,
 			mf.bar_w,
+			&cl,
 		)
 	}
 	if target.kind == .Articulation_Mark {
-		beam_stems: [MAX_VOICE_ENTRIES]Entry_Beam_Stem
-		beam_segs: [MAX_BEAM_SEGMENTS]Beam_Segment
-		compute_voice_beams(
-			voice.entries[:span_n],
-			spans[:span_n],
-			sm.meta.time_sig,
-			staff.clef,
-			top_center_y,
-			space,
-			mf.d_to_written,
-			mf.c_to_written,
-			atlas,
-			beam_stems[:span_n],
-			beam_segs[:],
-		)
 		return compute_entry_articulation_geometry(
 			atlas,
 			entry_ptr,

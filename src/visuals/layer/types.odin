@@ -32,6 +32,7 @@ PAGE_GAP_PT :: f32(28.0)
 
 CURVE_RIBBON_STEPS :: 20
 TEXT_BUF_MAX :: 128
+MAX_CHORD_LAYOUT_NOTES :: 32
 
 DIGIT_GLYPHS := [11][5]u8 {
 	{0b111, 0b101, 0b101, 0b101, 0b111}, // 0
@@ -170,4 +171,41 @@ Renderer :: struct {
 	atlas_loc:   i32,
 	layers:      [MAX_LAYERS]Layer,
 	layer_count: int,
+}
+
+Chord_Note_Placement :: struct {
+	staff_step: int,
+	alter:      i8,
+	head_x:     f32,
+	note_cx:    f32,
+	cy:         f32,
+	dot_y:      f32,
+	shifted:    bool,
+	shows_acc:  bool,
+	acc_cp:     rune,
+	acc_w:      f32,
+	acc_base_x: f32,
+}
+
+Entry_Chord_Layout :: struct {
+	note_count:  int,
+	dots:        int,
+	scale:       f32,
+	eff_space:   f32,
+	eff_em:      f32,
+	head_cp:     rune,
+	head_w:      f32,
+	base_head_x: f32,
+	shift_dx:    f32,
+	min_step:    int,
+	max_step:    int,
+	min_head_x:  f32,
+	max_head_r:  f32,
+	min_acc_x:   f32,
+	stem_up:     bool,
+	stem_x:      f32,
+	stem_top:    f32,
+	stem_bot:    f32,
+	stem_thick:  f32,
+	notes:       [MAX_CHORD_LAYOUT_NOTES]Chord_Note_Placement,
 }

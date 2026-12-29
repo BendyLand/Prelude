@@ -170,6 +170,25 @@ draw_playhead :: proc(
 						atlas,
 						spans[:],
 					)
+					beam_groups: [MAX_VOICE_ENTRIES]int
+					beam_beamed: [MAX_VOICE_ENTRIES]bool
+					beam_up: [MAX_VOICE_ENTRIES]bool
+					if span_n > 0 {
+						theory.compute_entry_beam_groups(
+							voice.entries[:span_n],
+							cap,
+							beam_groups[:span_n],
+						)
+						compute_beam_group_stem_dirs(
+							voice.entries[:span_n],
+							beam_groups[:span_n],
+							staff.clef,
+							d_to_written,
+							c_to_written,
+							beam_beamed[:span_n],
+							beam_up[:span_n],
+						)
+					}
 					cur_off := theory.Rational{0, 1}
 					for e_idx in 0 ..< span_n {
 						entry := &voice.entries[e_idx]
@@ -199,26 +218,27 @@ draw_playhead :: proc(
 						if len(entry.notes) > 0 && ph.beat_frac >= f0 && ph.beat_frac < f1 {
 							cx := spans[e_idx].cx
 							e_scale := layer.entry_scale(entry.is_grace)
-							kind, _ := theory.classify_duration(entry.duration)
-							head_w := layer.glyph_advance(
+							cl := layer.compute_entry_chord_layout(
 								atlas,
-								theory.notehead_glyph(kind),
-								em_size * e_scale,
+								entry,
+								staff.clef,
+								nil,
+								cx,
+								top_center_y,
+								space,
+								d_to_written,
+								c_to_written,
+								beam_beamed[e_idx],
+								beam_up[e_idx],
 							)
-							pad_x := head_w * 0.72
+							pad_x := cl.head_w * 0.72
 							pad_y := space * 0.72 * e_scale
-							for note in entry.notes {
-								wp := theory.transpose_pitch(
-									note.pitch,
-									d_to_written,
-									c_to_written,
-								)
-								step := theory.pitch_to_staff_step(wp, staff.clef)
-								cy := top_center_y + f32(step) * half_space
+							for n_i in 0 ..< cl.note_count {
+								np := cl.notes[n_i]
 								layer.draw_rect(
 									l,
-									cx - pad_x,
-									cy - pad_y,
+									np.note_cx - pad_x,
+									np.cy - pad_y,
 									pad_x * 2.0,
 									pad_y * 2.0,
 									note_glow,
@@ -308,10 +328,11 @@ draw_note_cursor :: proc(
 		cy := target.top_center_y + f32(target.staff_step) * half_space
 		head_cp := theory.notehead_glyph(preview_kind)
 		head_w := layer.glyph_advance(atlas, head_cp, eff_em)
+		sel_cx := target.match_note_idx >= 0 ? target.note_cx : target.cx
 		pad_x := max(eff_space * 0.48, head_w * 0.35)
 		pad_y := eff_space * 0.68
 		box := layer.Rect {
-			x = target.cx - head_w * 0.5 - pad_x,
+			x = sel_cx - head_w * 0.5 - pad_x,
 			y = cy - pad_y,
 			w = head_w + pad_x * 2.0,
 			h = pad_y * 2.0,
@@ -376,7 +397,7 @@ draw_note_cursor :: proc(
 		pad_x := max(eff_space * 0.48, head_w * 0.35)
 		pad_y := eff_space * 0.68
 		box := layer.Rect {
-			x = target.cx - head_w * 0.5 - pad_x,
+			x = target.note_cx - head_w * 0.5 - pad_x,
 			y = cy - pad_y,
 			w = head_w + pad_x * 2.0,
 			h = pad_y * 2.0,
@@ -521,15 +542,52 @@ draw_selected_note_overlay :: proc(
 	}
 
 	cx := spans[sn.entry_idx].cx
-	e_scale := layer.entry_scale(entry_ptr.is_grace)
-	eff_space := space * e_scale
-	eff_em := em_size * e_scale
+	beam_groups: [MAX_VOICE_ENTRIES]int
+	beam_beamed: [MAX_VOICE_ENTRIES]bool
+	beam_up: [MAX_VOICE_ENTRIES]bool
+	theory.compute_entry_beam_groups(voice.entries[:span_n], mf.cap, beam_groups[:span_n])
+	compute_beam_group_stem_dirs(
+		voice.entries[:span_n],
+		beam_groups[:span_n],
+		staff.clef,
+		d_to_w,
+		c_to_w,
+		beam_beamed[:span_n],
+		beam_up[:span_n],
+	)
+	bar_acc := theory.accidental_state_before(
+		written_key,
+		voice.entries[:],
+		sn.entry_idx,
+		d_to_w,
+		c_to_w,
+	)
+	cl := layer.compute_entry_chord_layout(
+		atlas,
+		entry_ptr,
+		staff.clef,
+		&bar_acc,
+		cx,
+		top_center_y,
+		space,
+		d_to_w,
+		c_to_w,
+		beam_beamed[sn.entry_idx],
+		beam_up[sn.entry_idx],
+	)
+	e_scale := cl.scale
+	eff_space := cl.eff_space
+	eff_em := cl.eff_em
 	wp := theory.transpose_pitch(note_ptr.pitch, d_to_w, c_to_w)
 	st := theory.pitch_to_staff_step(wp, staff.clef)
 	cy := top_center_y + f32(st) * (space * 0.5)
-	kind, _ := theory.classify_duration(entry_ptr.duration)
-	head_cp := theory.notehead_glyph(kind)
-	head_w := layer.glyph_advance(atlas, head_cp, eff_em)
+	head_cp := cl.head_cp
+	head_w := cl.head_w
+	note_cx := sn.note_idx < cl.note_count ? cl.notes[sn.note_idx].note_cx : cx
+	head_x := sn.note_idx < cl.note_count ? cl.notes[sn.note_idx].head_x : (cx - head_w * 0.5)
+	shows_acc := sn.note_idx < cl.note_count ? cl.notes[sn.note_idx].shows_acc : false
+	acc_base_x :=
+		sn.note_idx < cl.note_count ? cl.notes[sn.note_idx].acc_base_x : (head_x - eff_space)
 
 	if entry_ptr.is_grace && entry_ptr.grace_anchor != .None {
 		if anc_idx, has_anc := find_grace_anchor_target_entry(voice.entries[:], sn.entry_idx);
@@ -565,36 +623,26 @@ draw_selected_note_overlay :: proc(
 	}
 
 	// Subtle vertical beat lane highlight
-	lane_w := max(eff_space * 2.0, head_w + eff_space * 1.1)
+	lane_w := max(eff_space * 2.0, (cl.max_head_r - cl.min_head_x) + eff_space * 1.1)
 	layer.draw_rect(
 		l,
-		cx - lane_w * 0.5,
+		(cl.min_head_x + cl.max_head_r) * 0.5 - lane_w * 0.5,
 		staff_y - space * 0.6,
 		lane_w,
 		layout.staff_h + space * 1.2,
 		{0.16, 0.54, 0.98, 0.08},
 	)
 
-	// Highlight box around the selected notehead (and accidental if displayed)
-	bar_acc := theory.accidental_state_before(
-		written_key,
-		voice.entries[:],
-		sn.entry_idx,
-		d_to_w,
-		c_to_w,
-	)
-	oct := clamp(int(wp.octave), 0, len(bar_acc.active) - 1)
-	shows_acc := !note_ptr.tie_end && wp.alter != bar_acc.active[oct][wp.step]
+	// Highlight box around the selected notehead (and staggered accidental if displayed)
 	left_pad := eff_space * 0.52
 	if shows_acc && abs(note_ptr.acc_offset.y) < 1.0 {
-		acc_cp := theory.accidental_glyph(wp.alter)
-		acc_w := layer.glyph_advance(atlas, acc_cp, eff_em)
-		left_pad += max(0.0, acc_w + eff_space * 0.25 - note_ptr.acc_offset.x * space)
+		acc_draw_x := acc_base_x + note_ptr.acc_offset.x * space
+		left_pad += max(0.0, head_x - acc_draw_x)
 	}
 	right_pad := eff_space * 0.52
 	pad_y := eff_space * 0.74
 	box := layer.Rect {
-		x = cx - head_w * 0.5 - left_pad,
+		x = head_x - left_pad,
 		y = cy - pad_y,
 		w = head_w + left_pad + right_pad,
 		h = pad_y * 2.0,
@@ -604,16 +652,14 @@ draw_selected_note_overlay :: proc(
 
 	// Tint selected notehead (and accidental) so chord selection is unmistakable
 	sel_ink := [4]f32{0.08, 0.44, 0.92, 0.95}
-	head_x := cx - head_w * 0.5
 	layer.draw_glyph(l, atlas, head_cp, head_x, cy, eff_em, sel_ink)
 	if shows_acc {
 		acc_cp := theory.accidental_glyph(wp.alter)
-		acc_w := layer.glyph_advance(atlas, acc_cp, eff_em)
 		layer.draw_glyph(
 			l,
 			atlas,
 			acc_cp,
-			head_x - acc_w - eff_space * 0.25 + note_ptr.acc_offset.x * space,
+			acc_base_x + note_ptr.acc_offset.x * space,
 			cy + note_ptr.acc_offset.y * space,
 			eff_em,
 			sel_ink,
@@ -625,10 +671,10 @@ draw_selected_note_overlay :: proc(
 	up_y := box.y - space * 0.52
 	dn_y := box.y + box.h + space * 0.30
 	th := max(0.8, space * 0.15)
-	layer.draw_rect(l, cx - space * 0.12, up_y, space * 0.24, th, chev_col)
-	layer.draw_rect(l, cx - space * 0.28, up_y + th, space * 0.56, th, chev_col)
-	layer.draw_rect(l, cx - space * 0.28, dn_y, space * 0.56, th, chev_col)
-	layer.draw_rect(l, cx - space * 0.12, dn_y + th, space * 0.24, th, chev_col)
+	layer.draw_rect(l, note_cx - space * 0.12, up_y, space * 0.24, th, chev_col)
+	layer.draw_rect(l, note_cx - space * 0.28, up_y + th, space * 0.56, th, chev_col)
+	layer.draw_rect(l, note_cx - space * 0.28, dn_y, space * 0.56, th, chev_col)
+	layer.draw_rect(l, note_cx - space * 0.12, dn_y + th, space * 0.24, th, chev_col)
 }
 
 draw_erase_cursor :: proc(

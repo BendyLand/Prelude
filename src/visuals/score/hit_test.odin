@@ -266,32 +266,41 @@ resolve_grace_note_target :: proc(
 	// 1. Direct lock-on to an already-placed grace notehead or grace chord column
 	hit_grace_idx := -1
 	locked_note_idx := -1
+	locked_note_cx: f32 = 0.0
 	best_dist_sq := max(f32)
 	for e_idx in 0 ..< span_n {
 		if !entries[e_idx].is_grace || len(entries[e_idx].notes) == 0 {
 			continue
 		}
 		ecx := spans[e_idx].cx
-		dx := abs(world_pos.x - ecx)
 		nlim := grace_neighbor_limit(spans, span_n, e_idx)
-		ekind, _ := theory.classify_duration(entries[e_idx].duration)
-		head_w := layer.glyph_advance(atlas, theory.notehead_glyph(ekind), g_em)
-		note_rx := min(max(space * 0.44, head_w * 0.62), nlim)
-		if dx > note_rx {
-			continue
-		}
-		for note, n_idx in entries[e_idx].notes {
-			wp := theory.transpose_pitch(note.pitch, d_to_written, c_to_written)
-			nst := theory.pitch_to_staff_step(wp, staff.clef)
-			ncy := top_center_y + f32(nst) * half_space
-			dy := abs(world_pos.y - ncy)
+		cl := layer.compute_entry_chord_layout(
+			atlas,
+			&entries[e_idx],
+			staff.clef,
+			nil,
+			ecx,
+			top_center_y,
+			space,
+			d_to_written,
+			c_to_written,
+		)
+		note_rx := min(max(space * 0.44, cl.head_w * 0.62), nlim)
+		for n_idx in 0 ..< cl.note_count {
+			np := cl.notes[n_idx]
+			dx := abs(world_pos.x - np.note_cx)
+			if dx > note_rx {
+				continue
+			}
+			dy := abs(world_pos.y - np.cy)
 			if dy <= space * 0.48 {
 				dist_sq := dx * dx + dy * dy
 				if dist_sq < best_dist_sq {
 					best_dist_sq = dist_sq
 					hit_grace_idx = e_idx
 					locked_note_idx = n_idx
-					staff_step = nst
+					locked_note_cx = np.note_cx
+					staff_step = np.staff_step
 				}
 			}
 		}
@@ -392,6 +401,7 @@ resolve_grace_note_target :: proc(
 		target.kind = .Existing_Entry
 		target.entry_idx = hit_grace_idx
 		target.cx = spans[hit_grace_idx].cx
+		target.note_cx = locked_note_idx >= 0 ? locked_note_cx : spans[hit_grace_idx].cx
 		target.effective_dur = entries[hit_grace_idx].duration
 		target.grace_anchor = entries[hit_grace_idx].grace_anchor
 		target.grace_beat = entries[hit_grace_idx].grace_beat
@@ -754,10 +764,26 @@ resolve_note_target :: proc(
 	hit_idx := -1
 	hit_cx: f32 = 0.0
 	locked_note_idx := -1
+	locked_note_cx: f32 = 0.0
 	locked_note_step := staff_step
 
-	// 1. Tight 2D lock-on around already-placed regular noteheads: smaller horizontal grab radius,
-	//    but decisive vertical lock across the notehead body so it highlights without coaxing.
+	beam_groups: [MAX_VOICE_ENTRIES]int
+	beam_beamed: [MAX_VOICE_ENTRIES]bool
+	beam_up: [MAX_VOICE_ENTRIES]bool
+	if span_n > 0 {
+		theory.compute_entry_beam_groups(entries[:span_n], cap, beam_groups[:span_n])
+		compute_beam_group_stem_dirs(
+			entries[:span_n],
+			beam_groups[:span_n],
+			staff.clef,
+			d_to_written,
+			c_to_written,
+			beam_beamed[:span_n],
+			beam_up[:span_n],
+		)
+	}
+
+	// 1. Tight 2D lock-on around already-placed regular noteheads (accounting for displaced seconds):
 	if !is_rest {
 		best_note_dist_sq := max(f32)
 		note_ry := space * 0.54
@@ -766,19 +792,28 @@ resolve_note_target :: proc(
 				continue
 			}
 			ecx := spans[e_idx].cx
-			dx := abs(world_pos.x - ecx)
 			nlim := entry_neighbor_limit(spans[:], span_n, e_idx, last_reg_idx, has_room, append_cx)
-			ekind, _ := theory.classify_duration(entries[e_idx].duration)
-			head_w := layer.glyph_advance(atlas, theory.notehead_glyph(ekind), em_size)
-			note_rx := min(max(space * 0.56, head_w * 0.52), nlim)
-			if dx > note_rx {
-				continue
-			}
-			for note, n_idx in entries[e_idx].notes {
-				wp := theory.transpose_pitch(note.pitch, d_to_written, c_to_written)
-				nst := theory.pitch_to_staff_step(wp, staff.clef)
-				ncy := top_center_y + f32(nst) * half_space
-				dy := abs(world_pos.y - ncy)
+			cl := layer.compute_entry_chord_layout(
+				atlas,
+				&entries[e_idx],
+				staff.clef,
+				nil,
+				ecx,
+				top_center_y,
+				space,
+				d_to_written,
+				c_to_written,
+				beam_beamed[e_idx],
+				beam_up[e_idx],
+			)
+			note_rx := min(max(space * 0.56, cl.head_w * 0.52), nlim)
+			for n_idx in 0 ..< cl.note_count {
+				np := cl.notes[n_idx]
+				dx := abs(world_pos.x - np.note_cx)
+				if dx > note_rx {
+					continue
+				}
+				dy := abs(world_pos.y - np.cy)
 				if dy <= note_ry {
 					dist_sq := dx * dx + dy * dy
 					if dist_sq < best_note_dist_sq {
@@ -786,7 +821,8 @@ resolve_note_target :: proc(
 						hit_idx = e_idx
 						hit_cx = ecx
 						locked_note_idx = n_idx
-						locked_note_step = nst
+						locked_note_cx = np.note_cx
+						locked_note_step = np.staff_step
 					}
 				}
 			}
@@ -852,6 +888,7 @@ resolve_note_target :: proc(
 		target.kind = .Existing_Entry
 		target.entry_idx = hit_idx
 		target.cx = hit_cx
+		target.note_cx = locked_note_idx >= 0 ? locked_note_cx : hit_cx
 		entry_dur := entries[hit_idx].duration
 		if len(entries[hit_idx].notes) == 0 {
 			if is_rest {
@@ -963,11 +1000,30 @@ resolve_note_target :: proc(
 	target.draw_acc = !is_rest && (written_alter != active_alter)
 	if target.kind == .Existing_Entry && !is_rest {
 		entry_dur := entries[target.entry_idx].duration
+		e_cl := layer.compute_entry_chord_layout(
+			atlas,
+			&entries[target.entry_idx],
+			staff.clef,
+			nil,
+			target.cx,
+			top_center_y,
+			space,
+			d_to_written,
+			c_to_written,
+			beam_beamed[target.entry_idx],
+			beam_up[target.entry_idx],
+		)
 		for n, n_idx in entries[target.entry_idx].notes {
+			if locked_note_idx >= 0 && n_idx != locked_note_idx {
+				continue
+			}
 			disp_p := theory.transpose_pitch(n.pitch, d_to_written, c_to_written)
 			if disp_p.step == target.written_pitch.step &&
 			   disp_p.octave == target.written_pitch.octave {
 				target.match_note_idx = n_idx
+				if n_idx < e_cl.note_count {
+					target.note_cx = e_cl.notes[n_idx].note_cx
+				}
 				if acc_override == .None {
 					target.pitch = n.pitch
 					target.written_pitch = disp_p
@@ -1053,32 +1109,52 @@ resolve_erase_target :: proc(
 								atlas,
 								spans[:],
 							)
+							beam_groups: [MAX_VOICE_ENTRIES]int
+							beam_beamed: [MAX_VOICE_ENTRIES]bool
+							beam_up: [MAX_VOICE_ENTRIES]bool
+							if n > 0 {
+								theory.compute_entry_beam_groups(
+									voice.entries[:n],
+									mf.cap,
+									beam_groups[:n],
+								)
+								compute_beam_group_stem_dirs(
+									voice.entries[:n],
+									beam_groups[:n],
+									staff.clef,
+									mf.d_to_written,
+									mf.c_to_written,
+									beam_beamed[:n],
+									beam_up[:n],
+								)
+							}
 							for e_idx in 0 ..< n {
 								entry := &voice.entries[e_idx]
 								cx := spans[e_idx].cx
-								kind, _ := theory.classify_duration(entry.duration)
 								if len(entry.notes) > 0 {
 									e_scale := layer.entry_scale(entry.is_grace)
-									head_w := layer.glyph_advance(
+									cl := layer.compute_entry_chord_layout(
 										atlas,
-										theory.notehead_glyph(kind),
-										em_size * e_scale,
+										entry,
+										staff.clef,
+										nil,
+										cx,
+										top_center_y,
+										space,
+										mf.d_to_written,
+										mf.c_to_written,
+										beam_beamed[e_idx],
+										beam_up[e_idx],
 									)
-									hit_rx := max(space * 0.70 * e_scale, head_w * 0.78)
+									hit_rx := max(space * 0.70 * e_scale, cl.head_w * 0.78)
 									hit_ry := space * (entry.is_grace ? f32(0.56) : f32(0.72))
-									dx := abs(world_pos.x - cx)
-									if dx > hit_rx {
-										continue
-									}
-									for note, n_idx in entry.notes {
-										wp := theory.transpose_pitch(
-											note.pitch,
-											mf.d_to_written,
-											mf.c_to_written,
-										)
-										st := theory.pitch_to_staff_step(wp, staff.clef)
-										ncy := top_center_y + f32(st) * (space * 0.5)
-										dy := abs(world_pos.y - ncy)
+									for n_idx in 0 ..< cl.note_count {
+										np := cl.notes[n_idx]
+										dx := abs(world_pos.x - np.note_cx)
+										if dx > hit_rx {
+											continue
+										}
+										dy := abs(world_pos.y - np.cy)
 										if dy <= hit_ry {
 											dist_sq := dx * dx + dy * dy
 											if dist_sq < best_note_dist_sq {
@@ -1092,10 +1168,10 @@ resolve_erase_target :: proc(
 													voice_idx    = v_idx,
 													entry_idx    = e_idx,
 													note_idx     = n_idx,
-													cx           = cx,
-													cy           = ncy,
+													cx           = np.note_cx,
+													cy           = np.cy,
 													top_center_y = top_center_y,
-													staff_step   = st,
+													staff_step   = np.staff_step,
 												}
 											}
 										}

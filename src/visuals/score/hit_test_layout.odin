@@ -115,16 +115,24 @@ resolve_layout_target :: proc(
 							for e_idx in 0 ..< n {
 								entry := &voice.entries[e_idx]
 								cx := spans[e_idx].cx
+								bs := beam_stems[e_idx]
+								cl := layer.compute_entry_chord_layout(
+									atlas,
+									entry,
+									staff.clef,
+									&bar_acc,
+									cx,
+									top_center_y,
+									space,
+									mf.d_to_written,
+									mf.c_to_written,
+									bs.beamed,
+									bs.stem_up,
+								)
 								// Direct glyph body hit-test for accidentals and articulations
 								hit_mark := false
-								for note, n_idx in entry.notes {
-									disp_note := note
-									disp_note.pitch = theory.transpose_pitch(
-										note.pitch,
-										mf.d_to_written,
-										mf.c_to_written,
-									)
-									if !theory.should_draw_accidental(&bar_acc, disp_note) {
+								for n_idx in 0 ..< cl.note_count {
+									if !cl.notes[n_idx].shows_acc {
 										continue
 									}
 									ag := compute_note_accidental_geometry(
@@ -140,6 +148,7 @@ resolve_layout_target :: proc(
 										mf.c_to_written,
 										mf.bar_x,
 										mf.bar_w,
+										&cl,
 									)
 									if ag.visible &&
 									   world_pos.x >= ag.box.x - mark_pad &&
@@ -276,30 +285,20 @@ resolve_layout_target :: proc(
 									continue
 								}
 								e_scale := layer.entry_scale(entry.is_grace)
-								head_w := layer.glyph_advance(
-									atlas,
-									theory.notehead_glyph(kind),
-									em_size * e_scale,
-								)
-								hit_rx := max(space * 0.85 * e_scale, head_w * 0.65)
+								hit_rx := max(space * 0.85 * e_scale, cl.head_w * 0.65)
 								hit_ry := space * (entry.is_grace ? f32(0.65) : f32(0.85))
-								dx := abs(world_pos.x - cx)
-								if dx > hit_rx {
+								min_dx := max(f32)
+								min_dy := max(f32)
+								for n_idx in 0 ..< cl.note_count {
+									np := cl.notes[n_idx]
+									min_dx = min(min_dx, abs(world_pos.x - np.note_cx))
+									min_dy = min(min_dy, abs(world_pos.y - np.cy))
+								}
+								if min_dx > hit_rx {
 									continue
 								}
-								min_dy := max(f32)
-								for note in entry.notes {
-									wp := theory.transpose_pitch(
-										note.pitch,
-										mf.d_to_written,
-										mf.c_to_written,
-									)
-									st := theory.pitch_to_staff_step(wp, staff.clef)
-									ncy := top_center_y + f32(st) * (space * 0.5)
-									min_dy = min(min_dy, abs(world_pos.y - ncy))
-								}
 								if min_dy <= hit_ry {
-									dist_sq := dx * dx + min_dy * min_dy
+									dist_sq := min_dx * min_dx + min_dy * min_dy
 									if dist_sq < best_note_dist_sq {
 										lo_x, hi_x := entry_drag_bounds(
 											spans[:n],

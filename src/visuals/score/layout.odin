@@ -217,6 +217,68 @@ staff_measure_notes_bounds :: proc(
 	return notes_x0, usable_w
 }
 
+compute_beam_group_stem_dirs :: proc(
+	entries: []theory.Entry,
+	beam_groups: []int,
+	clef: theory.Clef,
+	d_to_written, c_to_written: int,
+	out_beamed: []bool,
+	out_stem_up: []bool,
+) {
+	n := min(len(entries), len(beam_groups), len(out_beamed), len(out_stem_up), MAX_VOICE_ENTRIES)
+	for i in 0 ..< n {
+		out_beamed[i] = false
+		out_stem_up[i] = true
+	}
+	if n < 2 {
+		return
+	}
+	visited: [MAX_VOICE_ENTRIES]bool
+	members: [MAX_VOICE_ENTRIES]int
+	for start_i in 0 ..< n {
+		gid := beam_groups[start_i]
+		if gid < 0 || gid >= MAX_VOICE_ENTRIES || visited[gid] {
+			continue
+		}
+		visited[gid] = true
+		m := 0
+		for scan_i in start_i ..< n {
+			if beam_groups[scan_i] == gid && m < len(members) {
+				members[m] = scan_i
+				m += 1
+			}
+		}
+		if m < 2 {
+			continue
+		}
+		group_is_grace := entries[members[0]].is_grace
+		up_dist := min(int)
+		down_dist := min(int)
+		step_sum := 0
+		for k in 0 ..< m {
+			e := &entries[members[k]]
+			min_st := max(int)
+			max_st := min(int)
+			for note in e.notes {
+				wp := theory.transpose_pitch(note.pitch, d_to_written, c_to_written)
+				st := theory.pitch_to_staff_step(wp, clef)
+				min_st = min(min_st, st)
+				max_st = max(max_st, st)
+				step_sum += (st - 4)
+			}
+			up_dist = max(up_dist, 4 - min_st)
+			down_dist = max(down_dist, max_st - 4)
+		}
+		stem_up :=
+			group_is_grace ? true : ((down_dist != up_dist) ? (down_dist > up_dist) : (step_sum > 0))
+		for k in 0 ..< m {
+			idx := members[k]
+			out_beamed[idx] = true
+			out_stem_up[idx] = stem_up
+		}
+	}
+}
+
 compute_voice_entry_spans :: proc(
 	entries: []theory.Entry,
 	notes_x0, usable_w, space: f32,
@@ -241,13 +303,23 @@ compute_voice_entry_spans :: proc(
 	any_reg_custom := false
 	any_grace := false
 	beam_groups: [MAX_VOICE_ENTRIES]int
+	beam_beamed: [MAX_VOICE_ENTRIES]bool
+	beam_up: [MAX_VOICE_ENTRIES]bool
 	theory.compute_entry_beam_groups(entries[:n], cap, beam_groups[:n])
+	compute_beam_group_stem_dirs(
+		entries[:n],
+		beam_groups[:n],
+		clef,
+		d_to_written,
+		c_to_written,
+		beam_beamed[:n],
+		beam_up[:n],
+	)
 
 	for i in 0 ..< n {
 		entry := &entries[i]
 		scale := layer.entry_scale(entry.is_grace)
 		eff_space := space * scale
-		eff_em := em_size * scale
 		kind, dots := theory.classify_duration(entry.duration)
 		dot_span := layer.augmentation_dots_span(dots, eff_space)
 		l_ext: f32 = 0.0
@@ -258,42 +330,25 @@ compute_voice_entry_spans :: proc(
 			r_ext = rw * 0.5 + dot_span
 		}
 		else {
-			head_w := layer.glyph_advance(atlas, theory.notehead_glyph(kind), eff_em)
-			l_ext = head_w * 0.5
-			r_ext = head_w * 0.5
-			min_step := max(int)
-			max_step := min(int)
-			for note in entry.notes {
-				disp_p := theory.transpose_pitch(note.pitch, d_to_written, c_to_written)
-				st := theory.pitch_to_staff_step(disp_p, clef)
-				if st < min_step {min_step = st}
-				if st > max_step {max_step = st}
-			}
-			stem_up, _, _, _, _ := layer.stem_geometry(
-				min_step,
-				max_step,
+			cl := layer.compute_entry_chord_layout(
+				atlas,
+				entry,
+				clef,
+				&bar_acc,
 				0.0,
-				head_w,
 				0.0,
 				space,
-				entry.is_grace,
+				d_to_written,
+				c_to_written,
+				beam_beamed[i],
+				beam_up[i],
 			)
-			if stem_up && beam_groups[i] < 0 {
+			l_ext = max(cl.head_w * 0.5, -min(cl.min_head_x, cl.min_acc_x))
+			r_ext = max(cl.head_w * 0.5, cl.max_head_r + dot_span)
+			if cl.stem_up && !beam_beamed[i] {
 				if _, has_flag := theory.flag_glyph(kind, true); has_flag {
-					r_ext = max(r_ext, head_w * 0.5 + eff_space * 0.75)
+					r_ext = max(r_ext, cl.head_w * 0.5 + eff_space * 0.75)
 				}
-			}
-			for note in entry.notes {
-				disp_note := note
-				disp_note.pitch = theory.transpose_pitch(note.pitch, d_to_written, c_to_written)
-				if theory.should_draw_accidental(&bar_acc, disp_note) {
-					acc_cp := theory.accidental_glyph(disp_note.pitch.alter)
-					acc_w := layer.glyph_advance(atlas, acc_cp, eff_em)
-					l_ext = max(l_ext, head_w * 0.5 + acc_w + eff_space * 0.25)
-				}
-			}
-			if dots > 0 {
-				r_ext = max(r_ext, head_w * 0.5 + dot_span)
 			}
 		}
 

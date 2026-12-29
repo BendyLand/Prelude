@@ -569,15 +569,23 @@ draw_layout_overlay :: proc(
 							draw_handle_box(l, cx, hy, h_sz, border_thick, fill, bord)
 
 							// Accidental reposition handles on pitched notes in this entry
-							for note, n_idx in entry.notes {
-								disp_note := note
-								disp_note.pitch = theory.transpose_pitch(
-									note.pitch,
-									mf.d_to_written,
-									mf.c_to_written,
-								)
-								shows_acc := theory.should_draw_accidental(&bar_acc, disp_note)
-								if !shows_acc {
+							bs := beam_stems[e_idx]
+							cl := layer.compute_entry_chord_layout(
+								atlas,
+								entry,
+								staff.clef,
+								&bar_acc,
+								cx,
+								top_center_y,
+								space,
+								mf.d_to_written,
+								mf.c_to_written,
+								bs.beamed,
+								bs.stem_up,
+							)
+							for n_idx in 0 ..< cl.note_count {
+								note := entry.notes[n_idx]
+								if !cl.notes[n_idx].shows_acc {
 									continue
 								}
 								ag := compute_note_accidental_geometry(
@@ -593,6 +601,7 @@ draw_layout_overlay :: proc(
 									mf.c_to_written,
 									mf.bar_x,
 									mf.bar_w,
+									&cl,
 								)
 								if !ag.visible {
 									continue
