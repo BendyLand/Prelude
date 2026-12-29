@@ -83,7 +83,14 @@ Toolbar_Action :: enum {
 	Open_Parts_Picker,
 	Set_View_Mode,
 	Toggle_Concert_Pitch,
-	Export_Pdf,
+	Open_Export_Picker,
+}
+
+Export_Format :: enum {
+	TOML,
+	MusicXML,
+	MIDI,
+	PDF,
 }
 
 Toolbar_Hit :: struct {
@@ -121,6 +128,7 @@ Popup_Mode :: enum {
 	Articulation_Picker,
 	Phrase_Picker,
 	Parts_Picker,
+	Export_Picker,
 }
 
 Popup_Action :: enum {
@@ -145,6 +153,7 @@ Popup_Action :: enum {
 	Add_Part,
 	Remove_Part,
 	Move_Part,
+	Select_Export_Format,
 	Apply,
 	Reset,
 	Cancel,
@@ -171,6 +180,7 @@ Popup_Event_Result :: struct {
 	remove_part_idx:       int,
 	move_part_src:         int,
 	move_part_dst:         int,
+	selected_export:       Export_Format,
 	text_buf:              layer.Text_Buf,
 	text_style:            theory.Text_Style,
 	click_pos:             [2]f32,
@@ -247,6 +257,8 @@ Editor_Event_Result :: struct {
 	redraw:           bool,
 	score_dirty:      bool,
 	export_pdf:       bool,
+	export_musicxml:  bool,
+	export_midi:      bool,
 	toggle_playback:  bool,
 	stop_playback:    bool,
 	trigger_a440:     bool,
@@ -295,6 +307,7 @@ POPUP_CARD_H_DYN_PICKER :: f32(174.0)
 POPUP_CARD_H_DYN_SEL :: f32(206.0)
 POPUP_CARD_H_ARTIC_PICKER :: f32(168.0)
 POPUP_CARD_H_PHRASE_PICKER :: f32(130.0)
+POPUP_CARD_H_EXPORT_PICKER :: f32(174.0)
 POPUP_CARD_H_STYLES :: f32(208.0)
 POPUP_INPUT_EM :: f32(13.0)
 POPUP_PAD_X :: f32(8.0)
@@ -364,6 +377,7 @@ Popup_Rects :: struct {
 	dyn_btns:          [len(DYNAMIC_PICKER_KINDS)]layer.Rect,
 	artic_btns:        [len(ARTICULATION_PICKER_KINDS)]layer.Rect,
 	phrase_btns:       [len(PHRASE_PICKER_KINDS)]layer.Rect,
+	export_btns:       [len(Export_Format)]layer.Rect,
 	part_full_btn:     layer.Rect,
 	part_row_btns:     [PARTS_VISIBLE_ROWS]layer.Rect,
 	part_rem_btns:     [PARTS_VISIBLE_ROWS]layer.Rect,

@@ -265,6 +265,19 @@ apply_popup_event_result :: proc(
 			}
 		}
 		res.redraw = true
+	case .Select_Export_Format:
+		skip_history^ = true
+		switch pres.selected_export {
+		case .TOML:
+			res.score_dirty = true
+		case .MusicXML:
+			res.export_musicxml = true
+		case .MIDI:
+			res.export_midi = true
+		case .PDF:
+			res.export_pdf = true
+		}
+		res.redraw = true
 	case .Cancel:
 		drag.popup_target = {}
 		drag.popup_text_target = {}

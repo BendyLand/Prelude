@@ -22,6 +22,7 @@ draw_toolbar :: proc(
 	parts_picker_open: bool = false,
 	phrase_picker_open: bool = false,
 	tempo_popup_open: bool = false,
+	export_picker_open: bool = false,
 ) {
 	atlas := &fonts.music
 	text_atlas := &fonts.text
@@ -492,19 +493,27 @@ draw_toolbar :: proc(
 		divider_col,
 	)
 
-	// Export PDF button
-	layer.draw_rect(l, BTN_EXPORT_X, BTN_ROW1_Y, BTN_SIZE, BTN_SIZE, bg_idle)
+	// Save / Export Format button
+	exp_col := export_picker_open ? fg_active : fg_idle
+	layer.draw_rect(
+		l,
+		BTN_EXPORT_X,
+		BTN_ROW1_Y,
+		BTN_SIZE,
+		BTN_SIZE,
+		export_picker_open ? bg_active : bg_idle,
+	)
 	px := BTN_EXPORT_X + 8.0
 	py := BTN_ROW1_Y + 6.0
-	layer.draw_rect(l, px, py, 12.0, 1.5, fg_idle)
-	layer.draw_rect(l, px, py + 14.5, 12.0, 1.5, fg_idle)
-	layer.draw_rect(l, px, py, 1.5, 16.0, fg_idle)
-	layer.draw_rect(l, px + 10.5, py, 1.5, 16.0, fg_idle)
+	layer.draw_rect(l, px, py, 12.0, 1.5, exp_col)
+	layer.draw_rect(l, px, py + 14.5, 12.0, 1.5, exp_col)
+	layer.draw_rect(l, px, py, 1.5, 16.0, exp_col)
+	layer.draw_rect(l, px + 10.5, py, 1.5, 16.0, exp_col)
 	cx := BTN_EXPORT_X + 14.0
-	layer.draw_rect(l, cx - 1.0, py + 3.5, 2.0, 6.0, fg_idle)
-	layer.draw_rect(l, cx - 3.0, py + 8.0, 6.0, 1.5, fg_idle)
-	layer.draw_rect(l, cx - 2.0, py + 9.5, 4.0, 1.5, fg_idle)
-	layer.draw_rect(l, cx - 1.0, py + 11.0, 2.0, 1.5, fg_idle)
+	layer.draw_rect(l, cx - 1.0, py + 3.5, 2.0, 6.0, exp_col)
+	layer.draw_rect(l, cx - 3.0, py + 8.0, 6.0, 1.5, exp_col)
+	layer.draw_rect(l, cx - 2.0, py + 9.5, 4.0, 1.5, exp_col)
+	layer.draw_rect(l, cx - 1.0, py + 11.0, 2.0, 1.5, exp_col)
 
 	// -----------------------------------------------------------------------
 	// Row 2: Note Durations, Rest, Dot, Accidentals, Articulations & Dynamics

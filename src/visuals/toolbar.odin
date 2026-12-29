@@ -67,7 +67,7 @@ toolbar_hit_test :: proc(mx, my: f32) -> (hit_res: Toolbar_Hit, rect: layer.Rect
 			return {action = .Set_View_Mode, view_mode = .Scroll}, r
 		}
 		if r, ok := hit(mx, BTN_EXPORT_X, BTN_ROW1_Y); ok {
-			return {action = .Export_Pdf}, r
+			return {action = .Open_Export_Picker}, r
 		}
 		return {}, {}
 	}
@@ -160,8 +160,8 @@ toolbar_hit_label :: proc(thit: Toolbar_Hit, is_playing: bool = false) -> string
 		case .Scroll:
 			return "Scroll View"
 		}
-	case .Export_Pdf:
-		return "Export PDF"
+	case .Open_Export_Picker:
+		return "Save / Export Format (Ctrl+E)"
 	case .Select_Note_Duration:
 		switch thit.duration {
 		case .Whole:

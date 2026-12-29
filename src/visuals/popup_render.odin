@@ -631,6 +631,68 @@ draw_layout_popup :: proc(
 		return
 	}
 
+	if popup.mode == .Export_Picker {
+		layer.draw_text(
+			l,
+			text_atlas,
+			"Default project format is TOML (.toml)",
+			c.x + 10.0,
+			c.y + 39.0,
+			10.5,
+			{0.68, 0.74, 0.82, 1.0},
+		)
+		@(static, rodata)
+		exp_labels := [Export_Format]string {
+			.TOML     = "Save Project (.toml)",
+			.MusicXML = "Export MusicXML (.musicxml)",
+			.MIDI     = "Export MIDI (.mid)",
+			.PDF      = "Export PDF (.pdf)",
+		}
+		@(static, rodata)
+		exp_tags := [Export_Format]string {
+			.TOML     = "Default / Ctrl+S",
+			.MusicXML = "Notation XML",
+			.MIDI     = "Standard MIDI",
+			.PDF      = "Engraved / Ctrl+P",
+		}
+		for i in 0 ..< len(Export_Format) {
+			ef := Export_Format(i)
+			er := rects.export_btns[i]
+			selected := ef == .TOML && popup.hovered_style < 0
+			hovered := popup.hovered_style == i
+			bg :=
+				hovered ? [4]f32{0.22, 0.46, 0.82, 1.0} : (selected ? [4]f32{0.20, 0.28, 0.38, 1.0} : [4]f32{0.19, 0.21, 0.25, 1.0})
+			border :=
+				hovered ? [4]f32{0.96, 0.74, 0.24, 1.0} : (selected ? [4]f32{0.38, 0.60, 0.90, 1.0} : [4]f32{0.29, 0.32, 0.37, 1.0})
+			fg :=
+				(hovered || selected) ? [4]f32{0.99, 0.99, 1.0, 1.0} : [4]f32{0.88, 0.91, 0.96, 1.0}
+			tag_fg :=
+				hovered ? [4]f32{0.88, 0.94, 1.0, 0.96} : [4]f32{0.60, 0.66, 0.74, 1.0}
+			layer.draw_rect(l, er, bg)
+			layer.draw_rect_outline(l, er, hovered ? 1.4 : 1.0, border)
+			layer.draw_text(
+				l,
+				text_atlas,
+				exp_labels[ef],
+				er.x + 8.0,
+				layer.text_baseline_in_rect(text_atlas, er, 11.2),
+				11.2,
+				fg,
+			)
+			tw := layer.measure_text(text_atlas, exp_tags[ef], 9.8)
+			layer.draw_text(
+				l,
+				text_atlas,
+				exp_tags[ef],
+				er.x + er.w - tw - 8.0,
+				layer.text_baseline_in_rect(text_atlas, er, 9.8),
+				9.8,
+				tag_fg,
+			)
+		}
+		return
+	}
+
 	if popup.mode == .Phrase_Picker {
 		shown_phr := popup.cur_phrase != .None ? popup.cur_phrase : .Slur
 		if popup.hovered_style >= 0 && popup.hovered_style < len(PHRASE_PICKER_KINDS) {

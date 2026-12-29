@@ -31,6 +31,7 @@ compute_popup_rects :: proc(
 	is_artic := popup.mode == .Articulation_Picker
 	is_phrase := popup.mode == .Phrase_Picker
 	is_parts := popup.mode == .Parts_Picker
+	is_export := popup.mode == .Export_Picker
 	is_text_ed := popup.mode == .Text_Editor
 	card_w := is_text_ed ? POPUP_CARD_W_TEXT : (is_parts ? POPUP_CARD_W_PARTS : POPUP_CARD_W)
 	card_h: f32
@@ -51,6 +52,9 @@ compute_popup_rects :: proc(
 	}
 	else if is_phrase {
 		card_h = POPUP_CARD_H_PHRASE_PICKER
+	}
+	else if is_export {
+		card_h = POPUP_CARD_H_EXPORT_PICKER
 	}
 	else if popup.style_only {
 		card_h = POPUP_CARD_H_PICKER
@@ -257,6 +261,17 @@ compute_popup_rects :: proc(
 		}
 		else {
 			rects.btn_reset = {cx + 10.0, cy + 94.0, POPUP_CARD_W - 20.0, 26.0}
+		}
+	}
+	else if is_export {
+		row_y0 := cy + 48.0
+		for i in 0 ..< len(Export_Format) {
+			rects.export_btns[i] = layer.Rect {
+				x = cx + 10.0,
+				y = row_y0 + f32(i) * 29.5,
+				w = card_w - 20.0,
+				h = 26.0,
+			}
 		}
 	}
 	else if popup.has_styles {

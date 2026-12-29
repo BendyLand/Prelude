@@ -38,7 +38,13 @@ handle_editor_key_down :: proc(
 			if open_tempo_popup_menu(drag, s, sel^) {
 				res.redraw = true
 			}
-		case .E, .P:
+		case .E:
+			skip_history^ = true
+			if open_export_picker_menu(drag, s) {
+				res.redraw = true
+			}
+		case .P:
+			skip_history^ = true
 			res.export_pdf = true
 		case .Equals:
 			reset_editor_interaction(s, drag)

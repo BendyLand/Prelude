@@ -253,6 +253,11 @@ draw_scene_with_layout :: proc(
 		drag.popup.active &&
 		drag.popup.mode == .Tempo_Value &&
 		drag.popup.anchor_in_screen
+	export_picker_open :=
+		!wiz_open &&
+		drag.popup.active &&
+		drag.popup.mode == .Export_Picker &&
+		drag.popup.anchor_in_screen
 	draw_toolbar(
 		ui_layer,
 		s,
@@ -270,6 +275,7 @@ draw_scene_with_layout :: proc(
 		parts_picker_open,
 		phrase_picker_open,
 		tempo_popup_open,
+		export_picker_open,
 	)
 	draw_status_bar(ui_layer, s, layout, fonts, tool, sel, is_playing, playhead, win_w, win_h)
 

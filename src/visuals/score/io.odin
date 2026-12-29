@@ -1,5 +1,6 @@
 package score
 
+import "../../shared"
 import "../layer"
 import "../theory"
 import "../toml"
@@ -7,6 +8,120 @@ import "core:fmt"
 import "core:os"
 import "core:strconv"
 import "core:strings"
+
+Score_Format :: enum {
+	TOML,
+	MusicXML,
+	MIDI,
+}
+
+is_supported_score_filename :: proc(name: string) -> bool {
+	return shared.is_supported_score_filename(name)
+}
+
+score_filename_badge :: proc(name: string) -> string {
+	return shared.score_filename_badge(name)
+}
+
+detect_score_format :: proc(path: string, data: []u8) -> Score_Format {
+	if len(data) >= 4 {
+		if data[0] == 'M' && data[1] == 'T' && data[2] == 'h' && data[3] == 'd' {
+			return .MIDI
+		}
+		if data[0] == 'P' && data[1] == 'K' && data[2] == 3 && data[3] == 4 {
+			return .MusicXML
+		}
+	}
+	trimmed := data
+	if len(trimmed) >= 3 && trimmed[0] == 0xEF && trimmed[1] == 0xBB && trimmed[2] == 0xBF {
+		trimmed = trimmed[3:]
+	}
+	for len(trimmed) > 0 &&
+	    (trimmed[0] == ' ' || trimmed[0] == '\t' || trimmed[0] == '\r' || trimmed[0] == '\n') {
+		trimmed = trimmed[1:]
+	}
+	if len(trimmed) >= 5 && trimmed[0] == '<' {
+		head := string(trimmed[:min(len(trimmed), 128)])
+		if strings.has_prefix(head, "<?xml") ||
+		   strings.has_prefix(head, "<!DOCTYPE") ||
+		   strings.has_prefix(head, "<score-partwise") ||
+		   strings.has_prefix(head, "<score-timewise") {
+			return .MusicXML
+		}
+	}
+	last_sep := max(strings.last_index_byte(path, '/'), strings.last_index_byte(path, '\\'))
+	dot := strings.last_index_byte(path, '.')
+	if dot > last_sep {
+		ext := path[dot:]
+		if shared.equal_ci(ext, ".mid") || shared.equal_ci(ext, ".midi") {
+			return .MIDI
+		}
+		if shared.equal_ci(ext, ".musicxml") ||
+		   shared.equal_ci(ext, ".xml") ||
+		   shared.equal_ci(ext, ".mxl") {
+			return .MusicXML
+		}
+	}
+	return .TOML
+}
+
+toml_path_for_source :: proc(path: string) -> string {
+	if len(path) == 0 {
+		return strings.clone("score.toml")
+	}
+	last_sep := max(strings.last_index_byte(path, '/'), strings.last_index_byte(path, '\\'))
+	dot := strings.last_index_byte(path, '.')
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	if dot > last_sep + 1 || (last_sep < 0 && dot > 0) {
+		strings.write_string(&b, path[:dot])
+	}
+	else {
+		strings.write_string(&b, path)
+	}
+	strings.write_string(&b, ".toml")
+	return strings.clone(strings.to_string(b))
+}
+
+stem_to_default_title :: proc(path: string) -> string {
+	last_sep := max(strings.last_index_byte(path, '/'), strings.last_index_byte(path, '\\'))
+	base := last_sep >= 0 ? path[last_sep + 1:] : path
+	if dot := strings.last_index_byte(base, '.'); dot > 0 {
+		base = base[:dot]
+	}
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	for i in 0 ..< len(base) {
+		c := base[i]
+		if c == '_' || c == '-' {
+			if len(b.buf) > 0 && b.buf[len(b.buf) - 1] != ' ' {
+				strings.write_byte(&b, ' ')
+			}
+		}
+		else {
+			strings.write_byte(&b, c)
+		}
+	}
+	res := strings.trim_space(strings.to_string(b))
+	return strings.clone(len(res) > 0 ? res : "Imported Score")
+}
+
+score_export_filename :: proc(b: ^strings.Builder, s: ^Score, ext: string) -> string {
+	strings.builder_reset(b)
+	if len(s.file_path) > 0 {
+		last_sep := max(
+			strings.last_index_byte(s.file_path, '/'),
+			strings.last_index_byte(s.file_path, '\\'),
+		)
+		dot := strings.last_index_byte(s.file_path, '.')
+		if dot > last_sep + 1 || (last_sep < 0 && dot > 0) {
+			strings.write_string(b, s.file_path[:dot])
+			strings.write_string(b, ext)
+			return strings.to_string(b^)
+		}
+	}
+	return build_score_filename(b, s.title, ext)
+}
 
 @(private = "file")
 parse_voice_key :: proc(k: string) -> (int, bool) {
@@ -801,8 +916,9 @@ save :: proc(s: ^Score, path: string) -> bool {
 	return os.write_entire_file(path, b.buf[:]) == nil
 }
 
-load :: proc(path: string) -> (s: Score, ok: bool) {
-	root, err, parsed := toml.parse_file(path)
+@(private = "file")
+load_toml_bytes :: proc(data: []u8, path: string) -> (s: Score, ok: bool) {
+	root, err, parsed := toml.parse(string(data))
 	if !parsed {
 		if err.line > 0 {
 			fmt.eprintfln("Failed to parse %s (%d:%d): %s", path, err.line, err.col, err.message)
@@ -1110,6 +1226,34 @@ load :: proc(path: string) -> (s: Score, ok: bool) {
 	return s, true
 }
 
+load :: proc(path: string) -> (s: Score, ok: bool) {
+	data, read_err := os.read_entire_file(path, context.allocator)
+	if read_err != nil {
+		return {}, false
+	}
+	defer delete(data)
+
+	switch detect_score_format(path, data) {
+	case .TOML:
+		return load_toml_bytes(data, path)
+	case .MusicXML:
+		s, ok = load_musicxml_bytes(data, path)
+		if ok {
+			delete(s.file_path)
+			s.file_path = toml_path_for_source(path)
+		}
+		return s, ok
+	case .MIDI:
+		s, ok = load_midi_bytes(data, path)
+		if ok {
+			delete(s.file_path)
+			s.file_path = toml_path_for_source(path)
+		}
+		return s, ok
+	}
+	return {}, false
+}
+
 save_score :: proc(s: ^Score) -> bool {
 	if len(s.file_path) == 0 {
 		b := strings.builder_make()
@@ -1121,5 +1265,29 @@ save_score :: proc(s: ^Score) -> bool {
 		return true
 	}
 	fmt.eprintfln("Failed to save %s", s.file_path)
+	return false
+}
+
+export_score_musicxml :: proc(s: ^Score) -> bool {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	path := score_export_filename(&b, s, ".musicxml")
+	if export_musicxml(s, path) {
+		fmt.printfln("Exported %s", path)
+		return true
+	}
+	fmt.eprintfln("Failed to export %s", path)
+	return false
+}
+
+export_score_midi :: proc(s: ^Score) -> bool {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+	path := score_export_filename(&b, s, ".mid")
+	if export_midi(s, path) {
+		fmt.printfln("Exported %s", path)
+		return true
+	}
+	fmt.eprintfln("Failed to export %s", path)
 	return false
 }

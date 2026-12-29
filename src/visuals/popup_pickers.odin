@@ -95,11 +95,67 @@ popup_open_phrase_picker :: proc(
 	popup.title_len = tlen
 }
 
+popup_open_export_picker :: proc(
+	popup: ^Layout_Popup,
+	title: string,
+	anchor_pos: [2]f32,
+	anchor_in_screen: bool,
+) {
+	popup^ = Layout_Popup {
+		active           = true,
+		mode             = .Export_Picker,
+		anchor_pos       = anchor_pos,
+		anchor_in_screen = anchor_in_screen,
+		style_only       = true,
+		hovered_style    = 0,
+	}
+	tlen := min(len(title), len(popup.title_buf))
+	copy(popup.title_buf[:tlen], title[:tlen])
+	popup.title_len = tlen
+}
+
 @(private)
 popup_picker_key_down :: proc(
 	popup: ^Layout_Popup,
 	e: win.Event_Key_Down,
 ) -> Popup_Event_Result {
+	if popup.mode == .Export_Picker {
+		exp_cnt :: len(Export_Format)
+		cur_idx :=
+			(popup.hovered_style >= 0 && popup.hovered_style < exp_cnt) ? popup.hovered_style : 0
+		#partial switch e.key {
+		case .Escape:
+			popup_close(popup)
+			return {handled = true, action = .Cancel}
+		case .Enter:
+			chosen := Export_Format(cur_idx)
+			popup_close(popup)
+			return {handled = true, action = .Select_Export_Format, selected_export = chosen}
+		case .Num_1 ..= .Num_4:
+			chosen := Export_Format(int(e.key) - int(win.Key.Num_1))
+			popup_close(popup)
+			return {handled = true, action = .Select_Export_Format, selected_export = chosen}
+		case .T:
+			popup_close(popup)
+			return {handled = true, action = .Select_Export_Format, selected_export = .TOML}
+		case .X:
+			popup_close(popup)
+			return {handled = true, action = .Select_Export_Format, selected_export = .MusicXML}
+		case .M:
+			popup_close(popup)
+			return {handled = true, action = .Select_Export_Format, selected_export = .MIDI}
+		case .P:
+			popup_close(popup)
+			return {handled = true, action = .Select_Export_Format, selected_export = .PDF}
+		case .Up, .Left:
+			popup.hovered_style = (cur_idx - 1) %% exp_cnt
+			return {handled = true, action = .Redraw}
+		case .Down, .Right:
+			popup.hovered_style = (cur_idx + 1) %% exp_cnt
+			return {handled = true, action = .Redraw}
+		}
+		return {handled = true}
+	}
 	if popup.mode == .Phrase_Picker {
 		phr_cnt :: len(PHRASE_PICKER_KINDS)
 		cur_idx := 0
@@ -241,6 +297,16 @@ popup_picker_mouse_down :: proc(
 	rects: ^Popup_Rects,
 	mx, my: f32,
 ) -> Popup_Event_Result {
+	if popup.mode == .Export_Picker {
+		for i in 0 ..< len(Export_Format) {
+			if layer.rect_contains(rects.export_btns[i], mx, my) {
+				chosen := Export_Format(i)
+				popup_close(popup)
+				return {handled = true, action = .Select_Export_Format, selected_export = chosen}
+			}
+		}
+		return {handled = true}
+	}
 	if popup.mode == .Phrase_Picker {
 		for i in 0 ..< len(PHRASE_PICKER_KINDS) {
 			if layer.rect_contains(rects.phrase_btns[i], mx, my) {
@@ -338,6 +404,24 @@ popup_picker_mouse_move :: proc(
 	e: win.Event_Mouse_Move,
 	rects: ^Popup_Rects,
 ) -> Popup_Event_Result {
+	if popup.mode == .Export_Picker {
+		mx := f32(e.x)
+		my := f32(e.y)
+		next_hover := -1
+		if layer.rect_contains(rects.card, mx, my) {
+			for i in 0 ..< len(Export_Format) {
+				if layer.rect_contains(rects.export_btns[i], mx, my) {
+					next_hover = i
+					break
+				}
+			}
+		}
+		if next_hover != popup.hovered_style {
+			popup.hovered_style = next_hover
+			return {handled = true, action = .Redraw}
+		}
+		return {}
+	}
 	if popup.mode == .Phrase_Picker {
 		mx := f32(e.x)
 		my := f32(e.y)

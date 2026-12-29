@@ -186,3 +186,48 @@ resolve_sound_instrument :: proc "contextless" (
 	}
 	return .Piano
 }
+
+is_supported_score_filename :: proc "contextless" (name: string) -> bool {
+	dot := -1
+	for i := len(name) - 1; i >= 0; i -= 1 {
+		if name[i] == '.' {
+			dot = i
+			break
+		}
+	}
+	if dot <= 0 {
+		return false
+	}
+	ext := name[dot:]
+	return(
+		equal_ci(ext, ".toml") ||
+		equal_ci(ext, ".musicxml") ||
+		equal_ci(ext, ".xml") ||
+		equal_ci(ext, ".mxl") ||
+		equal_ci(ext, ".mid") ||
+		equal_ci(ext, ".midi") \
+	)
+}
+
+score_filename_badge :: proc "contextless" (name: string) -> string {
+	dot := -1
+	for i := len(name) - 1; i >= 0; i -= 1 {
+		if name[i] == '.' {
+			dot = i
+			break
+		}
+	}
+	if dot >= 0 {
+		ext := name[dot:]
+		if equal_ci(ext, ".musicxml") || equal_ci(ext, ".xml") {
+			return "MusicXML"
+		}
+		if equal_ci(ext, ".mxl") {
+			return "MXL"
+		}
+		if equal_ci(ext, ".mid") || equal_ci(ext, ".midi") {
+			return "MIDI"
+		}
+	}
+	return "TOML"
+}

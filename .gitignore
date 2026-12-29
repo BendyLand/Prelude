@@ -11,3 +11,6 @@ dist/
 *.md
 !README.md
 !FORMAT.md
+*.mid
+*.mxl
+*.musicxml

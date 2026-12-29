@@ -1,5 +1,6 @@
 package wizard
 
+import "../../shared"
 import "../layer"
 import "../theory"
 import "core:os"
@@ -128,7 +129,7 @@ wizard_refresh_files :: proc(wiz: ^Wizard_State) {
 	defer os.file_info_slice_delete(fis, context.allocator)
 
 	for fi in fis {
-		if fi.type != .Directory && strings.has_suffix(fi.name, ".toml") {
+		if fi.type != .Directory && shared.is_supported_score_filename(fi.name) {
 			append(&wiz.open_files, strings.clone(fi.name))
 		}
 	}

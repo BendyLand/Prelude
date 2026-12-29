@@ -162,8 +162,11 @@ handle_toolbar_click :: proc(
 			res.score_dirty = true
 			res.redraw = true
 		}
-	case .Export_Pdf:
-		res.export_pdf = true
+	case .Open_Export_Picker:
+		skip_history^ = true
+		if open_export_picker_menu(drag, s) {
+			res.redraw = true
+		}
 	}
 	return res
 }

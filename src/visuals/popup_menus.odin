@@ -784,3 +784,23 @@ open_parts_picker_menu :: proc(drag: ^Drag_State, s: ^score.Score) -> bool {
 	}
 	return true
 }
+
+@(private)
+open_export_picker_menu :: proc(drag: ^Drag_State, s: ^score.Score) -> bool {
+	if score.measure_count(s) <= 0 {
+		return false
+	}
+	score.cancel_layout_drag(s, &drag.layout)
+	score.cancel_dynamic_drag(&drag.dyn_drag)
+	score.cancel_phrase_drag(&drag.phrase_drag)
+	drag.popup_target = {}
+	drag.popup_style_target = .None
+
+	popup_open_export_picker(
+		&drag.popup,
+		"Save / Export Score",
+		{BTN_EXPORT_X + BTN_SIZE * 0.5, BTN_ROW1_Y + BTN_SIZE + 4.0},
+		true,
+	)
+	return true
+}

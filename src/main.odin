@@ -115,6 +115,12 @@ main_loop :: proc(
 			if eres.export_pdf {
 				score.export_score_pdf(s, fonts)
 			}
+			if eres.export_musicxml {
+				score.export_score_musicxml(s)
+			}
+			if eres.export_midi {
+				score.export_score_midi(s)
+			}
 			if eres.score_dirty {
 				score_dirty = true
 			}

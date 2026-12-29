@@ -11,6 +11,7 @@ This document specifies the standalone file format used by Prelude to serialize 
 3. **Absolute Pitch Spelling (Not Key-Relative):** Note tokens always include their exact concert accidental (`F#4`, `Bb3`, `C4`). Key signatures in `meta` determine which accidentals are drawn or suppressed visually, never how note tokens in `v1`, `v2`, etc. are interpreted.
 4. **Whole-Note Rational Time:** Every rhythmic duration, time signature, and intra-measure beat offset is expressed as an exact integer fraction `<num>/<den>` of a **whole note** (`1/1`), eliminating floating-point drift and representing dotted values without special dot punctuation (e.g., a dotted quarter note is `3/8`).
 5. **Sparse Defaults on Save:** Top-level metadata, `[page]`, `[[parts]].name`, `[[parts.staves]].clef`, and `[[parts.staves]].voices` are always emitted on save. Optional layout overrides, dynamics, articulations, and geometric nudges are omitted whenever they match default values.
+6. **Canonical Hub Format for MusicXML & MIDI Interchange:** Opening a MusicXML (`.musicxml`, `.xml`, `.mxl`) or Standard MIDI (`.mid`, `.midi`) file automatically deserializes it into the canonical in-memory `Score` model and redirects `file_path` to the `.toml` sibling path (leaving the original imported file untouched). Any subsequent edit or explicit save (`Ctrl+S`) automatically persists the project in this custom `.toml` format unless explicitly exported to MusicXML, MIDI, or PDF via the Save / Export menu (`Ctrl+E`).
 
 ---
 

@@ -1,5 +1,6 @@
 package wizard
 
+import "../../shared"
 import "../layer"
 import "../theory"
 import "core:fmt"
@@ -94,7 +95,7 @@ draw_wizard :: proc(l: ^layer.Layer, wiz: ^Wizard_State, fonts: ^layer.Fonts, wi
 		.Document     = "Document Setup Wizard  -  Step 1 of 3: Document & Page",
 		.Instruments  = "Document Setup Wizard  -  Step 2 of 3: Ensemble & Staves",
 		.Time_And_Key = "Document Setup Wizard  -  Step 3 of 3: Time, Key & Measures",
-		.Open_File    = "Open Score  -  Working Directory (.toml)",
+		.Open_File    = "Open / Import Score  -  Working Directory (.toml, .musicxml, .mxl, .mid)",
 	}
 	header_by := layer.text_baseline_in_rect(text_atlas, c.y, 44.0, 13.5)
 	layer.draw_text(
@@ -692,10 +693,10 @@ draw_wizard :: proc(l: ^layer.Layer, wiz: ^Wizard_State, fonts: ^layer.Fonts, wi
 			)
 		}
 	case .Open_File:
-		fhdr_buf: [64]u8
+		fhdr_buf: [80]u8
 		fhdr_str := fmt.bprintf(
 			fhdr_buf[:],
-			"Found %d .toml %s",
+			"Found %d score %s  (MusicXML & MIDI auto-save as .toml on edit)",
 			len(wiz.open_files),
 			len(wiz.open_files) == 1 ? "file" : "files",
 		)
@@ -714,7 +715,7 @@ draw_wizard :: proc(l: ^layer.Layer, wiz: ^Wizard_State, fonts: ^layer.Fonts, wi
 			layer.draw_text_centered(
 				l,
 				text_atlas,
-				"No .toml files found in the working directory.",
+				"No .toml, .musicxml, .mxl, or .mid files found in the working directory.",
 				wl.file_list,
 				12.5,
 				{0.58, 0.61, 0.68, 1.0},
@@ -731,16 +732,28 @@ draw_wizard :: proc(l: ^layer.Layer, wiz: ^Wizard_State, fonts: ^layer.Fonts, wi
 				if is_sel {
 					layer.draw_rect(l, rr, {0.22, 0.46, 0.82, 1.0})
 				}
+				fname := wiz.open_files[f_idx]
+				badge := shared.score_filename_badge(fname)
+				badge_w := layer.measure_text(text_atlas, badge, 10.8)
 				rby := layer.text_baseline_in_rect(text_atlas, rr, 12.5)
 				layer.draw_text_clipped(
 					l,
 					text_atlas,
-					wiz.open_files[f_idx],
+					fname,
 					rr.x + 10.0,
 					rby,
-					rr.w - 20.0,
+					max(24.0, rr.w - 28.0 - badge_w),
 					12.5,
 					is_sel ? {0.99, 0.99, 1.0, 1.0} : {0.86, 0.88, 0.92, 1.0},
+				)
+				layer.draw_text(
+					l,
+					text_atlas,
+					badge,
+					rr.x + rr.w - badge_w - 10.0,
+					layer.text_baseline_in_rect(text_atlas, rr, 10.8),
+					10.8,
+					is_sel ? {0.88, 0.94, 1.0, 1.0} : {0.58, 0.65, 0.76, 1.0},
 				)
 			}
 		}
