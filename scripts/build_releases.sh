@@ -91,6 +91,16 @@ if [[ -z "${NM_BIN}" ]]; then
 	exit 1
 fi
 
+declare -a SHA256_CMD=()
+if command -v sha256sum >/dev/null 2>&1; then
+	SHA256_CMD=(sha256sum)
+elif command -v shasum >/dev/null 2>&1; then
+	SHA256_CMD=(shasum -a 256)
+else
+	echo "Error: neither 'sha256sum' nor 'shasum' was found in PATH." >&2
+	exit 1
+fi
+
 if [[ -z "${VERSION}" ]]; then
 	if git rev-parse --git-dir >/dev/null 2>&1; then
 		VERSION="$(git describe --tags --always 2>/dev/null || echo "dev")"
@@ -139,8 +149,96 @@ OUT_DIR="$(cd "${OUT_DIR}" && pwd)"
 CACHE_DIR="${OUT_DIR}/.cache"
 mkdir -p "${CACHE_DIR}"
 
-WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/prelude-release.XXXXXX")"
+TMP_BASE="${TMPDIR:-/tmp}"
+TMP_BASE="${TMP_BASE%/}"
+WORK_DIR="$(mktemp -d "${TMP_BASE}/prelude-release.XXXXXX")"
 trap 'rm -rf "${WORK_DIR}"' EXIT
+
+# Odin's vendor:stb/{truetype,rect_pack} checks `#exists(LIB)` at compile time even in
+# `-build-mode:obj` (where Odin never links those archives because we compile stb_truetype.c
+# per-target with `zig cc`). On macOS (or minimal Odin installs), `build_stb.sh` only builds
+# `vendor/stb/lib/darwin/*.a`, leaving Linux `vendor/stb/lib/stb_*.a` absent. When any target's
+# STB archive is missing, create a lightweight vendor collection shim in WORK_DIR with empty
+# placeholder archives so cross-compiling all targets succeeds without modifying ODIN_ROOT.
+VENDOR_SHIM_DIR=""
+prepare_odin_vendor_shim() {
+	local stb_lib_dir="${ODIN_ROOT}/vendor/stb/lib"
+	local need_shim=0
+	local rel=""
+	for rel in \
+		"stb_truetype.a" \
+		"stb_rect_pack.a" \
+		"darwin/stb_truetype.a" \
+		"darwin/stb_rect_pack.a" \
+		"stb_truetype.lib" \
+		"stb_rect_pack.lib"; do
+		if [[ ! -f "${stb_lib_dir}/${rel}" ]]; then
+			need_shim=1
+			break
+		fi
+	done
+
+	if [[ "${need_shim}" -eq 0 ]]; then
+		return 0
+	fi
+
+	VENDOR_SHIM_DIR="${WORK_DIR}/odin-vendor"
+	python3 - "${ODIN_ROOT}/vendor" "${VENDOR_SHIM_DIR}" <<'PY'
+import os
+import shutil
+import sys
+
+src_vendor, dst_vendor = sys.argv[1], sys.argv[2]
+os.makedirs(dst_vendor, exist_ok=True)
+
+for entry in os.listdir(src_vendor):
+    if entry == "stb":
+        continue
+    os.symlink(os.path.join(src_vendor, entry), os.path.join(dst_vendor, entry))
+
+src_stb = os.path.join(src_vendor, "stb")
+dst_stb = os.path.join(dst_vendor, "stb")
+os.makedirs(os.path.join(dst_stb, "lib", "darwin"), exist_ok=True)
+
+for entry in os.listdir(src_stb):
+    if entry in ("lib", "truetype", "rect_pack"):
+        continue
+    os.symlink(os.path.join(src_stb, entry), os.path.join(dst_stb, entry))
+
+# Copy truetype & rect_pack directories (rather than symlinking) so Odin resolves
+# relative `../lib/...` paths inside dst_stb instead of following a symlink back to ODIN_ROOT.
+for sub in ("truetype", "rect_pack"):
+    src_sub = os.path.join(src_stb, sub)
+    if os.path.isdir(src_sub):
+        shutil.copytree(src_sub, os.path.join(dst_stb, sub))
+
+src_lib = os.path.join(src_stb, "lib")
+dst_lib = os.path.join(dst_stb, "lib")
+if os.path.isdir(src_lib):
+    for root, dirs, files in os.walk(src_lib):
+        rel_root = os.path.relpath(root, src_lib)
+        target_root = dst_lib if rel_root == "." else os.path.join(dst_lib, rel_root)
+        os.makedirs(target_root, exist_ok=True)
+        for f in files:
+            dst_f = os.path.join(target_root, f)
+            if not os.path.exists(dst_f):
+                os.symlink(os.path.join(root, f), dst_f)
+
+for rel in (
+    "stb_truetype.a",
+    "stb_rect_pack.a",
+    "darwin/stb_truetype.a",
+    "darwin/stb_rect_pack.a",
+    "stb_truetype.lib",
+    "stb_rect_pack.lib",
+):
+    placeholder = os.path.join(dst_lib, rel)
+    os.makedirs(os.path.dirname(placeholder), exist_ok=True)
+    if not os.path.exists(placeholder):
+        open(placeholder, "ab").close()
+PY
+}
+prepare_odin_vendor_shim
 
 generate_sdl2_stub() {
 	local out_c="$1"
@@ -293,11 +391,20 @@ for target in "${TARGETS[@]}"; do
 	odin_obj_base="${obj_dir}/prelude.${obj_ext}"
 
 	echo "  -> Compiling Odin (-o:speed -target:${odin_target})..."
-	odin build src \
-		-o:speed \
-		-target:"${odin_target}" \
-		-build-mode:obj \
-		-out:"${odin_obj_base}"
+	if [[ -n "${VENDOR_SHIM_DIR}" ]]; then
+		odin build src \
+			-o:speed \
+			-target:"${odin_target}" \
+			-build-mode:obj \
+			-collection:vendor="${VENDOR_SHIM_DIR}" \
+			-out:"${odin_obj_base}"
+	else
+		odin build src \
+			-o:speed \
+			-target:"${odin_target}" \
+			-build-mode:obj \
+			-out:"${odin_obj_base}"
+	fi
 
 	shopt -s nullglob
 	odin_objs=("${obj_dir}"/prelude*.${obj_ext})
@@ -351,6 +458,9 @@ for target in "${TARGETS[@]}"; do
 			-Wl,-rpath,/opt/local/lib \
 			-o "${out_bin}"
 		chmod 755 "${out_bin}"
+		if command -v codesign >/dev/null 2>&1; then
+			codesign --force --sign - "${out_bin}" >/dev/null 2>&1
+		fi
 		;;
 	windows)
 		win_shim_c="${t_work}/win_shim.c"
@@ -394,10 +504,14 @@ EOF
 	cp "${REPO_ROOT}/LICENSE" "${stage_dir}/LICENSE"
 	cp "${REPO_ROOT}/README.md" "${stage_dir}/README.md"
 
+	if [[ "$(uname -s)" == "Darwin" ]] && command -v xattr >/dev/null 2>&1; then
+		xattr -cr "${stage_dir}" 2>/dev/null || true
+	fi
+
 	archive_file="${bundle_name}.tar.gz"
 	archive_path="${OUT_DIR}/${archive_file}"
 	rm -f "${archive_path}"
-	tar -C "${t_work}/stage" -czf "${archive_path}" "${bundle_name}"
+	COPYFILE_DISABLE=1 tar -C "${t_work}/stage" -czf "${archive_path}" "${bundle_name}"
 	echo "  -> Packaged ${OUT_DIR}/${archive_file}"
 	BUILT_ARCHIVES+=("${archive_file}")
 done
@@ -405,17 +519,17 @@ done
 if [[ ${#BUILT_ARCHIVES[@]} -gt 0 ]]; then
 	(
 		cd "${OUT_DIR}"
-		sha256sum "${BUILT_ARCHIVES[@]}" >SHA256SUMS.txt
+		"${SHA256_CMD[@]}" "${BUILT_ARCHIVES[@]}" >SHA256SUMS.txt
 	)
 fi
 
 echo ""
 echo "========================================================================"
 echo "Release build complete: ${#BUILT_ARCHIVES[@]} archive(s) in ${OUT_DIR}"
-for a in "${BUILT_ARCHIVES[@]}"; do
-	printf "  - %s\n" "${a}"
-done
 if [[ ${#BUILT_ARCHIVES[@]} -gt 0 ]]; then
+	for a in "${BUILT_ARCHIVES[@]}"; do
+		printf "  - %s\n" "${a}"
+	done
 	echo "  - SHA256SUMS.txt"
 fi
 if [[ ${#SKIPPED_TARGETS[@]} -gt 0 ]]; then
