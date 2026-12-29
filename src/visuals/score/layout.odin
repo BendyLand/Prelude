@@ -24,7 +24,7 @@ system_header_width :: proc(s: ^Score, atlas: ^layer.Glyph_Atlas, start_m: int) 
 					meta.key_sig,
 					!s.concert_pitch,
 				)
-				if disp_key != 0 {
+				if disp_key != 0 && staff.clef != .Percussion {
 					w += layer.key_sig_width(int(disp_key), space) + space * 0.6
 				}
 				show_time :=

@@ -7,11 +7,18 @@ SMUFL_G_CLEF :: rune(0xE050)
 SMUFL_G_CLEF_8VB :: rune(0xE052)
 SMUFL_C_CLEF :: rune(0xE05C)
 SMUFL_F_CLEF :: rune(0xE062)
+SMUFL_UNPITCHED_PERC_CLEF_1 :: rune(0xE069)
 SMUFL_TIME_SIG_0 :: rune(0xE080)
 SMUFL_NOTEHEAD_WHOLE :: rune(0xE0A2)
 SMUFL_NOTEHEAD_HALF :: rune(0xE0A3)
 SMUFL_NOTEHEAD_BLACK :: rune(0xE0A4)
+SMUFL_NOTEHEAD_DIAMOND_WHOLE :: rune(0xE0D8)
+SMUFL_NOTEHEAD_DIAMOND_HALF :: rune(0xE0D9)
+SMUFL_NOTEHEAD_DIAMOND_BLACK :: rune(0xE0DB)
 SMUFL_AUGMENTATION_DOT :: rune(0xE1E7)
+SMUFL_TREMOLO_1 :: rune(0xE220)
+SMUFL_TREMOLO_2 :: rune(0xE221)
+SMUFL_TREMOLO_3 :: rune(0xE222)
 SMUFL_FLAG_8TH_UP :: rune(0xE240)
 SMUFL_FLAG_8TH_DOWN :: rune(0xE241)
 SMUFL_FLAG_16TH_UP :: rune(0xE242)
@@ -59,6 +66,8 @@ SMUFL_DYNAMIC_FF :: rune(0xE52F)
 SMUFL_DYNAMIC_FFF :: rune(0xE530)
 SMUFL_DYNAMIC_FP :: rune(0xE534)
 SMUFL_DYNAMIC_SFZ :: rune(0xE539)
+SMUFL_STRINGS_DOWN_BOW :: rune(0xE610)
+SMUFL_STRINGS_UP_BOW :: rune(0xE612)
 SMUFL_METRONOME_QUARTER_UP :: rune(0xECA5)
 
 MIN_TEMPO_BPM :: f32(20.0)
@@ -77,6 +86,7 @@ SMUFL_GLYPHS := [?]rune {
 	SMUFL_G_CLEF_8VB,
 	SMUFL_C_CLEF,
 	SMUFL_F_CLEF,
+	SMUFL_UNPITCHED_PERC_CLEF_1,
 	SMUFL_TIME_SIG_0 + 0,
 	SMUFL_TIME_SIG_0 + 1,
 	SMUFL_TIME_SIG_0 + 2,
@@ -90,7 +100,13 @@ SMUFL_GLYPHS := [?]rune {
 	SMUFL_NOTEHEAD_WHOLE,
 	SMUFL_NOTEHEAD_HALF,
 	SMUFL_NOTEHEAD_BLACK,
+	SMUFL_NOTEHEAD_DIAMOND_WHOLE,
+	SMUFL_NOTEHEAD_DIAMOND_HALF,
+	SMUFL_NOTEHEAD_DIAMOND_BLACK,
 	SMUFL_AUGMENTATION_DOT,
+	SMUFL_TREMOLO_1,
+	SMUFL_TREMOLO_2,
+	SMUFL_TREMOLO_3,
 	SMUFL_FLAG_8TH_UP,
 	SMUFL_FLAG_8TH_DOWN,
 	SMUFL_FLAG_16TH_UP,
@@ -138,6 +154,8 @@ SMUFL_GLYPHS := [?]rune {
 	SMUFL_DYNAMIC_FFF,
 	SMUFL_DYNAMIC_FP,
 	SMUFL_DYNAMIC_SFZ,
+	SMUFL_STRINGS_DOWN_BOW,
+	SMUFL_STRINGS_UP_BOW,
 	SMUFL_METRONOME_QUARTER_UP,
 }
 
@@ -171,6 +189,7 @@ Clef :: enum {
 	Bass,
 	Alto,
 	Tenor,
+	Percussion,
 }
 
 Accidental_Override :: enum {
@@ -208,12 +227,15 @@ Articulation_Kind :: enum u8 {
 	Marcato_Staccato,
 	Tenuto_Accent,
 	Marcato_Tenuto,
+	Down_Bow,
+	Up_Bow,
 }
 
 Note :: struct {
 	pitch:      Pitch,
 	tie_start:  bool,
 	tie_end:    bool,
+	harmonic:   bool,
 	tie_arch:   f32,
 	acc_offset: [2]f32,
 }
@@ -246,6 +268,7 @@ Entry :: struct {
 	x_offset:     f32,
 	articulation: Articulation_Kind,
 	artic_offset: [2]f32,
+	tremolo:      u8,
 	is_grace:     bool,
 	grace_anchor: Grace_Anchor,
 	grace_beat:   Rational,

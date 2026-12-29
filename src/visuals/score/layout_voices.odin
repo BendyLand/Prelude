@@ -197,7 +197,7 @@ staff_measure_notes_bounds :: proc(
 		}
 		_, _, cur_key := theory.effective_transposition(tr, sm.meta.key_sig, display_transposed)
 		_, _, prev_key := theory.effective_transposition(tr, prev_meta.key_sig, display_transposed)
-		key_changed := cur_key != prev_key
+		key_changed := staff.clef != .Percussion && cur_key != prev_key
 		time_changed := sm.meta.time_sig != prev_meta.time_sig
 		ts_w: f32 = 0.0
 		if time_changed {

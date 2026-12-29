@@ -58,6 +58,7 @@ clone_score :: proc(src: ^Score) -> Score {
 		for &sp, p_i in src.parts {
 			dp := Part {
 				name            = len(sp.name) > 0 ? strings.clone(sp.name) : "",
+				abbr            = len(sp.abbr) > 0 ? strings.clone(sp.abbr) : "",
 				sound           = sp.sound,
 				transpose       = sp.transpose,
 				breaks          = clone_slice_to_dynamic(sp.breaks[:]),
@@ -113,6 +114,7 @@ clone_score :: proc(src: ^Score) -> Score {
 												x_offset     = se.x_offset,
 												articulation = se.articulation,
 												artic_offset = se.artic_offset,
+												tremolo      = se.tremolo,
 												is_grace     = se.is_grace,
 												grace_anchor = se.grace_anchor,
 												grace_beat   = se.grace_beat,

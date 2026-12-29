@@ -5053,3 +5053,288 @@ test_rhythm_locked_lyrics_mode_and_serialization :: proc(t: ^testing.T) {
 		"Staves without lyrics or custom lyric_style must omit lyrics keys completely in sparse TOML",
 	)
 }
+
+@(test)
+test_actor_prelude_orchestral_mxl_import :: proc(t: ^testing.T) {
+	// Self-contained 22-part / 23-staff orchestral MusicXML fixture exercising >16 parts,
+	// <part-group> sub-part naming, <part-abbreviation>, <scaling> <3.5pt, <staff-distance>,
+	// <print new-page="yes">, percussion clef, bowings, diamond harmonics, tremolos, and <rehearsal>
+	zb := strings.builder_make()
+	defer strings.builder_destroy(&zb)
+	strings.write_string(
+		&zb,
+		"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<score-partwise version=\"4.0\">\n" +
+		"  <movement-title>Orchestral Fixture</movement-title>\n" +
+		"  <defaults><scaling><millimeters>3.9956</millimeters><tenths>40</tenths></scaling>" +
+		"<page-layout><page-height>3560</page-height><page-width>2797</page-width></page-layout>" +
+		"<staff-layout><staff-distance>93</staff-distance></staff-layout></defaults>\n  <part-list>\n",
+	)
+	for i in 1 ..= 22 {
+		if i == 8 {
+			strings.write_string(
+				&zb,
+				"    <part-group number=\"1\" type=\"start\"><group-name>Horns in F</group-name><group-abbreviation>Hn.</group-abbreviation></part-group>\n",
+			)
+		}
+		pname := "Inst"
+		pabbr := "In."
+		if i == 8 {
+			pname = "1 2"
+			pabbr = "1 2"
+		}
+		else if i == 9 {
+			pname = "3 4"
+			pabbr = "3 4"
+		}
+		else if i == 15 {
+			pname = "Percussion 1"
+			pabbr = "Perc. 1"
+		}
+		else if i == 17 {
+			pname = "Harp"
+			pabbr = "Hp."
+		}
+		else if i == 18 {
+			pname = "Violin I"
+			pabbr = "Vln. I"
+		}
+		else if i == 22 {
+			pname = "Contrabass"
+			pabbr = "Cb."
+		}
+		strings.write_string(&zb, "    <score-part id=\"P")
+		strings.write_int(&zb, i)
+		strings.write_string(&zb, "\"><part-name>")
+		strings.write_string(&zb, pname)
+		strings.write_string(&zb, "</part-name><part-abbreviation>")
+		strings.write_string(&zb, pabbr)
+		strings.write_string(&zb, "</part-abbreviation></score-part>\n")
+		if i == 9 {
+			strings.write_string(&zb, "    <part-group number=\"1\" type=\"stop\"/>\n")
+		}
+	}
+	strings.write_string(&zb, "  </part-list>\n")
+	for i in 1 ..= 22 {
+		strings.write_string(&zb, "  <part id=\"P")
+		strings.write_int(&zb, i)
+		strings.write_string(&zb, "\">\n")
+		for m in 1 ..= 8 {
+			strings.write_string(&zb, "    <measure number=\"")
+			strings.write_int(&zb, m)
+			strings.write_string(&zb, "\">\n")
+			if i == 1 && m == 7 {
+				strings.write_string(&zb, "      <print new-page=\"yes\"/>\n")
+			}
+			if m == 1 {
+				if i == 15 {
+					strings.write_string(
+						&zb,
+						"      <attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>percussion</sign></clef></attributes>\n" +
+						"      <note><unpitched><display-step>E</display-step><display-octave>5</display-octave></unpitched><duration>16</duration><voice>1</voice><type>whole</type><notations><ornaments><tremolo type=\"single\">3</tremolo></ornaments></notations></note>\n",
+					)
+				}
+				else if i == 17 {
+					strings.write_string(
+						&zb,
+						"      <attributes><divisions>4</divisions><staves>2</staves><time><beats>4</beats><beat-type>4</beat-type></time><clef number=\"1\"><sign>G</sign><line>2</line></clef><clef number=\"2\"><sign>F</sign><line>4</line></clef></attributes>\n" +
+						"      <note><rest measure=\"yes\"/><duration>16</duration><voice>1</voice><staff>1</staff></note>\n" +
+						"      <backup><duration>16</duration></backup>\n" +
+						"      <note><rest measure=\"yes\"/><duration>16</duration><voice>2</voice><staff>2</staff></note>\n",
+					)
+				}
+				else if i == 18 {
+					strings.write_string(
+						&zb,
+						"      <attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>\n" +
+						"      <direction placement=\"above\"><direction-type><rehearsal>A</rehearsal></direction-type></direction>\n" +
+						"      <note><pitch><step>E</step><octave>5</octave></pitch><duration>16</duration><voice>1</voice><type>whole</type><notations><technical><up-bow/></technical></notations></note>\n" +
+						"      <note><chord/><pitch><step>B</step><octave>5</octave></pitch><duration>16</duration><voice>1</voice><type>whole</type><notehead filled=\"no\">diamond</notehead></note>\n",
+					)
+				}
+				else {
+					strings.write_string(
+						&zb,
+						"      <attributes><divisions>4</divisions><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>\n" +
+						"      <note><rest measure=\"yes\"/><duration>16</duration><voice>1</voice></note>\n",
+					)
+				}
+			}
+			else {
+				strings.write_string(
+					&zb,
+					"      <note><rest measure=\"yes\"/><duration>16</duration><voice>1</voice></note>\n",
+				)
+			}
+			strings.write_string(&zb, "    </measure>\n")
+		}
+		strings.write_string(&zb, "  </part>\n")
+	}
+	strings.write_string(&zb, "</score-partwise>\n")
+
+	fix_xml_path := "/tmp/prelude_test_orch_22.musicxml"
+	defer os.remove(fix_xml_path)
+	testing.expect(
+		t,
+		os.write_entire_file(fix_xml_path, transmute([]u8)strings.to_string(zb)) == nil,
+		"Writing 22-part orchestral MusicXML fixture should succeed",
+	)
+	fs, f_ok := score.load(fix_xml_path)
+	testing.expect(t, f_ok, "Loading 22-part orchestral MusicXML fixture must succeed")
+	if f_ok {
+		defer score.destroy(&fs)
+		testing.expect(
+			t,
+			len(fs.parts) == 22 &&
+			score.total_staff_count(&fs) == 23 &&
+			fs.parts[7].name == "Horns in F 1 2" &&
+			fs.parts[7].abbr == "Hn. 1 2" &&
+			fs.parts[14].staves[0].clef == .Percussion &&
+			fs.parts[14].staves[0].measures[0].voices[0].entries[0].tremolo == 3 &&
+			fs.parts[17].staves[0].measures[0].voices[0].entries[0].articulation == .Up_Bow &&
+			fs.parts[17].staves[0].measures[0].voices[0].entries[0].notes[1].harmonic &&
+			fs.parts[21].name == "Contrabass",
+			"22-part MusicXML fixture must preserve all parts, grouped names, percussion clef, tremolo, bowing, and harmonics",
+		)
+	}
+
+	if !os.exists("tests/mxl/ActorPreludeSample.mxl") {
+		return
+	}
+	s, ok := score.load("tests/mxl/ActorPreludeSample.mxl")
+	testing.expect(t, ok, "Loading tests/mxl/ActorPreludeSample.mxl must succeed")
+	if !ok {
+		return
+	}
+	defer score.destroy(&s)
+
+	// 1. All 22 orchestral parts and 23 staves (including Harp & all 5 String parts at the bottom)
+	testing.expect(
+		t,
+		len(s.parts) == 22 && score.total_staff_count(&s) == 23 && score.measure_count(&s) == 41,
+		"ActorPreludeSample.mxl must import all 22 parts, 23 staves, and 41 measures without truncation",
+	)
+	if len(s.parts) < 22 {
+		return
+	}
+
+	testing.expect(
+		t,
+		s.title == "Prelude to a Tragedy" &&
+		s.composer == "Lee Actor (2003)" &&
+		len(s.page_texts) >= 1 &&
+		strings.contains(s.page_texts[0].text, "Polygames"),
+		"Title, full composer credit, and copyright footer must import cleanly",
+	)
+
+	// Verify grouped sub-part names (<part-group>), abbreviations, clefs, and transpositions
+	testing.expect(
+		t,
+		s.parts[0].name == "Piccolo" &&
+		s.parts[0].transpose == theory.Transposition{7, 12} &&
+		s.parts[7].name == "Horns in F 1 2" &&
+		s.parts[7].abbr == "Hn. 1 2" &&
+		s.parts[8].name == "Horns in F 3 4" &&
+		s.parts[10].name == "Trombones 1 2" &&
+		s.parts[11].name == "Trombones 3" &&
+		s.parts[14].name == "Percussion 1" &&
+		s.parts[14].staves[0].clef == .Percussion &&
+		s.parts[15].name == "Percussion 2" &&
+		s.parts[15].staves[0].clef == .Percussion &&
+		s.parts[16].name == "Harp" &&
+		len(s.parts[16].staves) == 2 &&
+		s.parts[17].name == "Violin I" &&
+		s.parts[17].abbr == "Vln. I" &&
+		s.parts[18].name == "Violin II" &&
+		s.parts[19].name == "Viola" &&
+		s.parts[19].staves[0].clef == .Alto &&
+		s.parts[20].name == "Violoncello" &&
+		s.parts[20].staves[0].clef == .Bass &&
+		s.parts[21].name == "Contrabass" &&
+		s.parts[21].transpose == theory.Transposition{-7, -12},
+		"Grouped brass/percussion names, abbreviations, percussion/alto/bass clefs, Harp grand staff, and all 5 String parts must match",
+	)
+
+	// 2. Verify special orchestral notations: Harp B5+B6 chord, Percussion 1 tremolo roll, Violin I open-diamond harmonic, Viola up-bow, Rehearsal [A]
+	harp_m0 := &s.parts[16].staves[0].measures[0].voices[0]
+	perc1_m32 := &s.parts[14].staves[0].measures[32].voices[0]
+	vln1_m0 := &s.parts[17].staves[0].measures[0].voices[0]
+	vla_m0 := &s.parts[19].staves[0].measures[0].voices[0]
+	testing.expect(
+		t,
+		len(harp_m0.entries) >= 1 &&
+		len(harp_m0.entries[0].notes) == 2 &&
+		len(perc1_m32.entries) >= 1 &&
+		perc1_m32.entries[0].tremolo == 3 &&
+		len(vln1_m0.entries) >= 1 &&
+		len(vln1_m0.entries[0].notes) == 2 &&
+		vln1_m0.entries[0].notes[1].harmonic &&
+		len(vla_m0.entries) == 12 &&
+		vla_m0.entries[0].articulation == .Up_Bow,
+		"Harp B5+B6 chord, Percussion stem tremolo, Violin I open-diamond harmonic chord, and Viola up-bow articulation must import",
+	)
+
+	found_reh_a := false
+	for tx in s.parts[17].staves[0].texts {
+		if tx.measure == 18 && tx.text == "[A]" && tx.style.bold {
+			found_reh_a = true
+			break
+		}
+	}
+	testing.expect(t, found_reh_a, "Rehearsal mark [A] at measure 19 (0-based 18) must import")
+
+	// 3. Verify full-score page scaling, 5 explicit systems (1-8, 9-17, 18-25, 26-33, 34-41), and vertical page fit
+	font_bytes, font_err := os.read_entire_file("Bravura.otf", context.allocator)
+	testing.expect(t, font_err == nil, "Bravura.otf should be readable")
+	defer delete(font_bytes)
+	fonts := layer.Fonts{}
+	fonts.music.font_bytes = font_bytes
+	defer {
+		fonts.music.font_bytes = nil
+	}
+
+	layout := score.compute_score_layout(&s, &fonts.music)
+	testing.expect(
+		t,
+		s.page.staff_space_pt < 3.0 &&
+		layout.system_count == 5 &&
+		layout.systems[0].start_measure == 0 &&
+		layout.systems[0].end_measure == 8 &&
+		layout.systems[1].start_measure == 8 &&
+		layout.systems[1].end_measure == 17 &&
+		layout.systems[4].start_measure == 33 &&
+		layout.systems[4].end_measure == 41,
+		"Orchestral staff scaling (~2.83 pt) and all 5 MusicXML <print> system breaks must be preserved",
+	)
+	bot_staff_y := score.staff_y_in_system(&layout, 0, 22) + layout.staff_h
+	testing.expect(
+		t,
+		bot_staff_y <= s.page.height_pt - s.page.margin_bottom + 1.0,
+		"Bottom Contrabass staff (staff 23) must fit cleanly inside the page height",
+	)
+
+	// 4. Verify TOML round-trip & vector PDF export of the 22-part orchestral score
+	toml_path := "/tmp/prelude_test_actor_prelude.toml"
+	defer os.remove(toml_path)
+	testing.expect(t, score.save(&s, toml_path), "Saving 22-part orchestral score to TOML must succeed")
+	reloaded, rl_ok := score.load(toml_path)
+	testing.expect(t, rl_ok, "Reloading 22-part orchestral score from TOML must succeed")
+	defer score.destroy(&reloaded)
+	testing.expect(
+		t,
+		len(reloaded.parts) == 22 &&
+		reloaded.parts[14].staves[0].clef == .Percussion &&
+		reloaded.parts[17].abbr == "Vln. I" &&
+		reloaded.parts[14].staves[0].measures[32].voices[0].entries[0].tremolo == 3 &&
+		reloaded.parts[17].staves[0].measures[0].voices[0].entries[0].notes[1].harmonic &&
+		reloaded.parts[19].staves[0].measures[0].voices[0].entries[0].articulation == .Up_Bow,
+		"TOML round-trip must preserve all 22 parts, percussion clefs, abbreviations, tremolos, harmonics, and bowings",
+	)
+
+	pdf_path := "/tmp/prelude_test_actor_prelude.pdf"
+	defer os.remove(pdf_path)
+	testing.expect(
+		t,
+		score.export_pdf(&reloaded, &fonts, pdf_path),
+		"Exporting 22-part orchestral PDF must succeed",
+	)
+}

@@ -165,6 +165,11 @@ save_toml :: proc(s: ^Score, path: string) -> bool {
 		strings.write_string(&b, "name = ")
 		toml.write_toml_string(&b, part.name)
 		strings.write_byte(&b, '\n')
+		if len(part.abbr) > 0 {
+			strings.write_string(&b, "abbr = ")
+			toml.write_toml_string(&b, part.abbr)
+			strings.write_byte(&b, '\n')
+		}
 		if part.sound != .Auto {
 			fmt.sbprintfln(&b, "sound = \"%s\"", theory.sound_to_string(part.sound))
 		}
@@ -354,6 +359,8 @@ load_toml_bytes :: proc(data: []u8, path: string) -> (s: Score, ok: bool) {
 				continue
 			}
 			part_name := strings.clone(toml.get_or(p_tbl, "name", ""))
+			raw_abbr := strings.trim_space(toml.get_or(p_tbl, "abbr", ""))
+			part_abbr := len(raw_abbr) > 0 ? strings.clone(raw_abbr) : ""
 			part_sound := theory.string_to_sound(toml.get_or(p_tbl, "sound", ""))
 			part_tr := theory.default_transposition_for_name(part_name)
 			if toml.has_key(p_tbl, "transpose_diatonic") ||
@@ -365,6 +372,7 @@ load_toml_bytes :: proc(data: []u8, path: string) -> (s: Score, ok: bool) {
 			}
 			part := Part {
 				name      = part_name,
+				abbr      = part_abbr,
 				sound     = part_sound,
 				transpose = part_tr,
 			}

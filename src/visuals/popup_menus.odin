@@ -750,6 +750,8 @@ sync_parts_popup :: proc(popup: ^Layout_Popup, s: ^score.Score) {
 				ptag = "Tenor"
 			case .Bass:
 				ptag = "Bass"
+			case .Percussion:
+				ptag = "Perc."
 			}
 		}
 		glen := min(len(ptag), len(popup.part_tags[i]))

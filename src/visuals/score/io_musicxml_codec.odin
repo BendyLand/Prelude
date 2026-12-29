@@ -272,6 +272,15 @@ xml_child_f32 :: proc(doc: ^xml.Document, parent_id: xml.Element_ID, ident: stri
 }
 
 @(private = "package")
+xml_parse_f32_trimmed :: proc(raw: string) -> (f32, bool) {
+	trimmed := strings.trim_space(raw)
+	if len(trimmed) == 0 {
+		return 0.0, false
+	}
+	return strconv.parse_f32(trimmed)
+}
+
+@(private = "package")
 collapse_single_line :: proc(raw: string) -> string {
 	trimmed := strings.trim_space(raw)
 	if len(trimmed) == 0 {
@@ -279,18 +288,95 @@ collapse_single_line :: proc(raw: string) -> string {
 	}
 	b := strings.builder_make()
 	defer strings.builder_destroy(&b)
-	for i in 0 ..< len(trimmed) {
+	i := 0
+	for i < len(trimmed) {
 		c := trimmed[i]
 		if c == '\r' || c == '\n' || c == '\t' {
 			if len(b.buf) > 0 && b.buf[len(b.buf) - 1] != ' ' {
 				strings.write_byte(&b, ' ')
 			}
+			i += 1
+			continue
 		}
-		else {
+		// Normalize common UTF-8 typographic symbols in MusicXML credits/directions to printable ASCII
+		if c == 0xC2 && i + 1 < len(trimmed) {
+			c1 := trimmed[i + 1]
+			if c1 == 0xA0 {
+				if len(b.buf) > 0 && b.buf[len(b.buf) - 1] != ' ' {
+					strings.write_byte(&b, ' ')
+				}
+				i += 2
+				continue
+			}
+			if c1 == 0xA9 {
+				strings.write_string(&b, "(c)")
+				i += 2
+				continue
+			}
+			if c1 == 0xAE {
+				strings.write_string(&b, "(R)")
+				i += 2
+				continue
+			}
+		}
+		if c == 0xE2 && i + 2 < len(trimmed) && trimmed[i + 1] == 0x80 {
+			c2 := trimmed[i + 2]
+			if c2 == 0x93 || c2 == 0x94 {
+				strings.write_byte(&b, '-')
+				i += 3
+				continue
+			}
+			if c2 == 0x98 || c2 == 0x99 {
+				strings.write_byte(&b, '\'')
+				i += 3
+				continue
+			}
+			if c2 == 0x9C || c2 == 0x9D {
+				strings.write_byte(&b, '"')
+				i += 3
+				continue
+			}
+			if c2 == 0xA6 {
+				strings.write_string(&b, "...")
+				i += 3
+				continue
+			}
+		}
+		if c >= 0x20 && c <= 0x7E {
+			if c == ' ' && len(b.buf) > 0 && b.buf[len(b.buf) - 1] == ' ' {
+				i += 1
+				continue
+			}
 			strings.write_byte(&b, c)
 		}
+		i += 1
 	}
 	return strings.clone(strings.trim_space(strings.to_string(b)))
+}
+
+@(private = "package")
+is_numeric_subpart_label :: proc(label: string) -> bool {
+	trimmed := strings.trim_space(label)
+	if len(trimmed) == 0 {
+		return false
+	}
+	has_alnum := false
+	for i in 0 ..< len(trimmed) {
+		c := trimmed[i]
+		if c >= '0' && c <= '9' {
+			has_alnum = true
+			continue
+		}
+		if c == 'I' || c == 'V' || c == 'X' || c == 'i' || c == 'v' || c == 'x' {
+			has_alnum = true
+			continue
+		}
+		if c == ' ' || c == ',' || c == '.' || c == '-' || c == '/' || c == '&' {
+			continue
+		}
+		return false
+	}
+	return has_alnum
 }
 
 @(private = "package")
@@ -348,6 +434,9 @@ parse_musicxml_clef :: proc(doc: ^xml.Document, clef_id: xml.Element_ID) -> theo
 	sign, _ := xml_child_text(doc, clef_id, "sign")
 	line, has_line := xml_child_int(doc, clef_id, "line")
 	oct_chg, _ := xml_child_int(doc, clef_id, "clef-octave-change")
+	if shared.equal_ci(sign, "percussion") {
+		return .Percussion
+	}
 	if shared.equal_ci(sign, "F") {
 		return .Bass
 	}
@@ -472,7 +561,62 @@ parse_musicxml_articulations :: proc(doc: ^xml.Document, art_id: xml.Element_ID)
 }
 
 @(private = "package")
-sound_from_musicxml_hint :: proc(inst_sound, part_name: string, midi_prog_1based: int) -> theory.Sound_Kind {
+parse_musicxml_technical_bowing :: proc(
+	doc: ^xml.Document,
+	tech_id: xml.Element_ID,
+) -> theory.Articulation_Kind {
+	for v in doc.elements[tech_id].value {
+		cid, is_el := v.(xml.Element_ID)
+		if !is_el || doc.elements[cid].kind != .Element {
+			continue
+		}
+		switch doc.elements[cid].ident {
+		case "down-bow":
+			return .Down_Bow
+		case "up-bow":
+			return .Up_Bow
+		}
+	}
+	return .None
+}
+
+@(private = "package")
+parse_musicxml_ornament_tremolo :: proc(doc: ^xml.Document, orn_id: xml.Element_ID) -> u8 {
+	for v in doc.elements[orn_id].value {
+		cid, is_el := v.(xml.Element_ID)
+		if !is_el || doc.elements[cid].kind != .Element || doc.elements[cid].ident != "tremolo" {
+			continue
+		}
+		ttype, has_tt := xml.find_attribute_val_by_key(doc, cid, "type")
+		if has_tt && !shared.equal_ci(ttype, "single") {
+			continue
+		}
+		txt := xml_elem_text(doc, cid)
+		if len(txt) == 0 {
+			return 3
+		}
+		if slashes, ok := strconv.parse_int(txt); ok && slashes >= 1 {
+			return u8(clamp(slashes, 1, 3))
+		}
+	}
+	return 0
+}
+
+@(private = "package")
+sound_from_musicxml_hint :: proc(
+	inst_sound, part_name: string,
+	midi_prog_1based: int,
+	is_unpitched_perc: bool = false,
+) -> theory.Sound_Kind {
+	if is_unpitched_perc ||
+	   shared.contains_ci(inst_sound, "drum") ||
+	   shared.contains_ci(inst_sound, "cymbal") ||
+	   shared.contains_ci(inst_sound, "percussion") ||
+	   shared.contains_ci(inst_sound, "timpani") ||
+	   shared.contains_ci(part_name, "percussion") ||
+	   shared.contains_ci(part_name, "timpani") {
+		return .Mallet
+	}
 	if midi_prog_1based >= 1 && midi_prog_1based <= 128 {
 		snd, _ := gm_program_to_sound(midi_prog_1based - 1)
 		return snd
@@ -633,4 +777,108 @@ prescan_musicxml_part_staves :: proc(
 		}
 
 	return num_staves, staff_clefs, part_tr
+}
+
+@(private = "package")
+parse_musicxml_note_lyrics :: proc(
+	doc: ^xml.Document,
+	note_el: xml.Element_ID,
+	ne: ^theory.Entry,
+	target_v: int,
+	open_ext: ^[theory.MAX_LYRIC_VERSES]bool,
+) {
+	parsed_verse: [theory.MAX_LYRIC_VERSES]bool
+	for lnv in doc.elements[note_el].value {
+		lid, is_lel := lnv.(xml.Element_ID)
+		if !is_lel || doc.elements[lid].kind != .Element || doc.elements[lid].ident != "lyric" {
+			continue
+		}
+		vnum := 1
+		if num_str, has_num := xml.find_attribute_val_by_key(doc, lid, "number"); has_num {
+			if pn, ok_pn := strconv.parse_int(num_str); ok_pn && pn >= 1 {
+				vnum = pn
+			}
+		}
+		verse := clamp(vnum - 1, 0, theory.MAX_LYRIC_VERSES - 1)
+		syllabic_str, _ := xml_child_text(doc, lid, "syllabic")
+		has_ext := false
+		ext_stop := false
+		ext_start := false
+		tb_lyr := strings.builder_make()
+		defer strings.builder_destroy(&tb_lyr)
+		first_txt := true
+		for lcv in doc.elements[lid].value {
+			lcid, is_lcel := lcv.(xml.Element_ID)
+			if !is_lcel || doc.elements[lcid].kind != .Element {
+				continue
+			}
+			if doc.elements[lcid].ident == "text" {
+				seg := strings.trim_space(xml_elem_text(doc, lcid))
+				if len(seg) > 0 {
+					if !first_txt {
+						strings.write_byte(&tb_lyr, ' ')
+					}
+					first_txt = false
+					strings.write_string(&tb_lyr, seg)
+				}
+			}
+			else if doc.elements[lcid].ident == "extend" {
+				has_ext = true
+				etype, has_et := xml.find_attribute_val_by_key(doc, lcid, "type")
+				if has_et {
+					if shared.equal_ci(etype, "stop") {
+						ext_stop = true
+					}
+					else if shared.equal_ci(etype, "start") {
+						ext_start = true
+					}
+				}
+			}
+		}
+		ltxt := strings.to_string(tb_lyr)
+		parsed_verse[verse] = true
+		if len(ltxt) > 0 {
+			lnk := theory.Lyric_Link.None
+			if shared.equal_ci(syllabic_str, "begin") || shared.equal_ci(syllabic_str, "middle") {
+				lnk = .Hyphen
+				open_ext^[verse] = false
+			}
+			else if has_ext && !ext_stop {
+				lnk = .Extender
+				open_ext^[verse] = true
+			}
+			else {
+				open_ext^[verse] = false
+			}
+			theory.set_entry_lyric(ne, verse, ltxt, lnk)
+		}
+		else if has_ext {
+			theory.set_entry_lyric(ne, verse, "", .Melisma)
+			if ext_stop {
+				open_ext^[verse] = false
+			}
+			else if ext_start {
+				open_ext^[verse] = true
+			}
+		}
+	}
+	if target_v == 0 {
+		is_tied_cont := len(ne.notes) > 0
+		for n in ne.notes {
+			if !n.tie_end {
+				is_tied_cont = false
+				break
+			}
+		}
+		for verse in 0 ..< theory.MAX_LYRIC_VERSES {
+			if !parsed_verse[verse] && open_ext^[verse] {
+				if is_tied_cont {
+					theory.set_entry_lyric(ne, verse, "", .Melisma)
+				}
+				else {
+					open_ext^[verse] = false
+				}
+			}
+		}
+	}
 }

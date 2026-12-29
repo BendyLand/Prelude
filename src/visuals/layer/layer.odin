@@ -143,6 +143,7 @@ draw_clef :: proc(
 		.Bass       = 1.0,
 		.Alto       = 2.0,
 		.Tenor      = 1.0,
+		.Percussion = 2.0,
 	}
 	y := top_center_y + clef_offsets[clef] * space
 	draw_glyph(l, atlas, theory.clef_glyph(clef), x, y, em_size, color)
@@ -156,6 +157,9 @@ draw_key_sig :: proc(
 	start_x, top_center_y, space, em_size: f32,
 	color: [4]f32,
 ) -> f32 {
+	if clef == .Percussion {
+		return start_x
+	}
 	@(static, rodata)
 	sharp_steps := [theory.Clef][7]int {
 		.Treble     = {0, 3, -1, 2, 5, 1, 4},
@@ -163,6 +167,7 @@ draw_key_sig :: proc(
 		.Bass       = {2, 5, 1, 4, 7, 3, 6},
 		.Alto       = {1, 4, 0, 3, 6, 2, 5},
 		.Tenor      = {6, 2, 5, 1, 4, 0, 3},
+		.Percussion = {0, 3, -1, 2, 5, 1, 4},
 	}
 	@(static, rodata)
 	flat_steps := [theory.Clef][7]int {
@@ -171,6 +176,7 @@ draw_key_sig :: proc(
 		.Bass       = {6, 3, 7, 4, 8, 5, 9},
 		.Alto       = {5, 2, 6, 3, 7, 4, 8},
 		.Tenor      = {3, 0, 4, 1, 5, 2, 6},
+		.Percussion = {4, 1, 5, 2, 6, 3, 7},
 	}
 	x := start_x
 	count := min(abs(int(fifths)), 7)
@@ -544,7 +550,8 @@ draw_entry :: proc(
 	for i in 0 ..< cl.note_count {
 		note := entry.notes[i]
 		np := cl.notes[i]
-		draw_glyph(l, atlas, cl.head_cp, np.head_x, np.cy, cl.eff_em, color)
+		head_cp := theory.notehead_glyph_for_note(kind, note.harmonic)
+		draw_glyph(l, atlas, head_cp, np.head_x, np.cy, cl.eff_em, color)
 		if np.shows_acc {
 			draw_glyph(
 				l,
@@ -597,6 +604,23 @@ draw_entry :: proc(
 				tip_y := cl.stem_up ? cl.stem_top : cl.stem_bot
 				draw_glyph(l, atlas, flag_cp, cl.stem_x, tip_y, cl.eff_em, color)
 			}
+		}
+	}
+	if trem_cp, has_trem := theory.tremolo_glyph(entry.tremolo); has_trem {
+		if kind != theory.Note_Kind.Whole {
+			s_x := beamed ? beam_stem_x : cl.stem_x
+			s_top := beamed ? beam_stem_top : cl.stem_top
+			s_bot := beamed ? beam_stem_bot : cl.stem_bot
+			s_th := beamed ? beam_stem_thick : cl.stem_thick
+			s_up := beamed ? beam_stem_up : cl.stem_up
+			s_len := max(cl.eff_space, s_bot - s_top)
+			inset := clamp(s_len * 0.40, cl.eff_space * 1.05, cl.eff_space * 1.85)
+			trem_y := s_up ? (s_top + inset) : (s_bot - inset)
+			draw_glyph(l, atlas, trem_cp, s_x + s_th * 0.5, trem_y, cl.eff_em, color)
+		}
+		else {
+			high_y := top_center_y + f32(cl.min_step) * (space * 0.5)
+			draw_glyph(l, atlas, trem_cp, cx, high_y - cl.eff_space * 1.35, cl.eff_em, color)
 		}
 	}
 	if entry.articulation != .None {

@@ -326,6 +326,9 @@ write_note :: proc(b: ^strings.Builder, n: Note) {
 		strings.write_string(b, "##")
 	}
 	fmt.sbprintf(b, "%d", n.pitch.octave)
+	if n.harmonic {
+		strings.write_string(b, "<>")
+	}
 	if abs(n.acc_offset.x) >= 0.0005 || abs(n.acc_offset.y) >= 0.0005 {
 		strings.write_byte(b, '[')
 		write_compact_f32(b, n.acc_offset.x)
@@ -380,6 +383,10 @@ parse_note :: proc(tok: string) -> (n: Note, ok: bool) {
 			}
 			s = s[:lb]
 		}
+	}
+	if len(s) > 3 && strings.has_suffix(s, "<>") {
+		n.harmonic = true
+		s = s[:len(s) - 2]
 	}
 	if len(s) < 2 {
 		return {}, false
@@ -457,6 +464,9 @@ write_entry :: proc(b: ^strings.Builder, entry: ^Entry, include_dur: bool) {
 	if include_dur {
 		fmt.sbprintf(b, ":%d/%d", entry.duration.num, entry.duration.den)
 	}
+	if len(entry.notes) > 0 && entry.tremolo >= 1 && entry.tremolo <= 3 {
+		fmt.sbprintf(b, "^%d", entry.tremolo)
+	}
 	if len(entry.notes) > 0 && entry.articulation != .None {
 		strings.write_byte(b, '!')
 		strings.write_string(b, articulation_to_string(entry.articulation))
@@ -506,6 +516,15 @@ parse_bar :: proc(bar_text: string, voice: ^Voice) {
 				artic = parsed_artic
 			}
 			raw_tok = raw_tok[:bang]
+		}
+		tremolo: u8 = 0
+		if caret_pos := strings.last_index_byte(raw_tok, '^');
+		   caret_pos > 0 && caret_pos + 1 < len(raw_tok) {
+			if t_cnt, t_ok := strconv.parse_int(raw_tok[caret_pos + 1:]);
+			   t_ok && t_cnt >= 1 && t_cnt <= 3 {
+				tremolo = u8(t_cnt)
+				raw_tok = raw_tok[:caret_pos]
+			}
 		}
 		body := raw_tok
 		dur := last_dur
@@ -580,6 +599,9 @@ parse_bar :: proc(bar_text: string, voice: ^Voice) {
 		if len(entry.notes) > 0 && artic != .None {
 			entry.articulation = artic
 			entry.artic_offset = artic_off
+		}
+		if len(entry.notes) > 0 && tremolo > 0 {
+			entry.tremolo = tremolo
 		}
 		append(&voice.entries, entry)
 	}

@@ -300,7 +300,8 @@ compute_part_label_geometry :: proc(
 	eff := theory.resolve_text_style(part.label_style, DEFAULT_PART_LABEL_STYLE)
 	chosen_atlas := resolve_score_text_atlas(fonts, text_atlas, eff)
 	abbr_buf: [32]u8
-	label := sys_idx == 0 ? part.name : theory.abbreviate_part_name(part.name, abbr_buf[:])
+	label :=
+		sys_idx == 0 ? part.name : (len(part.abbr) > 0 ? part.abbr : theory.abbreviate_part_name(part.name, abbr_buf[:]))
 	name_em: f32 = sys_idx == 0 ? eff.size : max(6.0, eff.size * (8.0 / 8.5))
 	nw := measure_text_safe(chosen_atlas, label, name_em)
 	right_edge := sys.x - (part_staff_count > 1 ? space * 1.2 : space * 0.8)

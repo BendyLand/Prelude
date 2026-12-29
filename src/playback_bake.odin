@@ -107,6 +107,10 @@ articulation_playback_profile :: proc "contextless" (
 		return {.Accent}, 1.0, 1.0, true
 	case .Marcato_Tenuto:
 		return {.Accent}, 1.0, 1.12, true
+	case .Down_Bow:
+		return {}, 1.0, 1.05, false
+	case .Up_Bow:
+		return {}, 1.0, 1.0, false
 	}
 	return {}, 1.0, 1.0, false
 }

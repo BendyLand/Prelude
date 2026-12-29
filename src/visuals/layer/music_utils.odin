@@ -125,7 +125,8 @@ compute_entry_chord_layout :: proc(
 		if st < min_step {min_step = st}
 		if st > max_step {max_step = st}
 		cy := top_center_y + f32(st) * (space * 0.5)
-		shows_acc := bar_acc != nil ? theory.should_draw_accidental(bar_acc, disp_note) : false
+		shows_acc :=
+			(clef != .Percussion && bar_acc != nil) ? theory.should_draw_accidental(bar_acc, disp_note) : false
 		acc_cp: rune = 0
 		acc_w: f32 = 0.0
 		if shows_acc {
@@ -385,7 +386,8 @@ articulation_placement :: proc(
 	ox, oy, top_y, bot_y: f32,
 	ok: bool,
 ) {
-	above := !stem_up
+	is_bow := kind == .Down_Bow || kind == .Up_Bow
+	above := is_bow ? true : (!stem_up)
 	cp_val, has_cp := theory.articulation_glyph(kind, above)
 	if !has_cp {
 		return 0, 0.0, 0.0, 0.0, 0.0, false
@@ -424,6 +426,10 @@ articulation_placement :: proc(
 
 	if above {
 		note_top := top_center_y + f32(min_step) * (space * 0.5) - space * 0.55
+		if is_bow && stem_up {
+			stem_tip := min(top_center_y + f32(min_step) * (space * 0.5) - space * 3.5, top_center_y + 2.0 * space)
+			note_top = min(note_top, stem_tip)
+		}
 		staff_top_clear := top_center_y - space * 0.42
 		target_bot := min(staff_top_clear, note_top - space * 0.34)
 		oy = has_box ? (target_bot - g.y1 * em_size) : (target_bot - est_h * 0.5)

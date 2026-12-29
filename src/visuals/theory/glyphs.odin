@@ -7,6 +7,7 @@ CLEF_GLYPHS := [Clef]rune {
 	.Bass       = SMUFL_F_CLEF,
 	.Alto       = SMUFL_C_CLEF,
 	.Tenor      = SMUFL_C_CLEF,
+	.Percussion = SMUFL_UNPITCHED_PERC_CLEF_1,
 }
 
 @(rodata)
@@ -45,6 +46,25 @@ clef_glyph :: proc(clef: Clef) -> rune {
 
 notehead_glyph :: proc(kind: Note_Kind) -> rune {
 	return NOTEHEAD_GLYPHS[kind]
+}
+
+notehead_glyph_for_note :: proc(kind: Note_Kind, harmonic: bool) -> rune {
+	if harmonic {
+		return kind == .Whole ? SMUFL_NOTEHEAD_DIAMOND_WHOLE : SMUFL_NOTEHEAD_DIAMOND_HALF
+	}
+	return NOTEHEAD_GLYPHS[kind]
+}
+
+tremolo_glyph :: proc(slashes: u8) -> (rune, bool) {
+	switch slashes {
+	case 1:
+		return SMUFL_TREMOLO_1, true
+	case 2:
+		return SMUFL_TREMOLO_2, true
+	case 3:
+		return SMUFL_TREMOLO_3, true
+	}
+	return 0, false
 }
 
 rest_glyph :: proc(kind: Note_Kind) -> rune {
@@ -107,6 +127,8 @@ ARTICULATION_GLYPHS := [Articulation_Kind][2]rune {
 	.Marcato_Staccato = {SMUFL_ARTIC_MARCATO_STACCATO_BELOW, SMUFL_ARTIC_MARCATO_STACCATO_ABOVE},
 	.Tenuto_Accent    = {SMUFL_ARTIC_TENUTO_ACCENT_BELOW, SMUFL_ARTIC_TENUTO_ACCENT_ABOVE},
 	.Marcato_Tenuto   = {SMUFL_ARTIC_MARCATO_TENUTO_BELOW, SMUFL_ARTIC_MARCATO_TENUTO_ABOVE},
+	.Down_Bow         = {SMUFL_STRINGS_DOWN_BOW, SMUFL_STRINGS_DOWN_BOW},
+	.Up_Bow           = {SMUFL_STRINGS_UP_BOW, SMUFL_STRINGS_UP_BOW},
 }
 
 articulation_glyph :: proc(kind: Articulation_Kind, above: bool) -> (rune, bool) {

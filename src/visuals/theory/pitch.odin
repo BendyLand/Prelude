@@ -21,6 +21,7 @@ CLEF_NAMES := [Clef]string {
 	.Bass       = "bass",
 	.Alto       = "alto",
 	.Tenor      = "tenor",
+	.Percussion = "percussion",
 }
 
 @(rodata)
@@ -30,6 +31,7 @@ CLEF_TOP_LINE_DIATONIC := [Clef]int {
 	.Bass       = 3 * 7 + int(Step.A),
 	.Alto       = 4 * 7 + int(Step.G),
 	.Tenor      = 4 * 7 + int(Step.E),
+	.Percussion = 5 * 7 + int(Step.F),
 }
 
 clef_to_string :: proc(c: Clef) -> string {

@@ -218,10 +218,10 @@ compute_popup_rects :: proc(
 		}
 	}
 	else if is_artic {
-		cols :: 5
-		btn_w: f32 = 48.0
+		cols :: 6
+		btn_w: f32 = 40.0
 		btn_h: f32 = 36.0
-		gap_x: f32 = 4.0
+		gap_x: f32 = 3.2
 		gap_y: f32 = 5.0
 		grid_y0 := cy + 48.0
 		for i in 0 ..< len(ARTICULATION_PICKER_KINDS) {
@@ -409,6 +409,8 @@ preset_short_tag :: proc(preset: theory.Instrument_Preset) -> string {
 		return "Tenor"
 	case .Bass:
 		return "Bass"
+	case .Percussion:
+		return "Perc."
 	}
 	return ""
 }

@@ -596,7 +596,7 @@ draw_score :: proc(l: ^layer.Layer, s: ^Score, layout: ^Score_Layout, fonts: ^la
 							prev_meta.key_sig,
 							disp_transposed,
 						)
-						key_changed := cur_key != prev_key
+						key_changed := staff.clef != .Percussion && cur_key != prev_key
 						time_changed := sm.meta.time_sig != prev_meta.time_sig
 						if key_changed || time_changed {
 							sig_x := bar_x + left_inset + space * 0.6
@@ -844,7 +844,7 @@ draw_score :: proc(l: ^layer.Layer, s: ^Score, layout: ^Score_Layout, fonts: ^la
 					lbl_atlas := layer.resolve_style_atlas(fonts, eff)
 					abbr_buf: [32]u8
 					label :=
-						sys_idx == 0 ? part.name : theory.abbreviate_part_name(part.name, abbr_buf[:])
+						sys_idx == 0 ? part.name : (len(part.abbr) > 0 ? part.abbr : theory.abbreviate_part_name(part.name, abbr_buf[:]))
 					name_em: f32 = sys_idx == 0 ? eff.size : max(6.0, eff.size * (8.0 / 8.5))
 					label_col := sys_idx == 0 ? ink : muted_ink
 					off := part_label_offset_at(part, sys_idx)

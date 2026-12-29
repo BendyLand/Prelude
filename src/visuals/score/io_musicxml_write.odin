@@ -88,6 +88,8 @@ write_musicxml_clef :: proc(b: ^strings.Builder, clef: theory.Clef, staff_num: i
 		strings.write_string(b, "          <sign>C</sign>\n          <line>3</line>\n")
 	case .Tenor:
 		strings.write_string(b, "          <sign>C</sign>\n          <line>4</line>\n")
+	case .Percussion:
+		strings.write_string(b, "          <sign>percussion</sign>\n          <line>2</line>\n")
 	}
 	strings.write_string(b, "        </clef>\n")
 }
@@ -135,9 +137,19 @@ write_musicxml_articulations :: proc(b: ^strings.Builder, kind: theory.Articulat
 	if kind == .None {
 		return
 	}
+	if kind == .Down_Bow || kind == .Up_Bow {
+		strings.write_string(b, "          <technical>\n")
+		if kind == .Down_Bow {
+			strings.write_string(b, "            <down-bow/>\n")
+		}
+		else {
+			strings.write_string(b, "            <up-bow/>\n")
+		}
+		strings.write_string(b, "          </technical>\n")
+		return
+	}
 	strings.write_string(b, "          <articulations>\n")
-	switch kind {
-	case .None:
+	#partial switch kind {
 	case .Staccato:
 		strings.write_string(b, "            <staccato/>\n")
 	case .Staccatissimo:
@@ -268,7 +280,7 @@ export_musicxml :: proc(s: ^Score, path: string) -> bool {
 
 		pname := len(part.name) > 0 ? part.name : "Part"
 		abbr_buf: [32]u8
-		abbr := theory.abbreviate_part_name(pname, abbr_buf[:])
+		abbr := len(part.abbr) > 0 ? part.abbr : theory.abbreviate_part_name(pname, abbr_buf[:])
 		gm_prog := int(sound_to_gm_program(part.sound, pname)) + 1
 
 		fmt.sbprintf(&b, "    <score-part id=\"P%d\">\n", p_idx + 1)
@@ -559,13 +571,25 @@ export_musicxml :: proc(s: ^Score, path: string) -> bool {
 								if n_idx > 0 {
 									strings.write_string(&b, "        <chord/>\n")
 								}
-								strings.write_string(&b, "        <pitch>\n")
-								fmt.sbprintf(&b, "          <step>%s</step>\n", step_letters[wp.step])
-								if wp.alter != 0 {
-									fmt.sbprintf(&b, "          <alter>%d</alter>\n", wp.alter)
+								if staff.clef == .Percussion {
+									strings.write_string(&b, "        <unpitched>\n")
+									fmt.sbprintf(
+										&b,
+										"          <display-step>%s</display-step>\n          <display-octave>%d</display-octave>\n",
+										step_letters[wp.step],
+										wp.octave,
+									)
+									strings.write_string(&b, "        </unpitched>\n")
 								}
-								fmt.sbprintf(&b, "          <octave>%d</octave>\n", wp.octave)
-								strings.write_string(&b, "        </pitch>\n")
+								else {
+									strings.write_string(&b, "        <pitch>\n")
+									fmt.sbprintf(&b, "          <step>%s</step>\n", step_letters[wp.step])
+									if wp.alter != 0 {
+										fmt.sbprintf(&b, "          <alter>%d</alter>\n", wp.alter)
+									}
+									fmt.sbprintf(&b, "          <octave>%d</octave>\n", wp.octave)
+									strings.write_string(&b, "        </pitch>\n")
+								}
 								if !entry.is_grace {
 									fmt.sbprintf(&b, "        <duration>%d</duration>\n", dur_divs)
 								}
@@ -580,11 +604,14 @@ export_musicxml :: proc(s: ^Score, path: string) -> bool {
 								for _ in 0 ..< dots {
 									strings.write_string(&b, "        <dot/>\n")
 								}
+								if note.harmonic {
+									strings.write_string(&b, "        <notehead filled=\"no\">diamond</notehead>\n")
+								}
 								if has_multi_staves {
 									fmt.sbprintf(&b, "        <staff>%d</staff>\n", staff_num)
 								}
 
-								// Collect notations (tied, slurs/glissando on primary note of voice 0, articulations)
+								// Collect notations (tied, slurs/glissando on primary note of voice 0, articulations, tremolo)
 								has_phrase_not := false
 								if v_idx == 0 && n_idx == 0 && !entry.is_grace {
 									for pm in staff.phrases {
@@ -601,7 +628,12 @@ export_musicxml :: proc(s: ^Score, path: string) -> bool {
 									}
 								}
 								has_art_not := n_idx == 0 && entry.articulation != .None
-								if note.tie_start || note.tie_end || has_phrase_not || has_art_not {
+								has_trem_not := n_idx == 0 && entry.tremolo >= 1 && entry.tremolo <= 3
+								if note.tie_start ||
+								   note.tie_end ||
+								   has_phrase_not ||
+								   has_art_not ||
+								   has_trem_not {
 									strings.write_string(&b, "        <notations>\n")
 									if note.tie_end {
 										strings.write_string(&b, "          <tied type=\"stop\"/>\n")
@@ -646,6 +678,13 @@ export_musicxml :: proc(s: ^Score, path: string) -> bool {
 									}
 									if has_art_not {
 										write_musicxml_articulations(&b, entry.articulation)
+									}
+									if has_trem_not {
+										fmt.sbprintf(
+											&b,
+											"          <ornaments>\n            <tremolo type=\"single\">%d</tremolo>\n          </ornaments>\n",
+											int(entry.tremolo),
+										)
 									}
 									strings.write_string(&b, "        </notations>\n")
 								}

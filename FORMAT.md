@@ -180,6 +180,7 @@ Each `[[parts]]` entry defines one instrument or vocal part, ordered from top to
 | Key | TOML Type | Default | Save Condition | Description |
 | :--- | :--- | :--- | :--- | :--- |
 | `name` | String | `""` | Always written | Full display name (e.g., `"Clarinet in Bb"`, `"Violin I"`). Used for system labels, automatic abbreviated labels (`Cl. I`, `Vln. I`), and fallback sound/transposition inference. |
+| `abbr` | String | `""` (auto-derived from `name`) | Written if non-empty | Explicit abbreviated label rendered on systems 2..N in full-score view (e.g., `"E. H."`, `"B. Cl."`, `"Vln. I"`). |
 | `sound` | String | Auto-inferred from `name` | Written if explicitly set (`!= Auto`) | Playback synthesizer timbre (see **Sound Identifiers** below). |
 | `transpose_diatonic` | Integer | Inferred from `name` (or `0`) | Written if non-zero or `name` implies transposition | Diatonic staff steps from **written pitch to concert pitch** (`[-28, 28]`). |
 | `transpose_chromatic` | Integer | Inferred from `name` (or `0`) | Written if non-zero or `name` implies transposition | Chromatic semitones from **written pitch to concert pitch** (`[-48, 48]`). |
@@ -256,6 +257,7 @@ Matched case-sensitively on load (unrecognized strings fall back to `"treble"`):
 | `"bass"` | *(none)* | F3 on line 4 | `A3` |
 | `"alto"` | *(none)* | C4 on line 3 | `G4` |
 | `"tenor"` | *(none)* | C4 on line 4 | `E4` |
+| `"percussion"` | *(none)* | Neutral percussion clef (`\|\|`), treble display coordinates, no key/accidentals | `F5` |
 
 > **Note on `"treble_8vb"` vs. `transpose_*`:** `"treble_8vb"` shifts the staff's clef positioning by an octave directly (used for vocal Tenor parts where `C4` sits in the third space from the bottom with `transpose = 0, 0`), whereas Guitar and Double Bass use standard `"treble"` or `"bass"` clefs paired with `transpose_diatonic = -7, transpose_chromatic = -12`.
 
@@ -323,7 +325,7 @@ Each key other than `meta` in `voices` defines a polyphonic voice stream on that
 Every entry token follows this strict left-to-right component order (no internal spaces):
 
 ```text
-<body_or_rest>[:<num>/<den>][!<articulation>[(<dx>,<dy>)]][@<x_offset>]
+<body_or_rest>[:<num>/<den>][^<1..3>][!<articulation>[(<dx>,<dy>)]][@<x_offset>]
 ```
 
 > **Suffix Ordering Rule:** Because the parser strips `@<x_offset>` from the right first, then `!<articulation>`, and finally splits `<body_or_rest>` from `:<num>/<den>`, any present suffixes **must** appear in the order `:duration` → `!articulation` → `@x_offset`. Each of the three suffixes is independently optional.

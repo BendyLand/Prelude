@@ -148,6 +148,8 @@ remove_text_edit_target :: proc(s: ^Score, target: Text_Edit_Target) -> bool {
 			return false
 		}
 		delete(p.name)
+		delete(p.abbr)
+		p.abbr = ""
 		p.name = strings.clone("")
 		p.header_style = {}
 		p.header_offset = {0.0, 0.0}
@@ -168,6 +170,8 @@ remove_text_edit_target :: proc(s: ^Score, target: Text_Edit_Target) -> bool {
 			return false
 		}
 		delete(p.name)
+		delete(p.abbr)
+		p.abbr = ""
 		p.name = strings.clone("")
 		p.label_style = {}
 		clear(&p.label_offsets)
@@ -266,6 +270,10 @@ apply_text_edit_target :: proc(
 		if !changed {
 			return false
 		}
+		if p.name != trimmed {
+			delete(p.abbr)
+			p.abbr = ""
+		}
 		delete(p.name)
 		p.name = strings.clone(trimmed)
 		p.header_style = stored_style
@@ -278,6 +286,10 @@ apply_text_edit_target :: proc(
 		changed := p.name != trimmed || p.label_style != stored_style
 		if !changed {
 			return false
+		}
+		if p.name != trimmed {
+			delete(p.abbr)
+			p.abbr = ""
 		}
 		delete(p.name)
 		p.name = strings.clone(trimmed)

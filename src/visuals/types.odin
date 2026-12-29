@@ -335,19 +335,21 @@ DYNAMIC_PICKER_KINDS := [15]theory.Dynamic_Kind {
 }
 
 @(rodata)
-ARTICULATION_PICKER_KINDS := [10]theory.Articulation_Kind {
-	// Row 1: Basic symbols
+ARTICULATION_PICKER_KINDS := [12]theory.Articulation_Kind {
+	// Row 1: Basic symbols & bowings
 	.Staccato,
 	.Staccatissimo,
 	.Tenuto,
 	.Accent,
 	.Marcato,
-	// Row 2: Basic combinations
+	.Down_Bow,
+	// Row 2: Combinations & up-bow
 	.Tenuto_Staccato,
 	.Accent_Staccato,
 	.Marcato_Staccato,
 	.Tenuto_Accent,
 	.Marcato_Tenuto,
+	.Up_Bow,
 }
 
 @(rodata)

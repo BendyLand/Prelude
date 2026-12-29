@@ -25,6 +25,7 @@ import_musicxml_part :: proc(
 
 		part := Part {
 			name      = strings.clone(ps.name),
+			abbr      = len(ps.abbr) > 0 ? strings.clone(ps.abbr) : "",
 			sound     = ps.sound,
 			transpose = part_tr,
 		}
@@ -195,6 +196,18 @@ import_musicxml_part :: proc(
 					}
 
 					has_metronome_in_dir := false
+					for dv_pre in doc.elements[cid].value {
+						dc_pre, is_pre := dv_pre.(xml.Element_ID)
+						if is_pre &&
+						   doc.elements[dc_pre].kind == .Element &&
+						   doc.elements[dc_pre].ident == "direction-type" {
+							if _, has_met := xml.find_child_by_ident(doc, dc_pre, "metronome");
+							   has_met {
+								has_metronome_in_dir = true
+								break
+							}
+						}
+					}
 					for dv in doc.elements[cid].value {
 						dcid, is_del := dv.(xml.Element_ID)
 						if !is_del || doc.elements[dcid].kind != .Element {
@@ -341,6 +354,33 @@ import_musicxml_part :: proc(
 										}
 									}
 
+								case "rehearsal":
+									rtxt := collapse_single_line(xml_elem_text(doc, dtid))
+									if len(rtxt) > 0 {
+										rb := strings.builder_make()
+										strings.write_byte(&rb, '[')
+										strings.write_string(&rb, rtxt)
+										strings.write_byte(&rb, ']')
+										delete(rtxt)
+										append(
+											&part.staves[st_i].texts,
+											Staff_Text {
+												text    = strings.to_string(rb),
+												measure = m_idx,
+												beat    = dir_beat,
+												style   = theory.Text_Style {
+													font  = .Sans,
+													bold  = true,
+													align = .Left,
+													size  = 11.5,
+												},
+											},
+										)
+									}
+									else {
+										delete(rtxt)
+									}
+
 								case "words":
 									if has_metronome_in_dir {
 										continue
@@ -484,6 +524,10 @@ import_musicxml_part :: proc(
 					note_val := theory.Note{}
 					has_pitch := false
 					if !is_rest {
+						if nh_txt, ok_nh := xml_child_text(doc, cid, "notehead");
+						   ok_nh && shared.contains_ci(nh_txt, "diamond") {
+							note_val.harmonic = true
+						}
 						if pitch_id, ok_p := xml.find_child_by_ident(doc, cid, "pitch"); ok_p {
 							step_str, _ := xml_child_text(doc, pitch_id, "step")
 							oct_v, ok_oct := xml_child_int(doc, pitch_id, "octave")
@@ -566,6 +610,7 @@ import_musicxml_part :: proc(
 					}
 
 					entry_artic := theory.Articulation_Kind.None
+					entry_tremolo: u8 = 0
 					note_onset_beat := cursor
 					if is_chord && last_entry[st_i][v_idx].valid {
 						for len(sm.voices) <= v_idx {
@@ -599,6 +644,21 @@ import_musicxml_part :: proc(
 								parsed_art := parse_musicxml_articulations(doc, ntid)
 								if parsed_art != .None {
 									entry_artic = parsed_art
+								}
+							case "technical":
+								if entry_artic == .None {
+									if bow := parse_musicxml_technical_bowing(doc, ntid);
+									   bow != .None {
+										entry_artic = bow
+									}
+								}
+								if _, has_harm := xml.find_child_by_ident(doc, ntid, "harmonic");
+								   has_harm {
+									note_val.harmonic = true
+								}
+							case "ornaments":
+								if trem := parse_musicxml_ornament_tremolo(doc, ntid); trem > 0 {
+									entry_tremolo = trem
 								}
 							case "slur", "glissando", "slide":
 								is_port :=
@@ -689,6 +749,9 @@ import_musicxml_part :: proc(
 							if entry_artic != .None && target_e.articulation == .None {
 								target_e.articulation = entry_artic
 							}
+							if entry_tremolo > 0 && target_e.tremolo == 0 {
+								target_e.tremolo = entry_tremolo
+							}
 							continue
 						}
 					}
@@ -775,107 +838,17 @@ import_musicxml_part :: proc(
 						ne := theory.Entry {
 							duration     = dur,
 							articulation = has_pitch ? entry_artic : .None,
+							tremolo      = has_pitch ? entry_tremolo : 0,
 						}
 						if has_pitch {
 							append(&ne.notes, note_val)
-							parsed_verse: [theory.MAX_LYRIC_VERSES]bool
-							for lnv in doc.elements[cid].value {
-								lid, is_lel := lnv.(xml.Element_ID)
-								if !is_lel ||
-								   doc.elements[lid].kind != .Element ||
-								   doc.elements[lid].ident != "lyric" {
-									continue
-								}
-								vnum := 1
-								if num_str, has_num := xml.find_attribute_val_by_key(
-									doc,
-									lid,
-									"number",
-								); has_num {
-									if pn, ok_pn := strconv.parse_int(num_str); ok_pn && pn >= 1 {
-										vnum = pn
-									}
-								}
-								verse := clamp(vnum - 1, 0, theory.MAX_LYRIC_VERSES - 1)
-								syllabic_str, _ := xml_child_text(doc, lid, "syllabic")
-								has_ext := false
-								ext_stop := false
-								ext_start := false
-								tb_lyr := strings.builder_make()
-								defer strings.builder_destroy(&tb_lyr)
-								first_txt := true
-								for lcv in doc.elements[lid].value {
-									lcid, is_lcel := lcv.(xml.Element_ID)
-									if !is_lcel || doc.elements[lcid].kind != .Element {
-										continue
-									}
-									if doc.elements[lcid].ident == "text" {
-										seg := strings.trim_space(xml_elem_text(doc, lcid))
-										if len(seg) > 0 {
-											if !first_txt {
-												strings.write_byte(&tb_lyr, ' ')
-											}
-											first_txt = false
-											strings.write_string(&tb_lyr, seg)
-										}
-									}
-									else if doc.elements[lcid].ident == "extend" {
-										has_ext = true
-										etype, has_et := xml.find_attribute_val_by_key(
-											doc,
-											lcid,
-											"type",
-										)
-										if has_et {
-											if shared.equal_ci(etype, "stop") {
-												ext_stop = true
-											}
-											else if shared.equal_ci(etype, "start") {
-												ext_start = true
-											}
-										}
-									}
-								}
-								ltxt := strings.to_string(tb_lyr)
-								parsed_verse[verse] = true
-								if len(ltxt) > 0 {
-									lnk := theory.Lyric_Link.None
-									if shared.equal_ci(syllabic_str, "begin") ||
-									   shared.equal_ci(syllabic_str, "middle") {
-										lnk = .Hyphen
-										open_lyric_extend[st_i][verse] = false
-									}
-									else if has_ext && !ext_stop {
-										lnk = .Extender
-										open_lyric_extend[st_i][verse] = true
-									}
-									else {
-										open_lyric_extend[st_i][verse] = false
-									}
-									theory.set_entry_lyric(&ne, verse, ltxt, lnk)
-								}
-								else if has_ext {
-									theory.set_entry_lyric(&ne, verse, "", .Melisma)
-									if ext_stop {
-										open_lyric_extend[st_i][verse] = false
-									}
-									else if ext_start {
-										open_lyric_extend[st_i][verse] = true
-									}
-								}
-							}
-							if target_v == 0 {
-								for verse in 0 ..< theory.MAX_LYRIC_VERSES {
-									if !parsed_verse[verse] && open_lyric_extend[st_i][verse] {
-										if entry_is_tied_continuation(&ne) {
-											theory.set_entry_lyric(&ne, verse, "", .Melisma)
-										}
-										else {
-											open_lyric_extend[st_i][verse] = false
-										}
-									}
-								}
-							}
+							parse_musicxml_note_lyrics(
+								doc,
+								cid,
+								&ne,
+								target_v,
+								&open_lyric_extend[st_i],
+							)
 						}
 						append(&sm.voices[target_v].entries, ne)
 						last_entry[st_i][target_v] = {

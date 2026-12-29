@@ -276,6 +276,8 @@ ARTICULATION_LABELS := [Articulation_Kind]string {
 	.Marcato_Staccato = "Marcato-Staccato (^.)",
 	.Tenuto_Accent    = "Tenuto-Accent (>-)",
 	.Marcato_Tenuto   = "Marcato-Tenuto (^-)",
+	.Down_Bow         = "Down-Bow",
+	.Up_Bow           = "Up-Bow (V)",
 }
 
 @(rodata)
@@ -291,6 +293,8 @@ ARTICULATION_KEYS := [Articulation_Kind]string {
 	.Marcato_Staccato = "marcato_staccato",
 	.Tenuto_Accent    = "tenuto_accent",
 	.Marcato_Tenuto   = "marcato_tenuto",
+	.Down_Bow         = "down_bow",
+	.Up_Bow           = "up_bow",
 }
 
 articulation_label :: proc(kind: Articulation_Kind) -> string {
@@ -344,10 +348,16 @@ string_to_articulation :: proc(text: string) -> (Articulation_Kind, bool) {
 	if strings.equal_fold(trimmed, "tenuto_marcato") || strings.equal_fold(trimmed, "marc_ten") {
 		return .Marcato_Tenuto, true
 	}
+	if strings.equal_fold(trimmed, "downbow") || strings.equal_fold(trimmed, "down-bow") {
+		return .Down_Bow, true
+	}
+	if strings.equal_fold(trimmed, "upbow") || strings.equal_fold(trimmed, "up-bow") {
+		return .Up_Bow, true
+	}
 	return .None, false
 }
 
-// Accents, marcatos, and two-part combined articulations always sit outside the 5-line staff.
+// Accents, marcatos, bowings, and two-part combined articulations always sit outside the 5-line staff.
 articulation_always_outside_staff :: proc(kind: Articulation_Kind) -> bool {
 	#partial switch kind {
 	case .Accent,
@@ -356,7 +366,9 @@ articulation_always_outside_staff :: proc(kind: Articulation_Kind) -> bool {
 	     .Accent_Staccato,
 	     .Marcato_Staccato,
 	     .Tenuto_Accent,
-	     .Marcato_Tenuto:
+	     .Marcato_Tenuto,
+	     .Down_Bow,
+	     .Up_Bow:
 		return true
 	}
 	return false

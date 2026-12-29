@@ -78,6 +78,7 @@ set_active_part_view :: proc(s: ^Score, part_idx: int) -> bool {
 
 destroy_part :: proc(part: ^Part) {
 	delete(part.name)
+	delete(part.abbr)
 	for &staff in part.staves {
 		for &m in staff.measures {
 			destroy_measure(&m)

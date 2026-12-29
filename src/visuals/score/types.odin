@@ -5,10 +5,10 @@ import "../theory"
 
 FORMAT_VERSION :: 2
 DEFAULT_BARS_PER_SYSTEM :: 4
-MAX_PARTS :: 16
-MAX_STAVES :: 32
-MAX_SYSTEMS :: 64
-MAX_MEASURES :: 256
+MAX_PARTS :: 48
+MAX_STAVES :: 64
+MAX_SYSTEMS :: 128
+MAX_MEASURES :: 512
 MAX_VOICE_ENTRIES :: 128
 MAX_BEAM_SEGMENTS :: 256
 MAX_MEASURE_DIVISIONS :: 128
@@ -21,7 +21,7 @@ DEFAULT_STAFF_GAP_SPACES :: f32(5.5)
 MIN_STAFF_GAP_SPACES :: f32(1.5)
 MAX_STAFF_GAP_SPACES :: f32(30.0)
 MIN_SYSTEM_CLEARANCE_SPACES :: f32(2.0)
-MIN_PAGE_MARGIN_PT :: f32(18.0)
+MIN_PAGE_MARGIN_PT :: f32(12.0)
 
 // ---------------------------------------------------------------------------
 // Enums (zero struct dependencies)
@@ -656,6 +656,7 @@ Midi_Pending_Tie :: struct {
 MXML_Part_Spec :: struct {
 	id:        string,
 	name:      string,
+	abbr:      string,
 	sound:     theory.Sound_Kind,
 	transpose: theory.Transposition,
 	measures:  [dynamic]u32,
@@ -707,6 +708,7 @@ Staff :: struct {
 
 Part :: struct {
 	name:            string,
+	abbr:            string,
 	sound:           theory.Sound_Kind,
 	transpose:       theory.Transposition,
 	staves:          [dynamic]Staff,
