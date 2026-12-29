@@ -3,10 +3,6 @@ package audio_timbre
 import "../../shared"
 import "core:math"
 
-// LN_001 is ln(0.001), covering 99.9% (-60 dB) of the target distance over the specified duration.
-@(private = "file")
-LN_001 :: f32(-6.9077553)
-
 linear_step :: proc "contextless" (dur_sec, sample_rate: f32) -> f32 {
 	frames := dur_sec * sample_rate
 	if frames <= 1.0 {

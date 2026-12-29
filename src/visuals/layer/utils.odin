@@ -17,20 +17,6 @@ rects_overlap :: proc(a, b: Rect) -> bool {
 	return a.x <= b.x + b.w && a.x + a.w >= b.x && a.y <= b.y + b.h && a.y + a.h >= b.y
 }
 
-point_in_triangle :: proc(p, a, b, c: [2]f32) -> bool {
-	cross :: proc(o, u, v: [2]f32) -> f32 {
-		du := u - o
-		dv := v - o
-		return du.x * dv.y - du.y * dv.x
-	}
-	d1 := cross(p, a, b)
-	d2 := cross(p, b, c)
-	d3 := cross(p, c, a)
-	has_neg := (d1 < 0) || (d2 < 0) || (d3 < 0)
-	has_pos := (d1 > 0) || (d2 > 0) || (d3 > 0)
-	return !(has_neg && has_pos)
-}
-
 screen_to_world :: proc(cam: Camera, win_w, win_h: f32, screen_pos: [2]f32) -> [2]f32 {
 	return cam.pos + (screen_pos - {win_w, win_h} * 0.5) / cam.zoom
 }
@@ -81,17 +67,6 @@ fit_camera_to_canvas :: proc(focus_w, focus_h, canvas_w, canvas_h, win_w, win_h:
 		zoom,
 	)
 	return Camera{pos = {x_lo, y_lo}, zoom = zoom}
-}
-
-fit_camera_to_page :: proc(page: Page_Setup, win_w, win_h: f32) -> Camera {
-	return fit_camera_to_canvas(
-		page.width_pt,
-		page.height_pt,
-		page.width_pt,
-		page.height_pt,
-		win_w,
-		win_h,
-	)
 }
 
 step_scroll_clamped :: proc(cur, delta, lo, hi: f32) -> f32 {
@@ -220,30 +195,6 @@ text_buf_delete_range :: proc(tb: ^Text_Buf, lo, hi: int) -> bool {
 	return true
 }
 
-format_int_glyphs :: proc(value: int, buf: ^[16]int) -> int {
-	n := 0
-	v := value
-	if v == 0 {
-		buf[0] = 0
-		return 1
-	}
-	if v < 0 {
-		buf[0] = 10 // '-'
-		n = 1
-		v = -v
-	}
-	start := n
-	for v > 0 && n < len(buf) {
-		buf[n] = v % 10
-		v /= 10
-		n += 1
-	}
-	for lo, hi := start, n - 1; lo < hi; lo, hi = lo + 1, hi - 1 {
-		buf[lo], buf[hi] = buf[hi], buf[lo]
-	}
-	return n
-}
-
 glyph_advance :: proc(atlas: ^Glyph_Atlas, cp: rune, em_size: f32) -> f32 {
 	if atlas == nil {
 		return 0
@@ -265,12 +216,6 @@ text_baseline_bounds :: proc(atlas: ^Glyph_Atlas, r: Rect, em_size: f32) -> f32 
 text_baseline_in_rect :: proc {
 	text_baseline_yh,
 	text_baseline_bounds,
-}
-
-measure_int :: proc(value: int, pixel_size: f32) -> (w, h: f32) {
-	buf: [16]int
-	count := format_int_glyphs(value, &buf)
-	return f32(count * 4 - 1) * pixel_size, 5.0 * pixel_size
 }
 
 measure_text :: proc(atlas: ^Glyph_Atlas, text: string, em_size: f32) -> f32 {

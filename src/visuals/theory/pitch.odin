@@ -3,18 +3,7 @@ package theory
 import "../../shared"
 import "core:fmt"
 
-@(rodata)
-STEP_SEMITONES := [Step]int {
-	.C = 0,
-	.D = 2,
-	.E = 4,
-	.F = 5,
-	.G = 7,
-	.A = 9,
-	.B = 11,
-}
-
-@(rodata)
+@(private = "file", rodata)
 CLEF_NAMES := [Clef]string {
 	.Treble     = "treble",
 	.Treble_8vb = "treble_8vb",
@@ -24,7 +13,7 @@ CLEF_NAMES := [Clef]string {
 	.Percussion = "percussion",
 }
 
-@(rodata)
+@(private = "file", rodata)
 CLEF_TOP_LINE_DIATONIC := [Clef]int {
 	.Treble     = 5 * 7 + int(Step.F),
 	.Treble_8vb = 4 * 7 + int(Step.F),

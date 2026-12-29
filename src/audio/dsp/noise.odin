@@ -3,9 +3,6 @@ package audio_dsp
 import "../timbre"
 import "core:math"
 
-@(private = "file")
-TRANSIENT_Q :: f32(2.2)
-
 transient_configure :: proc "contextless" (
 	ts: ^Transient_Shaper,
 	noise_gain: f32,

@@ -1,16 +1,16 @@
 # Prelude Score TOML Serialization Format (`version = 2`)
 
-This document specifies the standalone file format used by Prelude to serialize musical scores on save. Files are UTF-8 [TOML 1.0](https://toml.io/en/v1.0.0) documents containing structured metadata, page geometry, engraving layout overrides, instrument parts, staves, and compact domain-specific string notations for measures, voices, and dynamics.
+This document specifies the standalone file format used by Prelude to serialize musical scores on save. Files are UTF-8 [TOML 1.0](https://toml.io/en/v1.0.0) documents containing structured metadata, page geometry, engraving layout overrides, page and staff text annotations, instrument parts, staves, and compact domain-specific string notations for measures, voices, lyrics, slurs, and dynamics.
 
 ---
 
 ## 1. Core Principles
 
-1. **Standard TOML Container, Compact Inner Strings:** Document hierarchy (metadata, page dimensions, layout flags, parts, and staves) uses native TOML tables and arrays of tables. Musical streams (`voices`, `dynamics`, `barlines`, `breaks`, `widths`, `sys_widths`) are packed into whitespace- and pipe-delimited strings to keep files concise and diff-friendly.
-2. **Concert-Pitch Storage:** Every pitch and key signature stored in a file represents **concert (sounding) pitch**, even for transposing instruments. Instrument transposition (`transpose_diatonic`, `transpose_chromatic`) and `[layout].concert_pitch` only control how pitches and key signatures are spelled when rendered on screen or exported to PDF.
+1. **Standard TOML Container, Compact Inner Strings:** Document hierarchy (metadata, page dimensions, layout flags, page texts, parts, and staves) uses native TOML tables and arrays of tables. Musical streams (`voices`, `lyrics`, `dynamics`, `slurs`, `barlines`, `breaks`, `widths`, `sys_widths`) are packed into whitespace- and pipe-delimited strings to keep files concise and diff-friendly.
+2. **Concert-Pitch Storage:** Every pitch and key signature stored in a file represents **concert (sounding) pitch**, even for transposing instruments. Instrument transposition (`transpose_diatonic`, `transpose_chromatic`) and `[layout].concert_pitch` only control how pitches and key signatures are spelled when rendered on screen or exported to PDF/MusicXML.
 3. **Absolute Pitch Spelling (Not Key-Relative):** Note tokens always include their exact concert accidental (`F#4`, `Bb3`, `C4`). Key signatures in `meta` determine which accidentals are drawn or suppressed visually, never how note tokens in `v1`, `v2`, etc. are interpreted.
 4. **Whole-Note Rational Time:** Every rhythmic duration, time signature, and intra-measure beat offset is expressed as an exact integer fraction `<num>/<den>` of a **whole note** (`1/1`), eliminating floating-point drift and representing dotted values without special dot punctuation (e.g., a dotted quarter note is `3/8`).
-5. **Sparse Defaults on Save:** Top-level metadata, `[page]`, `[[parts]].name`, `[[parts.staves]].clef`, and `[[parts.staves]].voices` are always emitted on save. Optional layout overrides, dynamics, articulations, and geometric nudges are omitted whenever they match default values.
+5. **Sparse Defaults on Save:** Top-level metadata, `[page]`, `[[parts]].name`, `[[parts.staves]].clef`, and `[[parts.staves]].voices` are always emitted on save. Optional layout overrides, text annotations, lyrics, slurs, dynamics, articulations, and geometric nudges are omitted whenever they match default values.
 6. **Canonical Hub Format for MusicXML & MIDI Interchange:** Opening a MusicXML (`.musicxml`, `.xml`, `.mxl`) or Standard MIDI (`.mid`, `.midi`) file automatically deserializes it into the canonical in-memory `Score` model and redirects `file_path` to the `.toml` sibling path (leaving the original imported file untouched). Any subsequent edit or explicit save (`Ctrl+S`) automatically persists the project in this custom `.toml` format unless explicitly exported to MusicXML, MIDI, or PDF via the Save / Export menu (`Ctrl+E`).
 
 ---
@@ -26,35 +26,38 @@ Because several punctuation characters and letters carry different meanings depe
 | `b`, `bb` | Note pitch in `voices.v<N>` (after step letter) | Flat (`-1` semitone) or double flat (`-2` semitones) | `Bb3`, `Ebb4` |
 | `B` / `b` | First pitch letter of a note in `voices.v<N>` | Diatonic pitch step **B** (first letter is step; trailing `b` is flat) | `B4`, `Bb4` |
 | `[ ... ]` | TOML section header | Singleton table (`[page]`, `[layout]`) | `[layout]` |
-| `[[ ... ]]` | TOML array-of-tables header | Appends a part (`[[parts]]`) or staff (`[[parts.staves]]`) | `[[parts.staves]]` |
-| `{ ... }` | `voices = { ... }` in `[[parts.staves]]` | Inline TOML table holding `meta` and `v1`, `v2`, ... tracks | `voices = { meta = "...", v1 = "..." }` |
-| `\|` | `voices.meta` and `voices.v<N>` strings | Measure (bar) delimiter; lines must begin with `\|` to be parsed | `"\| time:4/4 key:0 \| \|"` |
-| `:` | `voices.meta` tokens | Separates metadata property name (`time`, `key`) from value | `time:3/4`, `key:-1` |
+| `[[ ... ]]` | TOML array-of-tables header | Appends a page text (`[[texts]]`), part (`[[parts]]`), or staff (`[[parts.staves]]`) | `[[parts.staves]]` |
+| `{ ... }` | `voices` / `lyrics` / `texts` in `[[parts.staves]]` | Inline TOML table holding streams or staff-text properties | `voices = { meta = "...", v1 = "..." }` |
+| `\|` | `voices.meta`, `voices.v<N>`, and `lyrics.*` strings | Measure (bar) delimiter; lines must begin with `\|` to be parsed | `"\| time:4/4 key:0 \| \|"` |
+| `:` | `voices.meta` tokens | Separates metadata property name (`time`, `key`, `tempo`) from value | `time:3/4`, `key:-1`, `tempo:132` |
 | `:` | `voices.v<N>` entry tokens | Attaches a rational duration `<num>/<den>` to a note, chord, or rest | `C4:1/4`, `r:1/2` |
-| `:` | `dynamics` tokens | Separates measure/beat anchor (or span) from dynamic kind | `0:pp`, `0..1@1/2:<` |
-| `:` | `barlines`, `breaks`, `widths`, `sys_widths` | Separates 0-based measure or system index from style/tag/weight | `7:final`, `4:next`, `0:1.2500` |
-| `/` | `time`, entry durations, dynamic `@` anchors | Fraction bar in a `<num>/<den>` rational value | `4/4`, `3/16`, `0@1/4:mf` |
+| `:` | `dynamics` and `slurs` tokens | Separates measure/beat anchor (or `..` span) from dynamic/phrase kind | `0:pp`, `0..1@1/2:<`, `0..1:slur` |
+| `:` | `barlines`, `breaks`, `widths`, `sys_widths`, `*_offsets`, `*_gaps` | Separates 0-based measure, system, or staff index from style/tag/value | `7:final`, `4:next`, `0:1.2500` |
+| `/` | `time`, entry durations, `@` beat anchors | Fraction bar in a `<num>/<den>` rational value | `4/4`, `3/16`, `0@1/4:mf` |
 | `+` | Entry body in `voices.v<N>` | Stacks multiple simultaneous notes into a chord (no spaces) | `D4+F#4+A4:1/2` |
 | `+` | Numeric literals / `key:<fifths>` | Optional positive sign on integers or floats | `key:+2`, `@+0.05` |
 | `-` | Numeric literals / `key:<fifths>` / octaves / offsets | Negative sign (flat key fifths, sub-zero octaves, left/up offsets) | `key:-4`, `transpose_chromatic = -2` |
+| `-` (trailing) | Syllable token in `lyrics` | **Syllable hyphen** — draws centered hyphen(s) to the next lyric syllable | `Hal- le- lu-` |
 | `-` | After `!` in `voices.v<N>` (loader alias) | Shorthand alias for `!tenuto` | `C4:1/4!-` |
-| `~` (trailing) | After octave in a `<note>` (`voices.v<N>`) | **Tie start** — initiates a tie to the next entry with this pitch | `B3~:1/2` |
+| `_` (trailing / solo) | Syllable token in `lyrics` | **Melisma extender** — trailing `jah_` begins extender; standalone `_` continues across held/slurred notes | `jah_ _ _` |
+| `.` (or `*`) | Standalone token in `lyrics` | **Empty lyric slot** — skips a pitched note without placing a syllable or melisma | `\| . Amen \|` |
+| `~` (trailing) | After octave in a `<note>` (`voices.v<N>`) | **Tie start** — initiates a tie to the next entry with this pitch (optional `~(arch)` curve offset) | `B3~:1/2`, `D4~(0.8):1/2` |
 | `~` (leading) | Before step letter in a `<note>` (`voices.v<N>`) | **Tie end** — continues an incoming tie from the previous entry | `~B3:1/4`, `~B3~:1/4` |
+| `~` (inside lyric) | Inside a syllable word in `lyrics` | Non-breaking intra-syllable space (renders as `' '` on a single note) | `la~la` |
+| `<>` | After `<Octave>` in a `<note>` (`voices.v<N>`) | **Harmonic notehead** — renders the note with an open diamond harmonic head | `E6<>:1/1` |
+| `[<dx>,<dy>]` | After `<Octave>`/`<>` in a `<note>` (`voices.v<N>`) | Manual 2D offset in staff spaces for that note's accidental glyph | `F#4[-0.3,0.1]:1/4` |
 | `*` | Prefix on entry body in `voices.v<N>` | **Grace note** — zero-beat miniature entry (`*` = anchored to next note, `*<` = anchored to previous note, `*[<beat>]` = free-standing at `<beat>`) | `*D5:1/16`, `*<E5:1/8`, `*[1/2]C5:1/8` |
-| `!` | Suffix on note/chord entry in `voices.v<N>` | Attaches an articulation to the entry | `C5:1/4!staccato` |
+| `^<1..3>` | After `<body_or_rest>[:<num>/<den>]` in `voices.v<N>` | **Stem tremolo** — draws `1`, `2`, or `3` unmeasured/subdivision slashes across the stem (or above/below whole notes) | `G4:1/2^2`, `C4+G4:1/1^3` |
+| `!` | Suffix on note/chord entry in `voices.v<N>` | Attaches an articulation (with optional `(dx,dy)` offset) to the entry | `C5:1/4!staccato`, `G4:1/4!down_bow` |
 | `@` | Suffix on entry in `voices.v<N>` | Manual horizontal X offset within the measure (normalized span units) | `D#4:1/8@0.0383` |
-| `@` | Inside anchor in `dynamics` (before `:`) | Intra-measure beat offset `<measure>@<num>/<den>` from bar start | `0@1/4:p`, `2@1/2..3:<` |
-| `..` | Between two anchors in `dynamics` (before `:`) | Spanner range connecting `<start_anchor>..<end_anchor>` | `0@1/4..0@1/1:<` |
-| `( ... , ... )` | After dynamic kind in `dynamics` | Manual 2D engraving offset in staff spaces: `(dx,dy)` or `(start_dx,end_dx,dy)` | `0:p(0.2,-0.5)` |
-| `<` | Dynamic kind in `dynamics` (after `:`) | Hairpin crescendo spanner | `0..1:<` |
-| `>` | Dynamic kind in `dynamics` (after `:`) | Hairpin diminuendo spanner | `2..3:>` |
-| `>` | After `!` in `voices.v<N>` (loader alias) | Shorthand alias for `!accent` | `G4:1/4!>` |
-| `.` | Floating-point numbers | Decimal point | `staff_space_pt = 5.5` |
-| `.` | After `!` in `voices.v<N>` (loader alias) | Shorthand alias for `!staccato` | `G4:1/8!.` |
-| `^` | After `!` in `voices.v<N>` (loader alias) | Shorthand alias for `!marcato` | `G4:1/4!^` |
+| `@` | Inside anchor in `dynamics`, `slurs`, `texts` | Intra-measure beat offset `<measure>@<num>/<den>` from bar start | `0@1/4:p`, `2@1/2..3:<` |
+| `..` | Between two anchors in `dynamics` or `slurs` | Spanner range connecting `<start_anchor>..<end_anchor>` | `0@1/4..0@1/1:<`, `0..1:slur` |
+| `( ... , ... )` | After kind/token in `dynamics`, `slurs`, `!artic`, `lyrics` | Manual 2D/curve engraving offset in staff spaces | `0:p(0.2,-0.5)`, `la(0.3,-0.4)` |
+| `<` / `>` | Dynamic kind in `dynamics` (after `:`) | Hairpin crescendo (`<`) or diminuendo (`>`) spanner | `0..1:<`, `2..3:>` |
+| `>` / `.` / `^` | After `!` in `voices.v<N>` (loader aliases) | Shorthand aliases for `!accent` (`!>`), `!staccato` (`!.`), and `!marcato` (`!^`) | `G4:1/4!>`, `G4:1/8!.`, `G4:1/4!^` |
 | `r` (or `R`) | Entry body in `voices.v<N>` | Rest (silent rhythmic entry) | `r:1/4`, `r` |
-| `x<N>` (or `X<N>`) | Sole token of a cell in `voices.meta` (loader shorthand) | Repeats active time and key signature across `<N>` consecutive measures | `\| time:4/4 key:0 \| x7 \|` |
-| `v<N>` (or `V<N>`) | Key inside `voices` table | 1-based polyphonic voice stream on a staff (`v1` = voice 1, `v2` = voice 2) | `v1 = "\| C4:1/1 \|"` |
+| `x<N>` (or `X<N>`) | Sole token of a cell in `voices.meta` (loader shorthand) | Repeats active time, key, and tempo across `<N>` consecutive measures | `\| time:4/4 key:0 \| x7 \|` |
+| `v<N>` / `v<N>_<M>` | Key inside `voices` or `lyrics` table | 1-based voice stream (`v1`, `v2`), plus optional 1-based verse suffix in `lyrics` (`v1_2` = voice 1, verse 2) | `v1 = "\| C4:1/1 \|"` |
 
 ---
 
@@ -64,10 +67,23 @@ A serialized file appears in the following top-to-bottom section order:
 
 1. **Root Keys** (`version`, `title`, `subtitle`, `composer`)
 2. **`[page]`** (page geometry and staff scale)
-3. **`[layout]`** *(optional — full-score view, barlines, breaks, and spacing overrides)*
+3. **`[layout]`** *(optional — full-score view, typography, barlines, breaks, and spacing overrides)*
 4. **`[[texts]]`** *(optional — free page-anchored text annotations)*
 5. **`[[parts]]`** *(repeated once per instrument/vocal part, top to bottom)*
    - **`[[parts.staves]]`** *(repeated once per staff belonging to the enclosing part, top to bottom)*
+
+### Typography Style Specification Strings (`*_style` and `style`)
+
+All customizable text elements (`title_style`, `subtitle_style`, `composer_style`, `header_style`, `label_style`, `lyric_style`, and `style` on `[[texts]]` / staff `texts`) use a comma-separated typography string:
+
+```text
+<family>,<size_pt>[,bold][,italic][,<align>]
+```
+
+- **`<family>`** *(case-insensitive)*: `mono` (`LiberationMono`), `serif` (`LiberationSerif`), or `sans` (`LiberationSans`).
+- **`<size_pt>`**: Font size in typographic points, clamped to `[6.0, 48.0]`.
+- **Style flags** *(optional, case-insensitive)*: `bold` (or `b`), `italic` (or `i`), `bold_italic`, `regular` / `normal`.
+- **`<align>`** *(optional, case-insensitive; omitted on save when matching the element's default alignment)*: `left`, `center` (or `centre`), `right`.
 
 ---
 
@@ -76,7 +92,7 @@ A serialized file appears in the following top-to-bottom section order:
 Placed at the top of the file before any `[table]` header. All four keys are always written on save.
 
 | Key | TOML Type | Required | Default | Description |
-| :--- | :--- | :--- | :--- | :--- |
+| :--- | :--- | :---: | :--- | :--- |
 | `version` | Integer | **Yes** | *(none)* | Format version integer. Must be `2` (files with any other version are rejected on load). |
 | `title` | String | No | `""` | Primary title rendered centered at the top of page 1 (and used to derive default export filenames). |
 | `subtitle` | String | No | `""` | Subtitle rendered below the title on page 1. |
@@ -89,7 +105,7 @@ Placed at the top of the file before any `[table]` header. All four keys are alw
 Defines physical page dimensions and engraving scale in typographic points (`1 pt = 1/72 inch`). Both integer and float literals are accepted on load; values are formatted compactly (`%g`) on save.
 
 | Key | TOML Type | Default | Description |
-| :--- | :--- | :--- | :--- |
+| :--- | :--- | :---: | :--- |
 | `width_pt` | Float / Int | `612` | Page width in points (`612` = 8.5 in US Letter). |
 | `height_pt` | Float / Int | `792` | Page height in points (`792` = 11.0 in US Letter). |
 | `margin_top` | Float / Int | `72` | Top page margin in points (`72` = 1.0 in). |
@@ -109,20 +125,20 @@ Holds score-wide display preferences, barline styles, and full-score system/meas
 | `view` | String | `"page_vertical"` | Written if `!= "page_vertical"` | Canvas pagination mode (see **View Modes** below). |
 | `concert_pitch` | Boolean | `false` | Written if `true` | When `true`, transposing parts are displayed in concert pitch. When `false`, transposing parts are displayed in their transposed written pitch and key. |
 | `start_barline` | String | `"single_thin"` | Written if `!= "single_thin"` | Barline style drawn at the opening left edge of measure `0` (note: `"single_thin"` and `"invisible"` draw no extra opening barline). |
-| `barlines` | String | `""` (all `single_thin`) | Written if any measure `!= "single_thin"` | Whitespace-separated `<measure_idx>:<style>` tokens overriding the right-hand barline of 0-based measures. |
-| `breaks` | String | `""` (all `Auto`) | Written if any break `!= Auto` | Whitespace-separated `<measure_idx>:<tag>` system-break rules for the full score. |
-| `widths` | String | `""` (all `1.0`) | Written if any `\|w - 1.0\| >= 0.0005` | Whitespace-separated `<measure_idx>:<weight>` horizontal width multipliers for the full score. |
-| `sys_widths` | String | `""` (all `1.0`) | Written if any `\|sw - 1.0\| >= 0.0005` | Whitespace-separated `<system_idx>:<ratio>` system width ratios for the full score. |
+| `barlines` | String | `""` (all `single_thin`) | Written if any measure `!= "single_thin"` | Whitespace-separated `<measure_idx>:<style>` tokens overriding the right-hand barline of 0-based measures (`0 <= idx < 512`). |
+| `breaks` | String | `""` (all `Auto`) | Written if any break `!= Auto` | Whitespace-separated `<measure_idx>:<tag>` system-break rules (`1 <= idx < 512`) for the full score. |
+| `widths` | String | `""` (all `1.0`) | Written if any `\|w - 1.0\| >= 0.0005` | Whitespace-separated `<measure_idx>:<weight>` horizontal width multipliers (`0 <= idx < 512`) for the full score. |
+| `sys_widths` | String | `""` (all `1.0`) | Written if any `\|sw - 1.0\| >= 0.0005` | Whitespace-separated `<system_idx>:<ratio>` system width ratios (`0 <= idx < 128`) for the full score. |
 | `title_offset` | String | `""` (`0,0`) | Written if non-zero | Manual 2D offset `"<dx>,<dy>"` in staff spaces for the page-1 title. |
 | `subtitle_offset` | String | `""` (`0,0`) | Written if non-zero | Manual 2D offset `"<dx>,<dy>"` in staff spaces for the page-1 subtitle. |
 | `composer_offset` | String | `""` (`0,0`) | Written if non-zero | Manual 2D offset `"<dx>,<dy>"` in staff spaces for the page-1 composer credit. |
-| `title_style` | String | `"mono,20,center"` | Written if non-default | Typography spec `"<family>,<size_pt>[,bold][,italic][,<align>]"` for the page-1 title. |
+| `title_style` | String | `"mono,20,center"` | Written if non-default | Typography spec for the page-1 title. |
 | `subtitle_style` | String | `"mono,11.5,center"` | Written if non-default | Typography spec for the page-1 subtitle. |
 | `composer_style` | String | `"mono,10.5,right"` | Written if non-default | Typography spec for the page-1 composer credit. |
 | `tempo_offsets` | String | `""` (all `0,0`) | Written if any measure non-zero | Whitespace-separated `<measure_idx>:<dx>,<dy>` 2D offsets in staff spaces for full-score tempo markings. |
-| `staff_gaps` | String | `""` (all `0`) | Written if any staff `>= 1` non-zero | Whitespace-separated `<flat_staff_idx>:<delta>` global vertical gap deltas in staff spaces added to the default `5.5` staff-space gap above `<flat_staff_idx>` across all systems. |
+| `staff_gaps` | String | `""` (all `0`) | Written if any staff `>= 1` non-zero | Whitespace-separated `<flat_staff_idx>:<delta>` global vertical gap deltas in staff spaces added to the default `5.5` staff-space gap above `<flat_staff_idx>` (`1 <= idx < 64`) across all systems. |
 | `sys_staff_gaps` | String | `""` (all `0`) | Written if any `(system, staff >= 1)` non-zero | Whitespace-separated `<system_idx>.<flat_staff_idx>:<delta>` per-system vertical gap deltas in staff spaces added on top of `staff_gaps` for `<flat_staff_idx>` on `<system_idx>`. |
-| `sys_y_offsets` | String | `""` (all `0`) | Written if any system non-zero | Whitespace-separated `<system_idx>:<dy>` vertical position offsets in staff spaces (`+` shifts downward) for full-score systems. |
+| `sys_y_offsets` | String | `""` (all `0`) | Written if any system non-zero | Whitespace-separated `<system_idx>:<dy>` vertical position offsets in staff spaces (`+` shifts downward) for full-score systems (`0 <= idx < 128`). |
 
 #### View Modes (`[layout].view`)
 
@@ -134,7 +150,7 @@ Holds score-wide display preferences, barline styles, and full-score system/meas
 
 #### Barline Styles (`start_barline` and `barlines`)
 
-In `barlines = "<measure_idx>:<style> ..."`, `<measure_idx>` is a **0-based** measure index (`0 <= idx < 256`), and the style applies to the **right-hand** barline of that measure. Style names are matched case-insensitively on load:
+In `barlines = "<measure_idx>:<style> ..."`, `<measure_idx>` is a **0-based** measure index (`0 <= idx < 512`), and the style applies to the **right-hand** barline of that measure. Style names are matched case-insensitively on load:
 
 | Canonical Value | Loader Aliases | Visual Appearance & System-Break Behavior |
 | :--- | :--- | :--- |
@@ -154,7 +170,7 @@ In `barlines = "<measure_idx>:<style> ..."`, `<measure_idx>` is a **0-based** me
 These three keys share the exact same syntax in `[layout]` (where they govern the full score) and in `[[parts]]` (where they govern that part when viewed or exported as an isolated part):
 
 1. **`breaks = "<measure_idx>:<tag> ..."`**
-   - Controls system wrapping **immediately before** 0-based `<measure_idx>` (valid range: `1 <= measure_idx < 64`; measure `0` always begins system `0`).
+   - Controls system wrapping **immediately before** 0-based `<measure_idx>` (valid range: `1 <= measure_idx < 512`; measure `0` always begins system `0`).
    - By default (`Auto`), paged views place `4` measures per system.
    - `<tag>` *(case-sensitive)*:
      - `next` — Forces `<measure_idx>` to begin a new system, even if the current system has fewer than 4 measures.
@@ -162,24 +178,39 @@ These three keys share the exact same syntax in `[layout]` (where they govern th
    - *Example:* `breaks = "3:next 8:lock"` starts a new system at measure 3 (after 3 bars: 0, 1, 2) and keeps measure 8 on the same system as measure 7.
 
 2. **`widths = "<measure_idx>:<weight> ..."`**
-   - Adjusts the relative horizontal width of 0-based `<measure_idx>` (`0 <= measure_idx < 256`).
+   - Adjusts the relative horizontal width of 0-based `<measure_idx>` (`0 <= measure_idx < 512`).
    - `<weight>` is a floating-point multiplier (default `1.0`, clamped to `[0.05, 16.0]` on load, serialized to 4 decimal places `%.4f`).
    - In paged views, a system's available music width is divided among its measures in proportion to their weights (`w_m / sum(w)`). In `"scroll"` view, each measure's target width scales directly by `base_bar_w * w_m`.
    - *Example:* `widths = "6:1.2256 7:0.7744"` widens measure 6 and narrows measure 7 while keeping their combined two-bar width constant (`2.0`).
 
 3. **`sys_widths = "<system_idx>:<ratio> ..."`**
-   - Scales the total horizontal width of 0-based `<system_idx>` (`0 <= system_idx < 64`) in paged views as a fraction of the printable page width (`width_pt - margin_left - margin_right`).
+   - Scales the total horizontal width of 0-based `<system_idx>` (`0 <= system_idx < 128`) in paged views as a fraction of the printable page width (`width_pt - margin_left - margin_right`).
    - `<ratio>` is a floating-point value in `[0.05, 1.0]` (default `1.0`, serialized to `%.4f`). Commonly used to shorten a final partial system (e.g., `sys_widths = "2:0.5000"`).
 
 ---
 
-### 3.4 `[[parts]]` Array of Tables
+### 3.4 `[[texts]]` Array of Tables *(Optional — Page-Anchored Text)*
 
-Each `[[parts]]` entry defines one instrument or vocal part, ordered from top to bottom of the system.
+Each `[[texts]]` block defines a free-floating page-anchored text annotation (such as performance notes, footnotes, or copyright notices):
+
+| Key | TOML Type | Default | Save Condition | Description |
+| :--- | :--- | :---: | :--- | :--- |
+| `page` | Integer | `0` | Written if `> 0` | 0-based page index on which the annotation is drawn (`0` = page 1). |
+| `x` | Float / Int | `page.margin_left` | Always written | Horizontal anchor coordinate in page points from the left edge of the page. |
+| `y` | Float / Int | `page.margin_top` | Always written | Vertical baseline coordinate in page points from the top edge of the page. |
+| `text` | String | `""` | Always written (empty skipped) | Visible text string. |
+| `style` | String | `"serif,11,left"` | Written if non-default | Typography spec (`"<family>,<size_pt>[,bold][,italic][,<align>]"`). |
+| `offset` | String | `""` (`0,0`) | Written if non-zero | Additional manual 2D offset `"<dx>,<dy>"` in staff spaces applied in Reposition mode. |
+
+---
+
+### 3.5 `[[parts]]` Array of Tables
+
+Each `[[parts]]` entry defines one instrument or vocal part, ordered from top to bottom of the system (up to `MAX_PARTS = 48`).
 
 | Key | TOML Type | Default | Save Condition | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `name` | String | `""` | Always written | Full display name (e.g., `"Clarinet in Bb"`, `"Violin I"`). Used for system labels, automatic abbreviated labels (`Cl. I`, `Vln. I`), and fallback sound/transposition inference. |
+| `name` | String | `""` | Always written | Full display name (e.g., `"Clarinet in Bb"`, `"Violin I"`). Used for system-1 labels, automatic abbreviated labels (`Cl. I`, `Vln. I`), and fallback sound/transposition inference. |
 | `abbr` | String | `""` (auto-derived from `name`) | Written if non-empty | Explicit abbreviated label rendered on systems 2..N in full-score view (e.g., `"E. H."`, `"B. Cl."`, `"Vln. I"`). |
 | `sound` | String | Auto-inferred from `name` | Written if explicitly set (`!= Auto`) | Playback synthesizer timbre (see **Sound Identifiers** below). |
 | `transpose_diatonic` | Integer | Inferred from `name` (or `0`) | Written if non-zero or `name` implies transposition | Diatonic staff steps from **written pitch to concert pitch** (`[-28, 28]`). |
@@ -232,7 +263,7 @@ For example, a written `C4` on a B♭ Trumpet sounds a Major 2nd lower (`Bb3` co
 
 ---
 
-### 3.5 `[[parts.staves]]` Array of Tables
+### 3.6 `[[parts.staves]]` Array of Tables
 
 Nested beneath its owning `[[parts]]` entry. Single-staff instruments have one `[[parts.staves]]` block; grand-staff instruments (such as Piano, Harpsichord, or Concert Harp) have two (typically `"treble"` followed by `"bass"`).
 
@@ -241,17 +272,17 @@ Nested beneath its owning `[[parts]]` entry. Single-staff instruments have one `
 | `clef` | String | `"treble"` | Always written | Staff clef (see **Clef Values** below). |
 | `lyric_style` | String | `"serif,10,center"` | Written if non-default | Typography spec for rhythm-locked lyrics on this staff. |
 | `dynamics` | String | `""` | Written if staff has $\ge 1$ dynamic mark | Whitespace-separated dynamic mark tokens (see **Section 5**). |
-| `slurs` | String | `""` | Written if staff has $\ge 1$ slur/portamento | Whitespace-separated slur & portamento phrase tokens (`<start>..<end>:<kind>[(start_dx,end_dx,dy[,arch])]`, where `<kind>` is `slur`, `above`, `below`, or `portamento`). |
-| `texts` | Array of Inline Tables | `[]` | Written if staff has $\ge 1$ text mark | Staff-anchored text annotations (`{ at = "<measure>[@<num>/<den>]", text = "...", style = "...", offset = "dx,dy" }`). |
+| `slurs` | String | `""` | Written if staff has $\ge 1$ slur/portamento | Whitespace-separated slur & portamento phrase tokens (see **Section 6**). |
+| `texts` | Array of Inline Tables | `[]` | Written if staff has $\ge 1$ text mark | Staff-anchored text annotations (`{ at = "<measure>[@<num>/<den>]", text = "...", style = "...", offset = "dx,dy" }`, such as *pizz.*, *arco*, `[A]` rehearsal marks, or *rit.*). |
 | `voices` | Table | `{}` | Always written | Inline table containing `meta` and polyphonic voice streams `v1`, `v2`, ... (see **Section 4**). Written as `voices = {}` if the staff has 0 measures. |
-| `lyrics` | Table | `{}` | Written if staff has $\ge 1$ lyric | Inline table mapping `<voice>[_<verse>]` keys (`v1`, `v1_2`, `v2`, ...) to pipe-delimited measure strings locking syllables (`Hal-`, `jah_`, `_`, `.`, optional `(dx,dy)` offset) 1-to-1 to non-grace pitched notes in that voice. |
+| `lyrics` | Table | `{}` | Written if staff has $\ge 1$ lyric | Inline table mapping `<voice>[_<verse>]` keys (`v1`, `v1_2`, `v2`, ...) to pipe-delimited measure strings locking syllables 1-to-1 to non-grace pitched notes (see **Section 7**). |
 
 #### Clef Values (`[[parts.staves]].clef`)
 
 Matched case-sensitively on load (unrecognized strings fall back to `"treble"`):
 
 | Canonical Value | Loader Alias | Reference Pitch | Top Staff Line |
-| :--- | :--- | :--- | :--- |
+| :--- | :--- | :--- | :---: |
 | `"treble"` | *(none)* | G4 on line 2 | `F5` |
 | `"treble_8vb"` | `"treble8vb"` | G3 on line 2 (vocal tenor clef, sounds 8va bassa) | `F4` |
 | `"bass"` | *(none)* | F3 on line 4 | `A3` |
@@ -275,22 +306,22 @@ voices = { meta = "| time:4/4 key:2 | | | |", v1 = "| D4:1/2 F#4:1/4 A4 | B4:1/1
 
 ### 4.1 Shared Pipe (`|`) Framing Rules
 
-Both `meta` and `v1`, `v2`, ... follow identical line and measure framing rules:
+`voices.meta`, `voices.v<N>`, and `lyrics.v<N>[_<M>]` all follow identical line and measure framing rules:
 
 1. The string is split into lines on `\n`, and each line is trimmed of leading/trailing whitespace.
 2. **Line Filter:** Any line that is empty or **does not start with `|`** is ignored.
 3. On each line starting with `|`, one leading `|` and up to one trailing `|` are stripped, and the remaining text is split on `|`.
-4. Each `|`-separated cell advances the 0-based measure counter sequentially (`0, 1, 2, ...`). Splitting a long voice across multiple `| ... |` lines inside a multiline `"""` string continues incrementing the measure index seamlessly from line to line.
-5. An empty cell (`| |` or `||`) produces an empty measure (inheriting active `meta` state in `meta`, or containing zero entries in `v<N>`).
+4. Each `|`-separated cell advances the 0-based measure counter sequentially (`0, 1, 2, ...`). Splitting a long stream across multiple `| ... |` lines inside a multiline `"""` string continues incrementing the measure index seamlessly from line to line.
+5. An empty cell (`| |` or `||`) produces an empty measure (inheriting active `meta` state in `meta`, or containing zero entries/lyrics in `v<N>`).
 
 ---
 
 ### 4.2 The `meta` Track (`voices.meta`)
 
-Defines per-measure **time signature** and **concert key signature** across the staff.
+Defines per-measure **time signature**, **concert key signature**, and **quarter-note tempo** across the staff.
 
-- **Carry-Forward State:** Initial state before measure `0` is `time:4/4` and `key:0`. Setting `time` or `key` in measure $m$ remains in effect for all subsequent measures $m, m+1, \dots$ until changed again. If `meta` has fewer measure cells than `v1`, trailing measures inherit the last active `time` and `key`.
-- **Save Normalization:** Measure `0` always writes both `time:<num>/<den>` and `key:<fifths>`. Measures `1..N-1` only write `time:...` and/or `key:...` when that property changes relative to the immediately preceding measure; unchanged measures are written as empty `| |` cells.
+- **Carry-Forward State:** Initial state before measure `0` is `time:4/4`, `key:0`, and implicit `120` BPM. Setting `time`, `key`, or `tempo` in measure $m$ remains in effect for all subsequent measures $m, m+1, \dots$ until changed again. If `meta` has fewer measure cells than `v1`, trailing measures inherit the last active state.
+- **Save Normalization:** Measure `0` always writes both `time:<num>/<den>` and `key:<fifths>` (plus `tempo:<bpm>` if explicitly set). Measures `1..N-1` only write `time:...`, `key:...`, and/or `tempo:...` when that property changes relative to the immediately preceding measure; unchanged measures are written as empty `| |` cells.
 
 #### Valid Tokens inside a `meta` Cell
 
@@ -328,15 +359,15 @@ Every entry token follows this strict left-to-right component order (no internal
 <body_or_rest>[:<num>/<den>][^<1..3>][!<articulation>[(<dx>,<dy>)]][@<x_offset>]
 ```
 
-> **Suffix Ordering Rule:** Because the parser strips `@<x_offset>` from the right first, then `!<articulation>`, and finally splits `<body_or_rest>` from `:<num>/<den>`, any present suffixes **must** appear in the order `:duration` → `!articulation` → `@x_offset`. Each of the three suffixes is independently optional.
+> **Suffix Ordering Rule:** Because the parser strips `@<x_offset>` from the right first, then `!<articulation>`, then `^<tremolo>`, and finally splits `<body_or_rest>` from `:<num>/<den>`, any present suffixes **must** appear in the order `:duration` → `^tremolo` → `!articulation` → `@x_offset`. Each suffix is independently optional.
 
 ---
 
 #### 1. Entry Body (`<body_or_rest>`)
 
 - **Rest:** `r` (serialized as lowercase `r`; uppercase `R` is also accepted on load).
-- **Single Note:** A single `<note>` token (e.g., `C#5`).
-- **Chord:** Two or more `<note>` tokens joined by `+` (e.g., `D4+F#4+A4`). Notes in a chord share the entry's duration, stem/beam, articulation, and `@` offset, and are ordered from lowest pitch to highest pitch on save.
+- **Single Note:** A single `<note>` token (e.g., `C#5`, `E6<>`).
+- **Chord:** Two or more `<note>` tokens joined by `+` (e.g., `D4+F#4+A4`). Notes in a chord share the entry's duration, stem/beam, tremolo, articulation, and `@` offset, and are ordered from lowest pitch to highest pitch on save.
 - **Grace Note / Grace Chord (`*` Prefix):** Prepending `*` to a single note or `+` chord marks the entry as a miniature **grace note** (`0` metrical beats toward measure capacity, rendered and played with its own `:num/den` duration):
   - `*<note_or_chord>` *(or `*><note_or_chord>` on load)* — **Anchored before next note** (`.Next`): tucked immediately to the left of the following regular pitched note in the measure (e.g., `*D5:1/16 *E5 F5:1/4`).
   - `*<<note_or_chord>` — **Anchored after previous note** (`.Prev`): tucked immediately to the right of the preceding regular pitched note in the measure (e.g., `G4:1/2 *<F#4:1/16 *<G4`).
@@ -345,17 +376,18 @@ Every entry token follows this strict left-to-right component order (no internal
 #### 2. Note Token Grammar (`<note>`)
 
 ```text
-[~[(<arch>)]]<Step>[<Accidental>]<Octave>[[<acc_dx>,<acc_dy>]][~[(<arch>)]]
+[~[(<arch>)]]<Step>[<Accidental>]<Octave>[<>][[<acc_dx>,<acc_dy>]][~[(<arch>)]]
 ```
 
 | Part | Required | Valid Symbols | Description |
 | :--- | :---: | :--- | :--- |
-| Leading `~` | No | `~` | **Incoming tie (`tie_end`):** Marks this note as tied from the same pitch in the immediately preceding entry (suppresses re-attack in playback and hides redundant accidentals). |
+| Leading `~[(<arch>)]` | No | `~`, `~(<float>)` | **Incoming tie (`tie_end`):** Marks this note as tied from the same pitch in the immediately preceding entry (suppresses re-attack in playback and hides redundant accidentals). Optional `(<arch>)` stores a manual tie curve peak offset in staff spaces when the note does not also carry a trailing `~`. |
 | `<Step>` | **Yes** | `C`, `D`, `E`, `F`, `G`, `A`, `B` | Diatonic pitch class (serialized uppercase; lowercase `a`–`g` accepted on load). |
 | `<Accidental>` | No | `bb`, `b`, `#`, `##` | Absolute concert chromatic alteration: `bb` = `-2`, `b` = `-1`, *(omitted)* = `0` (natural), `#` = `+1`, `##` = `+2`. |
 | `<Octave>` | **Yes** | Signed integer (`-1`..`9`) | Scientific pitch octave where **Middle C = `C4`** (MIDI note 60; `A4` = 440 Hz = MIDI 69). |
-| `[<acc_dx>,<acc_dy>]` | No | 2D float pair | Manual 2D offset in staff spaces (`+x` right, `+y` down) for this note's accidental glyph; omitted when `0,0`. |
-| Trailing `~` | No | `~` | **Outgoing tie (`tie_start`):** Marks this note as tied forward into the next entry. Must appear after `<Octave>` (and any `[<acc_dx>,<acc_dy>]`), before `:duration`. |
+| `<>` | No | `<>` | **Harmonic notehead:** Renders the note with an open diamond harmonic head (`SMUFL_NOTEHEAD_DIAMOND_WHITE` / `BLACK`). |
+| `[<acc_dx>,<acc_dy>]` | No | 2D float pair | Manual 2D offset in staff spaces (`+x` right, `+y` down, clamped to `[-16, 16]`) for this note's accidental glyph; omitted when `0,0`. |
+| Trailing `~[(<arch>)]` | No | `~`, `~(<float>)` | **Outgoing tie (`tie_start`):** Marks this note as tied forward into the next entry, with optional `(<arch>)` curve peak offset in staff spaces (`+` bends downward). Must appear at the end of `<note>`, before `:duration`. |
 
 - **Tie Chaining & Chord Ties:** A note sustained across three entries has a trailing `~` on the first, *both* leading and trailing `~` on the middle, and a leading `~` on the last:
   ```text
@@ -388,9 +420,13 @@ Durations are rational fractions of a whole note:
     ```
     Here `D4`, `E4`, `F#4`, and `G4` are all `1/8` notes; `A4` switches the sticky duration to `1/4`, which `D5` inherits.
 
-#### 4. Articulation (`!<articulation>`)
+#### 4. Stem Tremolo (`^<1..3>`)
 
-Attaches an articulation mark to a note or chord entry (ignored on rests; omitted on save when `None`). Matched case-insensitively on load:
+Appending `^1`, `^2`, or `^3` to a pitched entry draws `1`, `2`, or `3` slanted tremolo strokes across the entry's stem (or centered above/below stemless whole notes), representing 8th-, 16th-, or 32nd-note single-note/chord subdivision tremolos (e.g., `G4:1/2^2`, `C4:1/1^3`). Omitted on save when `0`.
+
+#### 5. Articulation (`!<articulation>[(<dx>,<dy>)]`)
+
+Attaches an articulation or bowing mark to a note or chord entry (ignored on rests; omitted on save when `None`). Matched case-insensitively on load:
 
 | Canonical Name (Saved) | Loader Shorthand Aliases | Symbol / Meaning |
 | :--- | :--- | :--- |
@@ -404,10 +440,12 @@ Attaches an articulation mark to a note or chord entry (ignored on rests; omitte
 | `marcato_staccato` | `staccato_marcato`, `marc_stac` | Marcato + Staccato |
 | `tenuto_accent` | `accent_tenuto`, `ten_acc` | Tenuto + Accent |
 | `marcato_tenuto` | `tenuto_marcato`, `marc_ten` | Marcato + Tenuto |
+| `down_bow` | `downbow`, `down-bow` | String down-bow (`∏`) |
+| `up_bow` | `upbow`, `up-bow` | String up-bow (`∨`) |
 
-*Examples:* `A4:1/4!staccato`, `D5!accent` (inherits sticky duration), `C4+E4:1/2!tenuto_accent`, `G4:1/4!accent(0.2,-0.5)` (with manual 2D offset `(dx,dy)` in staff spaces).
+*Examples:* `A4:1/4!staccato`, `D5!accent` (inherits sticky duration), `G3:1/4!down_bow`, `G4:1/4!accent(0.2,-0.5)` (with manual 2D offset `(dx,dy)` in staff spaces).
 
-#### 5. Horizontal Offset (`@<x_offset>`)
+#### 6. Horizontal Offset (`@<x_offset>`)
 
 Manual horizontal repositioning of an entry within its measure:
 
@@ -480,26 +518,70 @@ Appended immediately after `<kind>` when any offset has magnitude `>= 0.0005` (o
 
 ---
 
-## 6. Engine Limits Summary
+## 6. `slurs` String Syntax (`[[parts.staves]].slurs`)
+
+Slur and portamento phrase markings are stored as whitespace-separated range tokens using the same `<anchor>` syntax as `dynamics`:
+
+```text
+<start_anchor>..<end_anchor>:<kind>[(<start_dx>,<end_dx>,<dy>[,<arch>])]
+```
+
+- **`<kind>`** *(case-insensitive)*:
+  - `slur` — Automatic stem-aware slur curve (triggers single-voice `.Legato` pitch retargeting in playback).
+  - `above` — Slur forced above the staff/notes.
+  - `below` — Slur forced below the staff/notes.
+  - `portamento` — Straight angled slide line with italic *port.* label (triggers `.Portamento` continuous pitch glide in playback).
+- **Optional Offset Tuple `(<start_dx>,<end_dx>,<dy>[,<arch>])`**: Measured in staff spaces (`arch` adjusts or inverts the curve peak height; omitted when `0`).
+
+---
+
+## 7. `lyrics` Table Syntax (`[[parts.staves]].lyrics`)
+
+Rhythm-locked vocal lyrics are stored per staff as an inline table of pipe-delimited measure strings aligned 1-to-1 with the non-grace pitched entries (notes/chords; rests and grace notes are automatically skipped) of the target voice:
+
+```toml
+lyrics = { v1 = "| Hal- le- lu- jah_ | _ . A- men |", v1_2 = "| Glo- ri- a~in ex- | cel- . - sis |" }
+```
+
+- **Stream Keys (`v<voice>[_<verse>]`):**
+  - `v1` (or `v1_1`) targets voice `1`, verse `1`.
+  - `v1_2` .. `v1_8` target voice `1`, verses `2` through `8` (and similarly `v2`, `v2_2`, ... for secondary voices).
+- **Syllable Token Grammar:**
+  ```text
+  (<word>[-|_] | _ | .)[(<dx>,<dy>)]
+  ```
+  - **Plain word (`Amen`):** Single standalone word or final syllable of a word.
+  - **Trailing `-` (`Hal-`):** Multi-syllable word continuation; engraves centered hyphen(s) between this syllable and the next sung syllable in the same verse (including across barlines and system breaks).
+  - **Trailing `_` (`jah_`) + Standalone `_`:** Melisma extender; draws a baseline underscore extending from the end of `jah` through the last consecutive `_` token's notehead.
+  - **Standalone `.` (or `*`):** Empty placeholder for a pitched note that carries no lyric or melisma in that verse.
+  - **Escaping:** Non-breaking spaces inside a single note's lyric (e.g. *elision* or `"a in"`) are encoded as `~`, and reserved delimiters (`%`, `~`, `|`, `"`, `\`, `(`, `)`) are percent-encoded as `%XX`.
+  - **Optional `(<dx>,<dy>)`:** Per-syllable 2D offset in staff spaces (`[-24, 24]`), omitted when `0,0`.
+
+---
+
+## 8. Engine Limits Summary
 
 While the TOML syntax itself is general, the layout and score engine enforces the following practical bounds on loaded data:
 
 | Parameter | Limit / Clamp Range | Notes |
 | :--- | :--- | :--- |
 | `version` | Must equal `2` | Other versions fail `load`. |
-| Measures (`barlines`, `widths`) | `0 ..< 256` (`MAX_MEASURES`) | Indices outside `0..255` are ignored in layout override strings. |
-| System Breaks (`breaks`) | `1 ..< 256` (`MAX_MEASURES`) | Index `0` and indices `>= 256` are ignored in `breaks`. |
-| Systems (`sys_widths`) | `0 ..< 64` (`MAX_SYSTEMS`) | Indices `>= 64` are ignored in `sys_widths`. |
+| Parts (`[[parts]]`) | `48` (`MAX_PARTS`) | Full orchestral score capacity. |
+| Staves (`staff_gaps`, `sys_staff_gaps`) | `64` (`MAX_STAVES`) | Flat staves across the score (including multi-staff grand parts). |
+| Measures (`barlines`, `widths`, `tempo_offsets`) | `0 ..< 512` (`MAX_MEASURES`) | Indices outside `0..511` are ignored in layout override strings. |
+| System Breaks (`breaks`) | `1 ..< 512` (`MAX_MEASURES`) | Index `0` and indices `>= 512` are ignored in `breaks`. |
+| Systems (`sys_widths`, `sys_y_offsets`, `label_offsets`) | `0 ..< 128` (`MAX_SYSTEMS`) | Indices `>= 128` are ignored in system override strings. |
 | Measure Width Weight (`widths`) | `[0.05, 16.0]` | Clamped on load; default `1.0`. |
 | System Width Ratio (`sys_widths`) | `[0.05, 1.0]` | Clamped on load; default `1.0`. |
 | Entry X Offset (`@<x_offset>`) | `[-2.0, 2.0]` | Clamped on load; default `0.0`. |
 | `transpose_diatonic` | `[-28, 28]` | Clamped on load ($\pm 4$ octaves). |
 | `transpose_chromatic` | `[-48, 48]` | Clamped on load ($\pm 4$ octaves). |
 | Entries per Voice per Measure | `128` (`MAX_VOICE_ENTRIES`) | Layout/beaming buffer cap per bar. |
+| Lyric Verses per Entry | `8` (`MAX_LYRIC_VERSES`) | Stacked verses `1..8` beneath each voice. |
 
 ---
 
-## 7. Complete Annotated Example
+## 9. Complete Annotated Example
 
 The following valid `version = 2` score demonstrates every table, key, and string symbol in context:
 
@@ -527,10 +609,31 @@ breaks = "2:next"
 widths = "0:1.1000 1:0.9000"
 sys_widths = "1:0.7500"
 
+[[texts]]
+x = 306
+y = 748
+text = "Copyright (c) 2026 Anonymous"
+style = "serif,9,center"
+
+# Vocal part with rhythm-locked multi-verse lyrics and grace notes.
+[[parts]]
+name = "Soprano"
+abbr = "S."
+sound = "choir"
+
+[[parts.staves]]
+clef = "treble"
+dynamics = "0:mp 2:f"
+slurs = "0@1/4..0@3/4:slur"
+texts = [ { at = "0", text = "Espressivo", style = "serif,10.5,italic" } ]
+voices = { meta = "| time:4/4 key:-2 tempo:108 | | time:3/4 | key:1 |", v1 = "| r:1/4 *C5:1/16 D5:3/8 C5:1/8 Bb4~:1/4 | ~Bb4:1/2 A4:1/4 F#4 | G4:1/2 r:1/4 | B4:3/4 |" }
+lyrics = { v1 = "| Sing- ing_ _ | . soft- ly | home | now |" }
+
 # Transposing single-staff part (Clarinet in Bb: written C4 sounds concert Bb3).
 # Note that `key:-2` (G minor) and all note pitches below are stored in CONCERT pitch.
 [[parts]]
 name = "Clarinet in Bb"
+abbr = "Cl."
 sound = "clarinet"
 transpose_diatonic = -1
 transpose_chromatic = -2
@@ -540,19 +643,5 @@ breaks = "2:lock"
 clef = "treble"
 dynamics = "0:mp 0@1/4..1@1/2:<(0,-0.5,-0.2) 1@1/2:f 2..3@3/4:> 3@1/2:p(0.15,0)"
 slurs = "0@1/4..0@3/4:slur 1@1/2..1@3/4:portamento"
-voices = { meta = "| time:4/4 key:-2 tempo:108 | | time:3/4 | key:1 |", v1 = "| r:1/4 D5:3/8!tenuto C5:1/8 Bb4~:1/4 | ~Bb4:1/2 A4:1/4!staccato F#4!accent@0.025 | G4:1/2 r:1/4 | G4+B4+D5:3/4!marcato |" }
-
-# Concert-pitch grand-staff part (Piano: 2 staves, 2 voices on the upper staff).
-[[parts]]
-name = "Piano"
-sound = "piano"
-
-[[parts.staves]]
-clef = "treble"
-dynamics = "0:p 2:mf"
-voices = { meta = "| time:4/4 key:-2 | | time:3/4 | key:1 |", v1 = "| Bb4:1/2 D5 | C5:1/2 D5 | Bb4:3/4 | B4+D5+G5:3/4 |", v2 = "| G4:1/4 F#4 G4 A4 | G4:1/2 F#4 | G4:3/4 | G4:3/4 |" }
-
-[[parts.staves]]
-clef = "bass"
-voices = { meta = "| time:4/4 key:-2 | | time:3/4 | key:1 |", v1 = "| G2+D3:1/1 | Eb3:1/2 D3 | G2:1/2 r:1/4 | G2+D3:3/4 |" }
+voices = { meta = "| time:4/4 key:-2 tempo:108 | | time:3/4 | key:1 |", v1 = "| r:1/4 D5:3/8!tenuto C5:1/8 Bb4~:1/4 | ~Bb4:1/2 A4:1/4!staccato F#4!accent@0.025 | G4:1/2^2 r:1/4 | G4+B4+D5<>:3/4!down_bow |" }
 ```

@@ -4,6 +4,7 @@ import "../../shared"
 
 DEFAULT_GAIN :: shared.DEFAULT_GAIN
 SILENCE_FLOOR :: f32(0.0001) // ~ -80 dB cutoff threshold for exponential tails
+LN_001 :: f32(-6.9077553) // ln(0.001), covering 99.9% (-60 dB) over the specified duration
 
 Instrument :: shared.Instrument
 Articulation :: shared.Articulation

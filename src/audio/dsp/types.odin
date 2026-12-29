@@ -7,6 +7,10 @@ RNG_SEED_DEFAULT :: u32(0x9E3779B9)
 WG_BUF_LEN :: 2048
 WG_BUF_MASK :: WG_BUF_LEN - 1
 
+TRANSIENT_Q :: f32(2.2)
+DENORMAL_GUARD :: f32(1e-15)
+WG_DENORMAL_GUARD :: f32(1e-15)
+
 Waveform :: enum u8 {
 	Sine,
 	Triangle,
@@ -170,6 +174,16 @@ Voice :: struct {
 
 REVERB_COMB_CAP :: 1792
 REVERB_ALLPASS_CAP :: 640
+
+// Prime-ish delay lengths tuned for 48 kHz (~24–33 ms combs, stereo spread on right channel).
+@(private = "package", rodata)
+COMB_TUNING_L := [4]int{1187, 1301, 1433, 1559}
+@(private = "package", rodata)
+COMB_TUNING_R := [4]int{1213, 1327, 1459, 1583}
+@(private = "package", rodata)
+ALLPASS_TUNING_L := [2]int{241, 557}
+@(private = "package", rodata)
+ALLPASS_TUNING_R := [2]int{263, 577}
 
 Comb_Filter :: struct {
 	buf:          [REVERB_COMB_CAP]f32,

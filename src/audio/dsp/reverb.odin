@@ -1,18 +1,5 @@
 package audio_dsp
 
-// Prime-ish delay lengths tuned for 48 kHz (~24–33 ms combs, stereo spread on right channel).
-@(private = "file", rodata)
-COMB_TUNING_L := [4]int{1187, 1301, 1433, 1559}
-@(private = "file", rodata)
-COMB_TUNING_R := [4]int{1213, 1327, 1459, 1583}
-@(private = "file", rodata)
-ALLPASS_TUNING_L := [2]int{241, 557}
-@(private = "file", rodata)
-ALLPASS_TUNING_R := [2]int{263, 577}
-
-@(private = "file")
-DENORMAL_GUARD :: f32(1e-15)
-
 reverb_init :: proc "contextless" (rev: ^Stereo_Reverb, sample_rate: f32) {
 	sr_scale := sample_rate > 0.0 ? sample_rate / 48000.0 : 1.0
 	for i in 0 ..< 4 {

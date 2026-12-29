@@ -51,18 +51,6 @@ set_view_mode :: proc(s: ^Score, mode: View_Mode) -> bool {
 	return true
 }
 
-cycle_view_mode :: proc(s: ^Score) -> View_Mode {
-	switch s.view_mode {
-	case .Page_Vertical:
-		s.view_mode = .Page_Horizontal
-	case .Page_Horizontal:
-		s.view_mode = .Scroll
-	case .Scroll:
-		s.view_mode = .Page_Vertical
-	}
-	return s.view_mode
-}
-
 set_active_part_view :: proc(s: ^Score, part_idx: int) -> bool {
 	if part_idx < 0 || len(s.parts) <= 1 || part_idx >= len(s.parts) {
 		changed := s.isolate_part || s.active_part != 0
@@ -157,57 +145,6 @@ make_demo :: proc() -> Score {
 	ensure_barlines_len(&s, 4)
 	s.barlines[3] = .Final
 	return s
-}
-
-clear_measures_range :: proc(
-	s: ^Score,
-	start_staff, end_staff, start_measure, end_measure: int,
-) -> bool {
-	changed := false
-	p_lo, p_hi := visible_part_range(s)
-	flat_s := 0
-	for p_idx in p_lo ..< p_hi {
-		for &staff in s.parts[p_idx].staves {
-			if flat_s >= start_staff && flat_s <= end_staff {
-				m_lo := clamp(start_measure, 0, len(staff.measures))
-				m_hi := clamp(end_measure + 1, m_lo, len(staff.measures))
-				for m_idx in m_lo ..< m_hi {
-					sm := &staff.measures[m_idx]
-					if len(sm.voices) > 0 {
-						clear_measure(sm)
-						changed = true
-					}
-				}
-				for d_i := len(staff.dynamics) - 1; d_i >= 0; d_i -= 1 {
-					dm := staff.dynamics[d_i]
-					if dm.start_measure >= start_measure && dm.start_measure <= end_measure {
-						ordered_remove(&staff.dynamics, d_i)
-						changed = true
-					}
-				}
-				for p_i := len(staff.phrases) - 1; p_i >= 0; p_i -= 1 {
-					pm := staff.phrases[p_i]
-					if pm.start_measure >= start_measure && pm.start_measure <= end_measure {
-						ordered_remove(&staff.phrases, p_i)
-						changed = true
-					}
-				}
-				for t_i := len(staff.texts) - 1; t_i >= 0; t_i -= 1 {
-					st := staff.texts[t_i]
-					if st.measure >= start_measure && st.measure <= end_measure {
-						delete(st.text)
-						ordered_remove(&staff.texts, t_i)
-						changed = true
-					}
-				}
-				if sanitize_staff_ties(&staff) {
-					changed = true
-				}
-			}
-			flat_s += 1
-		}
-	}
-	return changed
 }
 
 clear_selection_range :: proc(s: ^Score, sel: Selection) -> bool {

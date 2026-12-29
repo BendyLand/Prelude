@@ -4,9 +4,6 @@ import "../timbre"
 import "core:math"
 
 @(private = "file")
-WG_DENORMAL_GUARD :: f32(1e-15)
-
-@(private = "file")
 waveguide_set_delay :: proc "contextless" (wg: ^Waveguide, period_samples: f32) {
 	max_d := f32(WG_BUF_LEN - 4)
 	total_d := clamp(period_samples - wg.lp_delay, 2.0, max_d)

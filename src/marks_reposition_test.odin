@@ -1,0 +1,806 @@
+package main
+
+import "core:os"
+import "core:strings"
+import "core:testing"
+import "visuals/layer"
+import "visuals/score"
+import "visuals/theory"
+
+@(test)
+test_text_and_tempo_layout_repositioning :: proc(t: ^testing.T) {
+	s := score.make_demo()
+	defer score.destroy(&s)
+
+	delete(s.subtitle)
+	s.subtitle = strings.clone("Op. 1")
+	score.add_part_from_preset(&s, .Violin)
+	score.apply_score_tempo(&s, {}, 120.0)
+	sel_bar2 := score.Selection {
+		active        = true,
+		start_staff   = 0,
+		end_staff     = 1,
+		start_measure = 2,
+		end_measure   = 3,
+	}
+	score.apply_score_tempo(&s, sel_bar2, 92.0)
+
+	font_bytes, font_err := os.read_entire_file("Bravura.otf", context.allocator)
+	testing.expect(t, font_err == nil, "Bravura.otf should be readable")
+	defer delete(font_bytes)
+	fonts := layer.Fonts{}
+	fonts.music.font_bytes = font_bytes
+	defer {
+		fonts.music.font_bytes = nil
+	}
+
+	layout := score.compute_score_layout(&s, &fonts.music)
+
+	hist: score.History
+	defer score.history_destroy(&hist)
+	pre := score.history_capture(&s, {}, .Layout, {})
+
+	// 1. Hit-test and drag Title, Subtitle, Composer, System Part Label, and Tempo Mark
+	title_g := score.compute_title_geometry(&s, &layout, nil)
+	testing.expect(t, title_g.visible, "Title geometry should be visible")
+	title_hit := score.resolve_layout_target(
+		&s,
+		&layout,
+		&fonts.music,
+		{title_g.handle_x, title_g.handle_y},
+	)
+	testing.expect(t, title_hit.kind == .Title_Text, "Handle hit should resolve .Title_Text")
+	ld := score.begin_layout_drag(&s, title_hit)
+	score.update_layout_drag(
+		&s,
+		&layout,
+		&fonts.music,
+		&ld,
+		{title_hit.x + 12.0, title_hit.y + 6.0},
+	)
+	testing.expect(t, score.finish_layout_drag(&s, &layout, &ld), "Dragging Title should succeed")
+	testing.expect(
+		t,
+		abs(s.title_offset.x - 2.0) < 0.01 && abs(s.title_offset.y - 1.0) < 0.01,
+		"Title offset should be (2.0, 1.0) staff spaces",
+	)
+
+	// Body drag on Composer
+	comp_g := score.compute_composer_geometry(&s, &layout, nil)
+	comp_center := [2]f32{comp_g.box.x + comp_g.box.w * 0.5, comp_g.box.y + comp_g.box.h * 0.5}
+	comp_hit := score.resolve_layout_target(&s, &layout, &fonts.music, comp_center)
+	testing.expect(t, comp_hit.kind == .Composer_Text, "Body hit should resolve .Composer_Text")
+	ld = score.begin_layout_drag(&s, comp_hit)
+	score.update_layout_drag(
+		&s,
+		&layout,
+		&fonts.music,
+		&ld,
+		{comp_center.x - 18.0, comp_center.y - 6.0},
+	)
+	testing.expect(t, score.finish_layout_drag(&s, &layout, &ld), "Dragging Composer should succeed")
+	testing.expect(
+		t,
+		abs(s.composer_offset.x - (-3.0)) < 0.01 && abs(s.composer_offset.y - (-1.0)) < 0.01,
+		"Composer offset should be (-3.0, -1.0) staff spaces",
+	)
+
+	// Numeric popup apply on Subtitle, Part Label (sys 0, part 1), and Tempo Mark (bar 2)
+	sub_target := score.Layout_Target{kind = .Subtitle_Text}
+	testing.expect(
+		t,
+		score.apply_layout_target_value(&s, &layout, &fonts.music, sub_target, -9.0, 3.0),
+		"Applying subtitle offset via popup metrics should succeed",
+	)
+	lbl_target := score.Layout_Target{kind = .Part_Label_Text, sys_idx = 0, part_idx = 1}
+	lbl_g := score.compute_part_label_geometry(&s, &layout, nil, 0, 1)
+	lbl_hit := score.resolve_layout_target(&s, &layout, &fonts.music, {lbl_g.handle_x, lbl_g.handle_y})
+	testing.expect(
+		t,
+		lbl_hit.kind == .Part_Label_Text && lbl_hit.part_idx == 1,
+		"Part label handle should resolve .Part_Label_Text",
+	)
+	testing.expect(
+		t,
+		score.apply_layout_target_value(&s, &layout, &fonts.music, lbl_target, -3.0, 6.0),
+		"Applying part label offset should succeed",
+	)
+
+	tempo_g := score.compute_tempo_mark_geometry(&s, &layout, &fonts.music, nil, 0, 2)
+	testing.expect(t, tempo_g.visible, "Tempo mark at bar 2 should be visible")
+	tempo_hit := score.resolve_layout_target(
+		&s,
+		&layout,
+		&fonts.music,
+		{tempo_g.handle_x, tempo_g.handle_y},
+	)
+	testing.expect(
+		t,
+		tempo_hit.kind == .Tempo_Mark && tempo_hit.measure_idx == 2,
+		"Tempo mark handle should resolve .Tempo_Mark for bar 2",
+	)
+	testing.expect(
+		t,
+		score.apply_layout_target_value(&s, &layout, &fonts.music, tempo_hit, 15.0, -6.0),
+		"Applying tempo mark offset should succeed",
+	)
+
+	// Isolated part header positioning
+	score.set_active_part_view(&s, 1)
+	iso_layout := score.compute_score_layout(&s, &fonts.music)
+	hdr_g := score.compute_part_header_geometry(&s, &iso_layout, nil)
+	testing.expect(t, hdr_g.visible, "Isolated part header should be visible")
+	hdr_hit := score.resolve_layout_target(
+		&s,
+		&iso_layout,
+		&fonts.music,
+		{hdr_g.handle_x, hdr_g.handle_y},
+	)
+	testing.expect(
+		t,
+		hdr_hit.kind == .Part_Header_Text && hdr_hit.part_idx == 1,
+		"Isolated part header handle should resolve .Part_Header_Text",
+	)
+	testing.expect(
+		t,
+		score.apply_layout_target_value(&s, &iso_layout, &fonts.music, hdr_hit, 12.0, -3.0),
+		"Applying isolated part header offset should succeed",
+	)
+	score.set_active_part_view(&s, -1)
+
+	score.history_record_pre(&hist, pre)
+
+	// 2. Round-trip TOML serialization of all new offsets
+	tmp_path := "/tmp/prelude_test_text_offsets.toml"
+	defer os.remove(tmp_path)
+	testing.expect(t, score.save(&s, tmp_path), "Saving score with text/tempo offsets should succeed")
+	loaded, l_ok := score.load(tmp_path)
+	testing.expect(t, l_ok, "Loading score with text/tempo offsets should succeed")
+	defer score.destroy(&loaded)
+
+	testing.expect(
+		t,
+		abs(loaded.title_offset.x - 2.0) < 0.01 && abs(loaded.title_offset.y - 1.0) < 0.01,
+		"title_offset should round-trip",
+	)
+	testing.expect(
+		t,
+		abs(loaded.subtitle_offset.x - (-1.5)) < 0.01 && abs(loaded.subtitle_offset.y - 0.5) < 0.01,
+		"subtitle_offset should round-trip",
+	)
+	testing.expect(
+		t,
+		abs(loaded.composer_offset.x - (-3.0)) < 0.01 && abs(loaded.composer_offset.y - (-1.0)) < 0.01,
+		"composer_offset should round-trip",
+	)
+	testing.expect(
+		t,
+		len(loaded.tempo_offsets) > 2 &&
+		abs(loaded.tempo_offsets[2].x - 2.5) < 0.01 &&
+		abs(loaded.tempo_offsets[2].y - (-1.0)) < 0.01,
+		"tempo_offsets[2] should round-trip",
+	)
+	testing.expect(
+		t,
+		abs(loaded.parts[1].header_offset.x - 2.0) < 0.01 &&
+		abs(loaded.parts[1].header_offset.y - (-0.5)) < 0.01,
+		"part header_offset should round-trip",
+	)
+	testing.expect(
+		t,
+		len(loaded.parts[1].label_offsets) > 0 &&
+		abs(loaded.parts[1].label_offsets[0].x - (-0.5)) < 0.01 &&
+		abs(loaded.parts[1].label_offsets[0].y - 1.0) < 0.01,
+		"part label_offsets[0] should round-trip",
+	)
+
+	// 3. Resetting targets clears offsets, and undo/redo restores cleanly
+	testing.expect(
+		t,
+		score.reset_layout_target(&loaded, &layout, title_hit),
+		"Resetting Title offset should succeed",
+	)
+	testing.expect(
+		t,
+		!score.has_vec2_offset(loaded.title_offset),
+		"Title offset should return to zero after reset",
+	)
+
+	sel_dummy := score.Selection{}
+	tool_dummy := score.Editor_Tool{mode = .Layout}
+	testing.expect(t, score.history_undo(&hist, &s, &sel_dummy, &tool_dummy), "Undo should succeed")
+	testing.expect(
+		t,
+		!score.has_vec2_offset(s.title_offset) && !score.has_vec2_offset(s.composer_offset),
+		"Undo should revert text offsets to zero",
+	)
+	testing.expect(t, score.history_redo(&hist, &s, &sel_dummy, &tool_dummy), "Redo should succeed")
+	testing.expect(
+		t,
+		abs(s.title_offset.x - 2.0) < 0.01 && abs(s.composer_offset.x - (-3.0)) < 0.01,
+		"Redo should restore text offsets",
+	)
+}
+
+@(test)
+test_slur_and_tie_peak_arch_handles :: proc(t: ^testing.T) {
+	s := score.make_demo()
+	defer score.destroy(&s)
+
+	font_bytes, font_err := os.read_entire_file("Bravura.otf", context.allocator)
+	testing.expect(t, font_err == nil, "Bravura.otf should be readable")
+	defer delete(font_bytes)
+	fonts := layer.Fonts{}
+	fonts.music.font_bytes = font_bytes
+	defer {
+		fonts.music.font_bytes = nil
+	}
+
+	c4 := theory.Pitch{step = .C, octave = 4, alter = 0}
+	g4 := theory.Pitch{step = .G, octave = 4, alter = 0}
+
+	// Bar 0: C4~ (1/4), ~C4 (1/4), C4 (1/4), G4 (1/4) with a slur across beats 3-4
+	score.apply_note_target(
+		&s,
+		score.Note_Target{
+			kind          = .Append_Entry,
+			part_idx      = 0,
+			staff_idx     = 0,
+			measure_idx   = 0,
+			pitch         = c4,
+			written_pitch = c4,
+			effective_dur = {1, 4},
+		},
+		.Quarter,
+		false,
+		false,
+		.None,
+	)
+	score.apply_note_target(
+		&s,
+		score.Note_Target{
+			kind          = .Append_Entry,
+			part_idx      = 0,
+			staff_idx     = 0,
+			measure_idx   = 0,
+			pitch         = c4,
+			written_pitch = c4,
+			effective_dur = {1, 4},
+		},
+		.Quarter,
+		false,
+		false,
+		.None,
+		.None,
+		true,
+	)
+	score.apply_note_target(
+		&s,
+		score.Note_Target{
+			kind          = .Append_Entry,
+			part_idx      = 0,
+			staff_idx     = 0,
+			measure_idx   = 0,
+			pitch         = c4,
+			written_pitch = c4,
+			effective_dur = {1, 4},
+		},
+		.Quarter,
+		false,
+		false,
+		.None,
+	)
+	score.apply_note_target(
+		&s,
+		score.Note_Target{
+			kind          = .Append_Entry,
+			part_idx      = 0,
+			staff_idx     = 0,
+			measure_idx   = 0,
+			pitch         = g4,
+			written_pitch = g4,
+			effective_dur = {1, 4},
+		},
+		.Quarter,
+		false,
+		false,
+		.None,
+	)
+	sel_slur := score.Selection {
+		active        = true,
+		start_staff   = 0,
+		end_staff     = 0,
+		start_measure = 0,
+		end_measure   = 0,
+		start_beat    = {1, 2},
+		end_beat      = {1, 1},
+	}
+	testing.expect(
+		t,
+		score.apply_selection_phrase(&s, sel_slur, .Slur_Above),
+		"Applying Slur_Above should succeed",
+	)
+
+	layout := score.compute_score_layout(&s, &fonts.music)
+	sys := layout.systems[0]
+	staff := &s.parts[0].staves[0]
+
+	// 1. Hit-test Slur Peak handle (.Phrase_Peak) and drag its arch steeper upward (-Y)
+	pg0 := score.compute_phrase_system_geometry(
+		&s,
+		&layout,
+		&fonts.music,
+		0,
+		0,
+		0,
+		sys.y,
+		staff.phrases[0],
+	)
+	testing.expect(t, pg0.visible && pg0.above, "Slur_Above should initially arch above")
+	phr_peak_hit := score.resolve_layout_target(
+		&s,
+		&layout,
+		&fonts.music,
+		{pg0.peak_x, pg0.peak_y},
+	)
+	testing.expect(
+		t,
+		phr_peak_hit.kind == .Phrase_Peak && phr_peak_hit.phrase_idx == 0,
+		"Hovering slur apex must resolve .Phrase_Peak",
+	)
+
+	ld := score.begin_layout_drag(&s, phr_peak_hit)
+	score.update_layout_drag(
+		&s,
+		&layout,
+		&fonts.music,
+		&ld,
+		{pg0.peak_x - pg0.down_nx * 9.0, pg0.peak_y - pg0.down_ny * 9.0},
+	)
+	testing.expect(
+		t,
+		score.finish_layout_drag(&s, &layout, &ld),
+		"Dragging slur peak should succeed",
+	)
+	pg1 := score.compute_phrase_system_geometry(
+		&s,
+		&layout,
+		&fonts.music,
+		0,
+		0,
+		0,
+		sys.y,
+		staff.phrases[0],
+	)
+	testing.expect(
+		t,
+		pg1.arch_h > pg0.arch_h + 8.0,
+		"Pulling slur peak outward must increase arch height",
+	)
+
+	// 2. Hit-test Tie Peak handle (.Tie_Peak), drag across notehead to invert tie from below to above
+	mf := score.compute_staff_measure_frame(&s, &layout, &fonts.music, 0, 0, 0, 0)
+	v0 := &staff.measures[0].voices[0]
+	spans: [score.MAX_VOICE_ENTRIES]score.Entry_Span
+	beam_stems: [score.MAX_VOICE_ENTRIES]score.Entry_Beam_Stem
+	beam_segs: [score.MAX_BEAM_SEGMENTS]score.Beam_Segment
+	top_cy := sys.y + layout.line_thick * 0.5
+	span_n := score.compute_voice_entry_spans(
+		v0.entries[:],
+		mf.notes_x0,
+		mf.usable_w,
+		layout.space,
+		mf.cap,
+		staff.clef,
+		mf.written_key,
+		mf.d_to_written,
+		mf.c_to_written,
+		&fonts.music,
+		spans[:],
+	)
+	score.compute_voice_beams(
+		v0.entries[:span_n],
+		spans[:span_n],
+		staff.measures[0].meta.time_sig,
+		staff.clef,
+		top_cy,
+		layout.space,
+		mf.d_to_written,
+		mf.c_to_written,
+		&fonts.music,
+		beam_stems[:span_n],
+		beam_segs[:],
+	)
+	tie_arcs: [score.MAX_MEASURE_TIE_ARCS]score.Tie_Arc_Geometry
+	tie_cnt := score.collect_voice_measure_tie_arcs(
+		&s,
+		&layout,
+		&fonts.music,
+		0,
+		0,
+		0,
+		0,
+		0,
+		mf,
+		spans[:span_n],
+		beam_stems[:span_n],
+		top_cy,
+		tie_arcs[:],
+	)
+	testing.expect(t, tie_cnt == 1 && !tie_arcs[0].above, "C4 stem-up tie should initially curve below")
+
+	tie_hit := score.resolve_layout_target(
+		&s,
+		&layout,
+		&fonts.music,
+		{tie_arcs[0].peak_x, tie_arcs[0].peak_y},
+	)
+	testing.expect(
+		t,
+		tie_hit.kind == .Tie_Peak && tie_hit.entry_idx == 0 && tie_hit.note_idx == 0,
+		"Hovering tie apex must resolve .Tie_Peak",
+	)
+	ld = score.begin_layout_drag(&s, tie_hit)
+	score.update_layout_drag(
+		&s,
+		&layout,
+		&fonts.music,
+		&ld,
+		{tie_arcs[0].peak_x, tie_arcs[0].peak_y - 18.0},
+	)
+	testing.expect(t, score.finish_layout_drag(&s, &layout, &ld), "Dragging tie peak should succeed")
+
+	tie_cnt2 := score.collect_voice_measure_tie_arcs(
+		&s,
+		&layout,
+		&fonts.music,
+		0,
+		0,
+		0,
+		0,
+		0,
+		mf,
+		spans[:span_n],
+		beam_stems[:span_n],
+		top_cy,
+		tie_arcs[:],
+	)
+	testing.expect(
+		t,
+		tie_cnt2 == 1 && tie_arcs[0].above && tie_arcs[0].is_custom,
+		"Dragging tie peak upward across notehead should flip tie above",
+	)
+
+	// 3. Round-trip save & load preserves both slur arch and tie arch
+	tmp_path := "/tmp/prelude_test_curve_peaks.toml"
+	defer os.remove(tmp_path)
+	testing.expect(t, score.save(&s, tmp_path), "Saving score with custom curve arches should succeed")
+	loaded, l_ok := score.load(tmp_path)
+	testing.expect(t, l_ok, "Reloading score with custom curve arches should succeed")
+	defer score.destroy(&loaded)
+
+	testing.expect(
+		t,
+		abs(loaded.parts[0].staves[0].phrases[0].arch - staff.phrases[0].arch) < 0.01,
+		"Slur arch should round-trip via TOML",
+	)
+	testing.expect(
+		t,
+		abs(
+			loaded.parts[0].staves[0].measures[0].voices[0].entries[0].notes[0].tie_arch -
+			v0.entries[0].notes[0].tie_arch,
+		) <
+			0.01,
+		"Tie arch should round-trip via TOML",
+	)
+
+	// 4. Resetting both peak targets restores default arches
+	testing.expect(
+		t,
+		score.reset_layout_target(&loaded, &layout, phr_peak_hit) &&
+		score.reset_layout_target(&loaded, &layout, tie_hit),
+		"Resetting slur and tie peak targets should succeed",
+	)
+	testing.expect(
+		t,
+		abs(loaded.parts[0].staves[0].phrases[0].arch) < 0.0005 &&
+		abs(loaded.parts[0].staves[0].measures[0].voices[0].entries[0].notes[0].tie_arch) < 0.0005,
+		"Reset should restore default 0.0 arch offsets",
+	)
+}
+
+@(test)
+test_accidental_and_articulation_reposition_layout :: proc(t: ^testing.T) {
+	s := score.make_demo()
+	defer score.destroy(&s)
+
+	font_bytes, font_err := os.read_entire_file("Bravura.otf", context.allocator)
+	testing.expect(t, font_err == nil, "Bravura.otf should be readable")
+	defer delete(font_bytes)
+	fonts := layer.Fonts{}
+	fonts.music.font_bytes = font_bytes
+	defer {
+		fonts.music.font_bytes = nil
+	}
+
+	fs4 := theory.Pitch{step = .F, octave = 4, alter = 1}
+	cs5 := theory.Pitch{step = .C, octave = 5, alter = 1}
+
+	// Bar 0: F#4:1/4!accent, C#5:1/4!staccato
+	score.apply_note_target(
+		&s,
+		score.Note_Target{
+			kind          = .Append_Entry,
+			part_idx      = 0,
+			staff_idx     = 0,
+			measure_idx   = 0,
+			pitch         = fs4,
+			written_pitch = fs4,
+			effective_dur = {1, 4},
+		},
+		.Quarter,
+		false,
+		false,
+		.Sharp,
+		.Accent,
+	)
+	score.apply_note_target(
+		&s,
+		score.Note_Target{
+			kind          = .Append_Entry,
+			part_idx      = 0,
+			staff_idx     = 0,
+			measure_idx   = 0,
+			pitch         = cs5,
+			written_pitch = cs5,
+			effective_dur = {1, 4},
+		},
+		.Quarter,
+		false,
+		false,
+		.Sharp,
+		.Staccato,
+	)
+
+	layout := score.compute_score_layout(&s, &fonts.music)
+	sys := layout.systems[0]
+	staff := &s.parts[0].staves[0]
+	v0 := &staff.measures[0].voices[0]
+	mf := score.compute_staff_measure_frame(&s, &layout, &fonts.music, 0, 0, 0, 0)
+	top_cy := sys.y + layout.line_thick * 0.5
+	spans: [score.MAX_VOICE_ENTRIES]score.Entry_Span
+	beam_stems: [score.MAX_VOICE_ENTRIES]score.Entry_Beam_Stem
+	beam_segs: [score.MAX_BEAM_SEGMENTS]score.Beam_Segment
+	span_n := score.compute_voice_entry_spans(
+		v0.entries[:],
+		mf.notes_x0,
+		mf.usable_w,
+		layout.space,
+		mf.cap,
+		staff.clef,
+		mf.written_key,
+		mf.d_to_written,
+		mf.c_to_written,
+		&fonts.music,
+		spans[:],
+	)
+	score.compute_voice_beams(
+		v0.entries[:span_n],
+		spans[:span_n],
+		staff.measures[0].meta.time_sig,
+		staff.clef,
+		top_cy,
+		layout.space,
+		mf.d_to_written,
+		mf.c_to_written,
+		&fonts.music,
+		beam_stems[:span_n],
+		beam_segs[:],
+	)
+
+	// 1. Hit-test F#4's accidental handle box AND direct glyph body, and drag it 2D (-4.8 pt X, +1.8 pt Y)
+	ag0 := score.compute_note_accidental_geometry(
+		&fonts.music,
+		&v0.entries[0],
+		0,
+		staff.clef,
+		true,
+		spans[0].cx,
+		top_cy,
+		layout.space,
+		mf.d_to_written,
+		mf.c_to_written,
+		mf.bar_x,
+		mf.bar_w,
+	)
+	testing.expect(t, ag0.visible, "F#4 accidental geometry should be visible")
+	acc_box_hit := score.hit_test_layout_box(
+		&s,
+		&layout,
+		&fonts.music,
+		{ag0.handle_x, ag0.handle_y},
+	)
+	testing.expect(
+		t,
+		acc_box_hit.kind == .Accidental && acc_box_hit.entry_idx == 0 && acc_box_hit.note_idx == 0,
+		"Accidental handle box must hit-test as .Accidental",
+	)
+	acc_body_hit := score.resolve_layout_target(
+		&s,
+		&layout,
+		&fonts.music,
+		{ag0.box.x + ag0.box.w * 0.5, ag0.box.y + ag0.box.h * 0.5},
+	)
+	testing.expect(
+		t,
+		acc_body_hit.kind == .Accidental && acc_body_hit.entry_idx == 0,
+		"Clicking directly on the accidental glyph must resolve .Accidental rather than .Note_Handle",
+	)
+
+	ld := score.begin_layout_drag(&s, acc_box_hit)
+	score.update_layout_drag(
+		&s,
+		&layout,
+		&fonts.music,
+		&ld,
+		{acc_box_hit.x - 4.8, acc_box_hit.y + 1.8},
+	)
+	testing.expect(
+		t,
+		score.finish_layout_drag(&s, &layout, &ld),
+		"Dragging accidental in 2D should commit",
+	)
+	testing.expect(
+		t,
+		abs(v0.entries[0].notes[0].acc_offset.x - (-4.8 / layout.space)) < 0.01 &&
+		abs(v0.entries[0].notes[0].acc_offset.y - (1.8 / layout.space)) < 0.01,
+		"Accidental 2D offset should match dragged (-4.8 pt, +1.8 pt) in staff spaces",
+	)
+
+	// 2. Hit-test both below-note Accent (entry 0, stem up) and above-note Staccato (entry 1, stem down)
+	art0 := score.compute_entry_articulation_geometry(
+		&fonts.music,
+		&v0.entries[0],
+		staff.clef,
+		spans[0].cx,
+		top_cy,
+		layout.space,
+		mf.d_to_written,
+		mf.c_to_written,
+		beam_stems[0],
+		mf.bar_x,
+		mf.bar_w,
+	)
+	art1 := score.compute_entry_articulation_geometry(
+		&fonts.music,
+		&v0.entries[1],
+		staff.clef,
+		spans[1].cx,
+		top_cy,
+		layout.space,
+		mf.d_to_written,
+		mf.c_to_written,
+		beam_stems[1],
+		mf.bar_x,
+		mf.bar_w,
+	)
+	testing.expect(t, art0.visible && art1.visible, "Both accent and staccato geometries should be visible")
+
+	art0_box_hit := score.hit_test_layout_box(
+		&s,
+		&layout,
+		&fonts.music,
+		{art0.handle_x, art0.handle_y},
+	)
+	art1_body_hit := score.resolve_layout_target(
+		&s,
+		&layout,
+		&fonts.music,
+		{art1.box.x + art1.box.w * 0.5, art1.box.y + art1.box.h * 0.5},
+	)
+	testing.expect(
+		t,
+		art0_box_hit.kind == .Articulation_Mark && art0_box_hit.entry_idx == 0,
+		"Accent handle box below staff must hit-test as .Articulation_Mark",
+	)
+	testing.expect(
+		t,
+		art1_body_hit.kind == .Articulation_Mark && art1_body_hit.entry_idx == 1,
+		"Clicking directly on staccato glyph above note must resolve .Articulation_Mark",
+	)
+
+	// Verify Escape cancel on Accent drag, then apply numeric 2D value (+3.0 pt X, +6.0 pt Y)
+	ld = score.begin_layout_drag(&s, art0_box_hit)
+	score.update_layout_drag(
+		&s,
+		&layout,
+		&fonts.music,
+		&ld,
+		{art0_box_hit.x + 9.0, art0_box_hit.y + 9.0},
+	)
+	score.cancel_layout_drag(&s, &ld)
+	testing.expect(
+		t,
+		!score.has_vec2_offset(v0.entries[0].artic_offset),
+		"Cancelling articulation drag must restore (0, 0) offset",
+	)
+	testing.expect(
+		t,
+		score.apply_layout_target_value(&s, &layout, &fonts.music, art0_box_hit, 3.0, 6.0),
+		"Applying numeric 2D offset to Accent should succeed",
+	)
+
+	// Drag Staccato 2D upward (-5.4 pt Y, -1.2 pt X)
+	ld = score.begin_layout_drag(&s, art1_body_hit)
+	score.update_layout_drag(
+		&s,
+		&layout,
+		&fonts.music,
+		&ld,
+		{art1_body_hit.x - 1.2, art1_body_hit.y - 5.4},
+	)
+	testing.expect(
+		t,
+		score.finish_layout_drag(&s, &layout, &ld),
+		"Dragging staccato glyph in 2D should commit",
+	)
+
+	// 3. History clone & TOML save/load round-trip
+	cloned := score.clone_score(&s)
+	defer score.destroy(&cloned)
+	testing.expect(
+		t,
+		cloned.parts[0].staves[0].measures[0].voices[0].entries[0].artic_offset ==
+			v0.entries[0].artic_offset &&
+		cloned.parts[0].staves[0].measures[0].voices[0].entries[0].notes[0].acc_offset ==
+			v0.entries[0].notes[0].acc_offset,
+		"clone_score must preserve both acc_offset and artic_offset for Undo/Redo",
+	)
+
+	tmp_path := "/tmp/prelude_test_acc_artic_offsets.toml"
+	defer os.remove(tmp_path)
+	testing.expect(
+		t,
+		score.save(&s, tmp_path),
+		"Saving score with accidental and articulation offsets should succeed",
+	)
+	loaded, l_ok := score.load(tmp_path)
+	testing.expect(t, l_ok, "Reloading score with accidental and articulation offsets should succeed")
+	defer score.destroy(&loaded)
+
+	lv0 := &loaded.parts[0].staves[0].measures[0].voices[0]
+	testing.expect(
+		t,
+		abs(lv0.entries[0].notes[0].acc_offset.x - v0.entries[0].notes[0].acc_offset.x) < 0.005 &&
+		abs(lv0.entries[0].notes[0].acc_offset.y - v0.entries[0].notes[0].acc_offset.y) < 0.005,
+		"Accidental 2D offset must round-trip via TOML",
+	)
+	testing.expect(
+		t,
+		abs(lv0.entries[0].artic_offset.x - v0.entries[0].artic_offset.x) < 0.005 &&
+		abs(lv0.entries[0].artic_offset.y - v0.entries[0].artic_offset.y) < 0.005 &&
+		abs(lv0.entries[1].artic_offset.x - v0.entries[1].artic_offset.x) < 0.005 &&
+		abs(lv0.entries[1].artic_offset.y - v0.entries[1].artic_offset.y) < 0.005,
+		"Articulation 2D offsets must round-trip via TOML",
+	)
+
+	// 4. Resetting restores default (0, 0) offsets and omits bracket/paren suffixes on save
+	loaded_layout := score.compute_score_layout(&loaded, &fonts.music)
+	testing.expect(
+		t,
+		score.reset_layout_target(&loaded, &loaded_layout, acc_box_hit) &&
+		score.reset_layout_target(&loaded, &loaded_layout, art0_box_hit) &&
+		score.reset_layout_target(&loaded, &loaded_layout, art1_body_hit),
+		"Resetting accidental and articulation targets must succeed",
+	)
+	testing.expect(t, score.save(&loaded, tmp_path), "Saving reset score should succeed")
+	saved_bytes, read_err := os.read_entire_file(tmp_path, context.allocator)
+	testing.expect(t, read_err == nil, "Saved TOML should be readable")
+	defer delete(saved_bytes)
+	saved_str := string(saved_bytes)
+	testing.expect(
+		t,
+		!strings.contains(saved_str, "F#4[") && !strings.contains(saved_str, "!accent("),
+		"Reset accidental and articulation offsets must be omitted on save (sparse defaults)",
+	)
+}

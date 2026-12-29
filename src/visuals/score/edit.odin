@@ -151,17 +151,6 @@ remove_measures_at_selection :: proc(s: ^Score, sel: ^Selection) -> bool {
 	return true
 }
 
-toggle_measure_break :: proc(s: ^Score, m_idx: int, target: Measure_Break) -> bool {
-	total := measure_count(s)
-	if m_idx <= 0 || m_idx >= total {
-		return false
-	}
-	ensure_active_breaks_len(s, total)
-	breaks := active_breaks_ptr(s)
-	breaks[m_idx] = (breaks[m_idx] == target) ? .Auto : target
-	return true
-}
-
 apply_selection_barline :: proc(s: ^Score, sel: Selection, style: theory.Barline_Style) -> bool {
 	if !sel.active {
 		return false

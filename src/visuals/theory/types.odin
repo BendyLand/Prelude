@@ -418,3 +418,52 @@ Text_Style :: struct {
 	align:  Text_Align,
 	size:   f32, // <= 0.0 uses the element's default style
 }
+
+@(rodata)
+STEP_SEMITONES := [Step]int {
+	.C = 0,
+	.D = 2,
+	.E = 4,
+	.F = 5,
+	.G = 7,
+	.A = 9,
+	.B = 11,
+}
+
+@(rodata)
+NOTE_KIND_RATIONALS := [Note_Kind]Rational {
+	.Whole         = {1, 1},
+	.Half          = {1, 2},
+	.Quarter       = {1, 4},
+	.Eighth        = {1, 8},
+	.Sixteenth     = {1, 16},
+	.Thirty_Second = {1, 32},
+}
+
+@(rodata)
+TRANSPOSITION_PRESETS := [Transposition_Preset]Transposition {
+	.Concert      = {0, 0},
+	.Bb_Treble    = {-1, -2},
+	.Bb_Tenor     = {-8, -14},
+	.Eb_Alto      = {-5, -9},
+	.Eb_Sop       = {2, 3},
+	.F_Horn       = {-4, -7},
+	.A_Clarinet   = {-2, -3},
+	.G_Alto_Flute = {-3, -5},
+	.Octave_Up    = {7, 12},
+	.Octave_Down  = {-7, -12},
+}
+
+@(rodata)
+TRANSPOSITION_TAGS := [Transposition_Preset]string {
+	.Concert      = "",
+	.Bb_Treble    = "in Bb",
+	.Bb_Tenor     = "in Bb 8vb",
+	.Eb_Alto      = "in Eb",
+	.Eb_Sop       = "in Eb+",
+	.F_Horn       = "in F",
+	.A_Clarinet   = "in A",
+	.G_Alto_Flute = "in G",
+	.Octave_Up    = "8va",
+	.Octave_Down  = "8vb",
+}

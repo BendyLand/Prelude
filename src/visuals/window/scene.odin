@@ -34,10 +34,6 @@ scene_layer :: proc(s: ^Scene, index: int) -> ^layer.Layer {
 	return &r.layers[index]
 }
 
-scene_layer_count :: proc(s: ^Scene) -> int {
-	return s.window.renderer.layer_count
-}
-
 scene_init :: proc(w: ^Window, spaces: ..layer.Layer_Space) -> Scene {
 	s := Scene {
 		window = w,
@@ -54,18 +50,4 @@ scene_begin :: proc(s: ^Scene, clear_color: [4]f32) {
 
 scene_end :: proc(s: ^Scene, cam: layer.Camera) {
 	end_frame(s.window, cam)
-}
-
-scene_set_visible :: proc(s: ^Scene, index: int, visible: bool) {
-	scene_layer(s, index).visible = visible
-}
-
-scene_toggle_visible :: proc(s: ^Scene, index: int) -> bool {
-	l := scene_layer(s, index)
-	l.visible = !l.visible
-	return l.visible
-}
-
-scene_clear_layer :: proc(s: ^Scene, index: int) {
-	clear(&scene_layer(s, index).verts)
 }

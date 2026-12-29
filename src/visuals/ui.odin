@@ -340,35 +340,3 @@ draw_scene_with_layout :: proc(
 		win.scene_pop(scene)
 	}
 }
-
-draw_scene :: proc(
-	scene: ^win.Scene,
-	s: ^score.Score,
-	fonts: ^layer.Fonts,
-	cam: layer.Camera,
-	sel: score.Selection,
-	tool: score.Editor_Tool,
-	wiz: ^wizard.Wizard_State,
-	drag: Drag_State,
-	is_playing: bool,
-	playhead: score.Playhead = {},
-	can_undo: bool = false,
-	can_redo: bool = false,
-) {
-	layout := score.compute_score_layout(s, &fonts.music)
-	draw_scene_with_layout(
-		scene,
-		s,
-		&layout,
-		fonts,
-		cam,
-		sel,
-		tool,
-		wiz,
-		drag,
-		is_playing,
-		playhead,
-		can_undo,
-		can_redo,
-	)
-}

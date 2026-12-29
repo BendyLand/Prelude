@@ -1,6 +1,5 @@
 package toml
 
-import "core:os"
 import "core:strings"
 import "core:unicode/utf8"
 
@@ -418,20 +417,4 @@ parse :: proc(
 	}
 
 	return root, {}, true
-}
-
-parse_file :: proc(
-	path: string,
-	allocator := context.allocator,
-) -> (
-	root: ^Table,
-	err: Error,
-	ok: bool,
-) {
-	data, read_err := os.read_entire_file(path, allocator)
-	if read_err != nil {
-		return nil, Error{message = "Failed to read file", line = 0, col = 0}, false
-	}
-	defer delete(data, allocator)
-	return parse(string(data), allocator)
 }

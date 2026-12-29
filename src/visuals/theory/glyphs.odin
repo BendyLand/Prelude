@@ -1,6 +1,6 @@
 package theory
 
-@(rodata)
+@(private = "file", rodata)
 CLEF_GLYPHS := [Clef]rune {
 	.Treble     = SMUFL_G_CLEF,
 	.Treble_8vb = SMUFL_G_CLEF_8VB,
@@ -10,7 +10,7 @@ CLEF_GLYPHS := [Clef]rune {
 	.Percussion = SMUFL_UNPITCHED_PERC_CLEF_1,
 }
 
-@(rodata)
+@(private = "file", rodata)
 NOTEHEAD_GLYPHS := [Note_Kind]rune {
 	.Whole         = SMUFL_NOTEHEAD_WHOLE,
 	.Half          = SMUFL_NOTEHEAD_HALF,
@@ -20,7 +20,7 @@ NOTEHEAD_GLYPHS := [Note_Kind]rune {
 	.Thirty_Second = SMUFL_NOTEHEAD_BLACK,
 }
 
-@(rodata)
+@(private = "file", rodata)
 REST_GLYPHS := [Note_Kind]rune {
 	.Whole         = SMUFL_REST_WHOLE,
 	.Half          = SMUFL_REST_HALF,
@@ -30,7 +30,7 @@ REST_GLYPHS := [Note_Kind]rune {
 	.Thirty_Second = SMUFL_REST_32ND,
 }
 
-@(rodata)
+@(private = "file", rodata)
 FLAG_GLYPHS := [Note_Kind][2]rune {
 	.Whole         = {},
 	.Half          = {},
@@ -114,7 +114,7 @@ dynamic_glyph :: proc(kind: Dynamic_Kind) -> (rune, bool) {
 	return 0, false
 }
 
-@(rodata)
+@(private = "file", rodata)
 ARTICULATION_GLYPHS := [Articulation_Kind][2]rune {
 	.None             = {},
 	.Staccato         = {SMUFL_ARTIC_STACCATO_BELOW, SMUFL_ARTIC_STACCATO_ABOVE},

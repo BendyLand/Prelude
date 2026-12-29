@@ -5,16 +5,6 @@ import "base:intrinsics"
 import "core:strconv"
 import "core:strings"
 
-@(rodata)
-NOTE_KIND_RATIONALS := [Note_Kind]Rational {
-	.Whole         = {1, 1},
-	.Half          = {1, 2},
-	.Quarter       = {1, 4},
-	.Eighth        = {1, 8},
-	.Sixteenth     = {1, 16},
-	.Thirty_Second = {1, 32},
-}
-
 gcd :: proc(a, b: $T) -> T where intrinsics.type_is_integer(T) {
 	x, y := a, b
 	for y != 0 {
@@ -189,13 +179,6 @@ largest_standard_dur_le :: proc(rem: Rational, allow_dotted: bool = false) -> (R
 		return rational_reduce(rem), true
 	}
 	return {}, false
-}
-
-entry_metric_duration :: proc "contextless" (e: Entry) -> Rational {
-	if e.is_grace {
-		return {0, 1}
-	}
-	return e.duration
 }
 
 voice_duration_sum :: proc(entries: []Entry) -> Rational {

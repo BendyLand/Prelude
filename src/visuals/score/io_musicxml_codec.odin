@@ -692,8 +692,6 @@ write_xml_escaped :: proc(b: ^strings.Builder, s: string) {
 	}
 }
 
-MAX_MXML_PART_STAVES :: 4
-
 @(private = "package")
 prescan_musicxml_part_staves :: proc(
 	doc: ^xml.Document,

@@ -6,8 +6,6 @@ import "core:encoding/xml"
 import "core:strconv"
 import "core:strings"
 
-MAX_MXML_STAFF_VOICES :: 8
-
 @(private = "package")
 import_musicxml_part :: proc(
 	s: ^Score,

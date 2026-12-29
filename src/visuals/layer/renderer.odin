@@ -371,35 +371,6 @@ draw_pages :: proc(l: ^Layer, sheet_w, sheet_h, step_x, step_y: f32, sheet_count
 	}
 }
 
-draw_page :: proc(l: ^Layer, page: Page_Setup, page_count: int) {
-	draw_pages(l, page.width_pt, page.height_pt, 0.0, page.height_pt + PAGE_GAP_PT, page_count)
-}
-
-draw_int :: proc(l: ^Layer, value: int, x, y, pixel_size: f32, color: [4]f32) {
-	buf: [16]int
-	count := format_int_glyphs(value, &buf)
-	cursor_x := x
-	for i in 0 ..< count {
-		glyph := DIGIT_GLYPHS[buf[i]]
-		for row in 0 ..< 5 {
-			bits := glyph[row]
-			for col in 0 ..< 3 {
-				if (bits & (1 << u8(2 - col))) != 0 {
-					draw_rect(
-						l,
-						cursor_x + f32(col) * pixel_size,
-						y + f32(row) * pixel_size,
-						pixel_size,
-						pixel_size,
-						color,
-					)
-				}
-			}
-		}
-		cursor_x += 4.0 * pixel_size
-	}
-}
-
 draw_text :: proc(
 	l: ^Layer,
 	atlas: ^Glyph_Atlas,

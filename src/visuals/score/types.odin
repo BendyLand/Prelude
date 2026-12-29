@@ -16,12 +16,44 @@ MAX_HISTORY_STEPS :: 128
 MIDI_EXPORT_TPQ :: 480
 MIDI_EXPORT_WHOLE_TICKS :: MIDI_EXPORT_TPQ * 4
 MIDI_QUANT_DEN :: 32
+MAX_MXML_PART_STAVES :: 4
+MAX_MXML_STAFF_VOICES :: 8
 
 DEFAULT_STAFF_GAP_SPACES :: f32(5.5)
 MIN_STAFF_GAP_SPACES :: f32(1.5)
 MAX_STAFF_GAP_SPACES :: f32(30.0)
 MIN_SYSTEM_CLEARANCE_SPACES :: f32(2.0)
 MIN_PAGE_MARGIN_PT :: f32(12.0)
+
+DEFAULT_TITLE_STYLE :: theory.Text_Style {
+	font  = .Mono,
+	align = .Center,
+	size  = 20.0,
+}
+
+DEFAULT_SUBTITLE_STYLE :: theory.Text_Style {
+	font  = .Mono,
+	align = .Center,
+	size  = 11.5,
+}
+
+DEFAULT_COMPOSER_STYLE :: theory.Text_Style {
+	font  = .Mono,
+	align = .Right,
+	size  = 10.5,
+}
+
+DEFAULT_PART_HEADER_STYLE :: theory.Text_Style {
+	font  = .Mono,
+	align = .Left,
+	size  = 11.0,
+}
+
+DEFAULT_PART_LABEL_STYLE :: theory.Text_Style {
+	font  = .Mono,
+	align = .Right,
+	size  = 8.5,
+}
 
 // ---------------------------------------------------------------------------
 // Enums (zero struct dependencies)

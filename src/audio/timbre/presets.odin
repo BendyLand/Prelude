@@ -1,6 +1,6 @@
 package audio_timbre
 
-@(rodata)
+@(private = "file", rodata)
 PRESETS := [Instrument]Preset {
 	.Sine = {
 		mode = .Phase_Mod,

@@ -3,21 +3,7 @@ package theory
 import "../../shared"
 import "core:strings"
 
-@(rodata)
-TRANSPOSITION_PRESETS := [Transposition_Preset]Transposition {
-	.Concert      = {0, 0},
-	.Bb_Treble    = {-1, -2},
-	.Bb_Tenor     = {-8, -14},
-	.Eb_Alto      = {-5, -9},
-	.Eb_Sop       = {2, 3},
-	.F_Horn       = {-4, -7},
-	.A_Clarinet   = {-2, -3},
-	.G_Alto_Flute = {-3, -5},
-	.Octave_Up    = {7, 12},
-	.Octave_Down  = {-7, -12},
-}
-
-@(rodata)
+@(private = "file", rodata)
 TRANSPOSITION_LABELS := [Transposition_Preset]string {
 	.Concert      = "C (Concert)",
 	.Bb_Treble    = "Bb (-M2, Tpt / Clar)",
@@ -29,20 +15,6 @@ TRANSPOSITION_LABELS := [Transposition_Preset]string {
 	.G_Alto_Flute = "G (-P4, Alto Flute)",
 	.Octave_Up    = "8va (+P8, Piccolo)",
 	.Octave_Down  = "8vb (-P8, Tenor / Gtr / Bass)",
-}
-
-@(rodata)
-TRANSPOSITION_TAGS := [Transposition_Preset]string {
-	.Concert      = "",
-	.Bb_Treble    = "in Bb",
-	.Bb_Tenor     = "in Bb 8vb",
-	.Eb_Alto      = "in Eb",
-	.Eb_Sop       = "in Eb+",
-	.F_Horn       = "in F",
-	.A_Clarinet   = "in A",
-	.G_Alto_Flute = "in G",
-	.Octave_Up    = "8va",
-	.Octave_Down  = "8vb",
 }
 
 transposition_from_preset :: proc(p: Transposition_Preset) -> Transposition {
@@ -308,7 +280,7 @@ abbreviate_part_name :: proc(name: string, buf: []u8) -> string {
 	return string(buf[:pos])
 }
 
-@(rodata)
+@(private = "file", rodata)
 SOUND_LABELS := [Sound_Kind]string {
 	.Auto        = "Auto (By Name)",
 	.Sine        = "Sine Wave",
@@ -326,7 +298,7 @@ SOUND_LABELS := [Sound_Kind]string {
 	.Choir       = "Choir / Voice",
 }
 
-@(rodata)
+@(private = "file", rodata)
 SOUND_TAGS := [Sound_Kind]string {
 	.Auto        = "Auto",
 	.Sine        = "Sine",
@@ -344,7 +316,7 @@ SOUND_TAGS := [Sound_Kind]string {
 	.Choir       = "Choir",
 }
 
-@(rodata)
+@(private = "file", rodata)
 SOUND_TOML_KEYS := [Sound_Kind]string {
 	.Auto        = "",
 	.Sine        = "sine",
@@ -387,7 +359,7 @@ string_to_sound :: proc(text: string) -> Sound_Kind {
 	return .Auto
 }
 
-@(rodata)
+@(private = "file", rodata)
 INSTRUMENT_PRESETS := [Instrument_Preset]Instrument_Preset_Spec {
 	// Woodwinds
 	.Flute             = {"Flute", .Treble, false, .Concert, .Flute},

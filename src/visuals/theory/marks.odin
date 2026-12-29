@@ -2,7 +2,7 @@ package theory
 
 import "core:strings"
 
-@(rodata)
+@(private = "file", rodata)
 BARLINE_STYLE_LABELS := [Barline_Style]string {
 	.Single_Thin  = "Single Thin",
 	.Single_Thick = "Single Thick",
@@ -16,7 +16,7 @@ BARLINE_STYLE_LABELS := [Barline_Style]string {
 	.Invisible    = "Invisible",
 }
 
-@(rodata)
+@(private = "file", rodata)
 BARLINE_STYLE_KEYS := [Barline_Style]string {
 	.Single_Thin  = "single_thin",
 	.Single_Thick = "single_thick",
@@ -75,11 +75,6 @@ string_to_barline_style :: proc(text: string) -> (Barline_Style, bool) {
 	return .Single_Thin, false
 }
 
-step_barline_style :: proc(cur: Barline_Style, delta: int) -> Barline_Style {
-	count :: len(Barline_Style)
-	return Barline_Style((int(cur) + delta) %% count)
-}
-
 barline_spec :: proc(
 	style: Barline_Style,
 	space: f32,
@@ -116,7 +111,7 @@ barline_spec :: proc(
 	return thin_w, 0.0, 0.0, 0.0, 0.0, false, false, false
 }
 
-@(rodata)
+@(private = "file", rodata)
 DYNAMIC_LABELS := [Dynamic_Kind]string {
 	.None            = "None",
 	.PPP             = "ppp (Pianississimo)",
@@ -136,7 +131,7 @@ DYNAMIC_LABELS := [Dynamic_Kind]string {
 	.Written_Decresc = "decresc. (Written Decrescendo)",
 }
 
-@(rodata)
+@(private = "file", rodata)
 DYNAMIC_KEYS := [Dynamic_Kind]string {
 	.None            = "",
 	.PPP             = "ppp",
@@ -263,7 +258,7 @@ dynamic_has_custom_offset :: proc(dm: Dynamic_Mark) -> bool {
 	return dynamic_is_spanner(dm.kind) && abs(dm.end_dx) >= 0.0005
 }
 
-@(rodata)
+@(private = "file", rodata)
 ARTICULATION_LABELS := [Articulation_Kind]string {
 	.None             = "None",
 	.Staccato         = "Staccato (.)",
@@ -280,7 +275,7 @@ ARTICULATION_LABELS := [Articulation_Kind]string {
 	.Up_Bow           = "Up-Bow (V)",
 }
 
-@(rodata)
+@(private = "file", rodata)
 ARTICULATION_KEYS := [Articulation_Kind]string {
 	.None             = "",
 	.Staccato         = "staccato",
@@ -374,7 +369,7 @@ articulation_always_outside_staff :: proc(kind: Articulation_Kind) -> bool {
 	return false
 }
 
-@(rodata)
+@(private = "file", rodata)
 PHRASE_LABELS := [Phrase_Kind]string {
 	.None       = "None",
 	.Slur       = "Slur (Auto Direction)",
@@ -383,7 +378,7 @@ PHRASE_LABELS := [Phrase_Kind]string {
 	.Portamento = "Portamento Slide",
 }
 
-@(rodata)
+@(private = "file", rodata)
 PHRASE_KEYS := [Phrase_Kind]string {
 	.None       = "",
 	.Slur       = "slur",
