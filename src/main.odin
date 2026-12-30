@@ -244,13 +244,14 @@ main :: proc() {
 	cam := score.fit_score_camera(&s, &init_layout, f32(w.win_w), f32(w.win_h))
 	sel := score.Selection{}
 	tool := score.Editor_Tool {
-		mode        = .Select,
-		duration    = .Quarter,
-		is_rest     = false,
-		accidental  = .None,
-		artic_kind  = .Accent,
-		dyn_kind    = .MF,
-		phrase_kind = .Slur,
+		mode           = .Select,
+		duration       = .Quarter,
+		is_rest        = false,
+		accidental     = .None,
+		artic_kind     = .Accent,
+		dyn_kind       = .MF,
+		phrase_kind    = .Slur,
+		rehearsal_kind = .Measure_Number,
 	}
 	drag := visuals.Drag_State{}
 	running := true

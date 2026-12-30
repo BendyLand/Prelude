@@ -15,6 +15,7 @@ draw_toolbar_row2 :: proc(
 	dynamics_picker_open: bool,
 	artic_picker_open: bool,
 	phrase_picker_open: bool,
+	rehearsal_picker_open: bool = false,
 ) {
 	atlas := &fonts.music
 	text_atlas := &fonts.text
@@ -345,9 +346,53 @@ draw_toolbar_row2 :: proc(
 	layer.draw_rect(l, tri_x - 1.5, tri_y, 5.0, 1.2, bar_col)
 	layer.draw_rect(l, tri_x - 0.5, tri_y + 1.2, 3.0, 1.2, bar_col)
 	layer.draw_rect(l, tri_x + 0.5, tri_y + 2.4, 1.0, 1.2, bar_col)
+
+	// Measure Numbers & Boxed Rehearsal Marks Picker / Tool button
+	reh_mode_active := tool.mode == .Rehearsal || rehearsal_picker_open
+	sel_reh_idx := -1
+	if sel.active {
+		if found_idx, found_ok := score.find_rehearsal_mark_at_measure(s, sel.start_measure);
+		   found_ok {
+			sel_reh_idx = found_idx
+		}
+	}
+	reh_armed := !reh_mode_active && (sel_reh_idx >= 0 || s.measure_numbers != .Print)
+	reh_bg := reh_mode_active ? bg_active : (reh_armed ? bg_armed : bg_idle)
+	reh_col := (reh_mode_active || reh_armed) ? fg_active : fg_idle
+	layer.draw_rect(l, BTN_REHEARSAL_X, BTN_ROW2_Y, BTN_SIZE, BTN_SIZE, reh_bg)
+
+	reh_box := layer.Rect{BTN_REHEARSAL_X + 5.0, BTN_ROW2_Y + 5.0, 15.5, 15.5}
+	layer.draw_rect_outline(l, reh_box, 1.4, reh_col)
+	reh_lbl_buf: [8]u8
+	reh_icon_lbl := "A"
+	if sel_reh_idx >= 0 {
+		full_buf: [32]u8
+		ftxt := score.format_rehearsal_mark_text(s, sel_reh_idx, full_buf[:])
+		if len(ftxt) > 0 {
+			n_ch := min(len(ftxt), 2)
+			copy(reh_lbl_buf[:n_ch], ftxt[:n_ch])
+			reh_icon_lbl = string(reh_lbl_buf[:n_ch])
+		}
+	}
+	else if tool.rehearsal_kind == .Measure_Number ||
+	   (tool.rehearsal_kind == .None && s.measure_numbers != .Off) {
+		reh_icon_lbl = tool.mode == .Rehearsal && tool.rehearsal_kind == .Letter ? "A" : "1"
+		if tool.rehearsal_kind == .Letter {
+			reh_icon_lbl = "A"
+		}
+	}
+	reh_bold := layer.resolve_text_atlas(fonts, .Sans, true, false)
+	reh_em: f32 = len(reh_icon_lbl) > 1 ? 8.8 : 10.6
+	layer.draw_text_centered(l, reh_bold, reh_icon_lbl, reh_box, reh_em, reh_col)
+
+	rtri_x := BTN_REHEARSAL_X + BTN_SIZE - 6.0
+	rtri_y := BTN_ROW2_Y + BTN_SIZE - 5.5
+	layer.draw_rect(l, rtri_x - 1.5, rtri_y, 5.0, 1.2, reh_col)
+	layer.draw_rect(l, rtri_x - 0.5, rtri_y + 1.2, 3.0, 1.2, reh_col)
+	layer.draw_rect(l, rtri_x + 0.5, rtri_y + 2.4, 1.0, 1.2, reh_col)
 	layer.draw_rect(
 		l,
-		BTN_BARLINE_X + BTN_SIZE + BTN_DIVIDER_DX,
+		BTN_REHEARSAL_X + BTN_SIZE + BTN_DIVIDER_DX,
 		BTN_ROW2_Y + 4.0,
 		1.0,
 		BTN_SIZE - 8.0,

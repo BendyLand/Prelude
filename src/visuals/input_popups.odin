@@ -148,6 +148,47 @@ apply_popup_event_result :: proc(
 		tool.phrase_kind = pres.selected_phrase != .None ? pres.selected_phrase : .Slur
 		set_editor_mode(s, tool, sel, drag, .Phrase)
 		res.redraw = true
+	case .Set_Measure_Number_Mode:
+		if score.set_measure_number_mode(s, pres.selected_mnum_mode) {
+			res.score_dirty = true
+		}
+		res.redraw = true
+	case .Select_Rehearsal_Mark:
+		chosen := pres.selected_rehearsal != .None ? pres.selected_rehearsal : .Measure_Number
+		tool.rehearsal_kind = chosen
+		tbuf := pres.text_buf
+		custom_str := layer.text_buf_str(&tbuf)
+		if chosen == .Custom {
+			score.set_editor_tool_rehearsal_custom(tool, custom_str)
+			custom_str = score.editor_tool_rehearsal_custom_str(tool)
+		}
+		if sel.active && tool.mode == .Select {
+			if score.apply_selection_rehearsal_mark(s, sel^, chosen, custom_str) {
+				res.score_dirty = true
+			}
+		}
+		else {
+			set_editor_mode(s, tool, sel, drag, .Rehearsal)
+		}
+		res.redraw = true
+	case .Arm_Rehearsal_Tool:
+		chosen := pres.selected_rehearsal != .None ? pres.selected_rehearsal : .Measure_Number
+		tool.rehearsal_kind = chosen
+		tbuf := pres.text_buf
+		custom_str := layer.text_buf_str(&tbuf)
+		if len(custom_str) > 0 {
+			score.set_editor_tool_rehearsal_custom(tool, custom_str)
+		}
+		set_editor_mode(s, tool, sel, drag, .Rehearsal)
+		res.redraw = true
+	case .Clear_Rehearsal_Marks:
+		if sel.active && score.clear_selection_rehearsal_marks(s, sel^) {
+			res.score_dirty = true
+		}
+		else if tool.mode == .Rehearsal {
+			set_editor_mode(s, tool, sel, drag, .Select)
+		}
+		res.redraw = true
 	case .Apply_Tempo:
 		if score.apply_score_tempo(s, sel^, pres.value) {
 			res.score_dirty = true

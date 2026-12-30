@@ -9,7 +9,14 @@ draw_overlay :: proc(
 	layout: ^Score_Layout,
 	sel: Selection,
 	atlas: ^layer.Glyph_Atlas = nil,
+	fonts: ^layer.Fonts = nil,
 ) {
+	if s.measure_numbers == .Editor_Only {
+		guide_col := [4]f32{0.30, 0.48, 0.72, 0.82}
+		for sys_idx in 1 ..< layout.system_count {
+			draw_system_measure_number(l, s, layout, fonts, sys_idx, guide_col, true)
+		}
+	}
 	if layout.view_mode != .Scroll {
 		breaks := active_breaks(s)
 		locked_sys: [MAX_SYSTEMS]bool

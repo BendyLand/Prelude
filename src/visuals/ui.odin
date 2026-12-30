@@ -45,7 +45,7 @@ draw_scene_with_layout :: proc(
 	score.draw_score(win.scene_layer(scene, layer.LAYER_SCORE), s, layout, fonts)
 
 	overlay := win.scene_layer(scene, layer.LAYER_OVERLAY)
-	score.draw_overlay(overlay, s, layout, sel, &fonts.music)
+	score.draw_overlay(overlay, s, layout, sel, &fonts.music, fonts)
 	score.draw_playhead(overlay, s, layout, &fonts.music, playhead)
 	if !wiz_open && tool.mode == .Layout {
 		hovered := score.Layout_Target{}
@@ -231,6 +231,29 @@ draw_scene_with_layout :: proc(
 			)
 		}
 	}
+	else if !wiz_open &&
+	   tool.mode == .Rehearsal &&
+	   !drag.panning &&
+	   !on_scrollbar &&
+	   !drag.popup.active {
+		if mouse.y > layer.TOOLBAR_H && mouse.y < win_h - layer.STATUS_H {
+			world_mouse := layer.screen_to_world(cam, win_w, win_h, mouse)
+			act_reh := tool.rehearsal_kind != .None ? tool.rehearsal_kind : .Measure_Number
+			tool_copy := tool
+			custom_str := score.editor_tool_rehearsal_custom_str(&tool_copy)
+			target := score.resolve_rehearsal_target(s, layout, fonts, world_mouse)
+			score.draw_rehearsal_cursor(
+				overlay,
+				s,
+				layout,
+				fonts,
+				act_reh,
+				custom_str,
+				target,
+				world_mouse,
+			)
+		}
+	}
 
 	ui_layer := win.scene_layer(scene, layer.LAYER_UI)
 	if !wiz_open {
@@ -280,6 +303,11 @@ draw_scene_with_layout :: proc(
 		drag.popup.active &&
 		drag.popup.mode == .Export_Picker &&
 		drag.popup.anchor_in_screen
+	rehearsal_picker_open :=
+		!wiz_open &&
+		drag.popup.active &&
+		drag.popup.mode == .Rehearsal_Picker &&
+		drag.popup.anchor_in_screen
 	draw_toolbar(
 		ui_layer,
 		s,
@@ -298,6 +326,7 @@ draw_scene_with_layout :: proc(
 		phrase_picker_open,
 		tempo_popup_open,
 		export_picker_open,
+		rehearsal_picker_open,
 	)
 	draw_status_bar(ui_layer, s, layout, fonts, tool, sel, is_playing, playhead, win_w, win_h)
 

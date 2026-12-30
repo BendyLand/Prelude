@@ -188,6 +188,45 @@ hit_test_layout_box :: proc(
 				&best_target,
 			)
 		}
+		check_text_handle_box(
+			world_pos,
+			box_tol,
+			.Measure_Number,
+			sys_idx,
+			0,
+			sys.start_measure,
+			compute_system_measure_number_geometry(s, layout, text_atlas, sys_idx),
+			&best_dist_sq,
+			&best_target,
+		)
+		for rm, rm_idx in s.rehearsal_marks {
+			if rm.measure < sys.start_measure ||
+			   rm.measure >= min(sys.end_measure, layout.total_measures) {
+				continue
+			}
+			rm_g := compute_rehearsal_mark_geometry(s, layout, text_atlas, sys_idx, rm_idx)
+			if rm_g.visible {
+				dx := abs(world_pos.x - rm_g.handle_x)
+				dy := abs(world_pos.y - rm_g.handle_y)
+				if dx <= box_tol && dy <= box_tol {
+					dist_sq := dx * dx + dy * dy
+					if dist_sq < best_dist_sq {
+						best_dist_sq = dist_sq
+						best_target = make_custom_text_layout_target(
+							.Rehearsal_Mark,
+							sys.page_idx,
+							sys_idx,
+							0,
+							0,
+							rm.measure,
+							rm_idx,
+							rm_g,
+							{rm_g.handle_x, rm_g.handle_y},
+						)
+					}
+				}
+			}
+		}
 				p_lo_lbl, p_hi_lbl := visible_part_range(s)
 		for p_idx in p_lo_lbl ..< p_hi_lbl {
 			check_text_handle_box(

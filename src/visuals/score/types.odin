@@ -71,6 +71,19 @@ View_Mode :: enum {
 	Scroll,
 }
 
+Measure_Number_Mode :: enum u8 {
+	Print,
+	Editor_Only,
+	Off,
+}
+
+Rehearsal_Mark_Kind :: enum u8 {
+	None,
+	Measure_Number,
+	Letter,
+	Custom,
+}
+
 Edit_Mode :: enum {
 	Select,
 	Note_Entry,
@@ -82,6 +95,7 @@ Edit_Mode :: enum {
 	Dynamics,
 	Articulation,
 	Phrase,
+	Rehearsal,
 }
 
 Note_Target_Kind :: enum {
@@ -121,6 +135,8 @@ Layout_Target_Kind :: enum {
 	Staff_Text_Mark,
 	Page_Text_Mark,
 	Lyric_Mark,
+	Measure_Number,
+	Rehearsal_Mark,
 }
 
 Text_Edit_Kind :: enum {
@@ -532,21 +548,31 @@ Selection :: struct {
 }
 
 Editor_Tool :: struct {
-	mode:         Edit_Mode,
-	duration:     theory.Note_Kind,
-	is_dotted:    bool,
-	is_tied:      bool,
-	is_rest:      bool,
-	is_grace:     bool,
-	grace_free:   bool,
-	accidental:   theory.Accidental_Override,
-	articulation: theory.Articulation_Kind,
-	artic_kind:   theory.Articulation_Kind,
-	dyn_kind:     theory.Dynamic_Kind,
-	phrase_kind:  theory.Phrase_Kind,
-	text_style:   theory.Text_Style,
-	sel_note:     Selected_Note,
-	lyric_cur:    Lyric_Cursor,
+	mode:                Edit_Mode,
+	duration:            theory.Note_Kind,
+	is_dotted:           bool,
+	is_tied:             bool,
+	is_rest:             bool,
+	is_grace:            bool,
+	grace_free:          bool,
+	accidental:          theory.Accidental_Override,
+	articulation:        theory.Articulation_Kind,
+	artic_kind:          theory.Articulation_Kind,
+	dyn_kind:            theory.Dynamic_Kind,
+	phrase_kind:         theory.Phrase_Kind,
+	rehearsal_kind:      Rehearsal_Mark_Kind,
+	rehearsal_label:     [32]u8,
+	rehearsal_label_len: u8,
+	text_style:          theory.Text_Style,
+	sel_note:            Selected_Note,
+	lyric_cur:           Lyric_Cursor,
+}
+
+Rehearsal_Target :: struct {
+	valid:        bool,
+	sys_idx:      int,
+	measure_idx:  int,
+	existing_idx: int,
 }
 
 Articulation_Target :: struct {
@@ -738,53 +764,65 @@ Staff :: struct {
 	texts:       [dynamic]Staff_Text,
 }
 
+Rehearsal_Mark :: struct {
+	kind:    Rehearsal_Mark_Kind,
+	measure: int,
+	label:   string,
+	offset:  [2]f32,
+}
+
 Part :: struct {
-	name:            string,
-	abbr:            string,
-	sound:           theory.Sound_Kind,
-	transpose:       theory.Transposition,
-	staves:          [dynamic]Staff,
-	breaks:          [dynamic]Measure_Break,
-	measure_weights: [dynamic]f32,
-	sys_widths:      [dynamic]f32,
-	header_offset:   [2]f32,
-	header_style:    theory.Text_Style,
-	label_offsets:   [dynamic][2]f32,
-	label_style:     theory.Text_Style,
-	tempo_offsets:   [dynamic][2]f32,
-	staff_gaps:      [dynamic]f32,
-	sys_staff_gaps:  [dynamic]Sys_Staff_Gap,
-	sys_y_offsets:   [dynamic]f32,
+	name:                string,
+	abbr:                string,
+	sound:               theory.Sound_Kind,
+	transpose:           theory.Transposition,
+	staves:              [dynamic]Staff,
+	breaks:              [dynamic]Measure_Break,
+	measure_weights:     [dynamic]f32,
+	sys_widths:          [dynamic]f32,
+	header_offset:       [2]f32,
+	header_style:        theory.Text_Style,
+	label_offsets:       [dynamic][2]f32,
+	label_style:         theory.Text_Style,
+	tempo_offsets:       [dynamic][2]f32,
+	measure_num_offsets: [dynamic][2]f32,
+	rehearsal_offsets:   [dynamic][2]f32,
+	staff_gaps:          [dynamic]f32,
+	sys_staff_gaps:      [dynamic]Sys_Staff_Gap,
+	sys_y_offsets:       [dynamic]f32,
 }
 
 Score :: struct {
-	version:         int,
-	file_path:       string,
-	title:           string,
-	subtitle:        string,
-	composer:        string,
-	title_offset:    [2]f32,
-	subtitle_offset: [2]f32,
-	composer_offset: [2]f32,
-	title_style:     theory.Text_Style,
-	subtitle_style:  theory.Text_Style,
-	composer_style:  theory.Text_Style,
-	page:            layer.Page_Setup,
-	parts:           [dynamic]Part,
-	page_texts:      [dynamic]Page_Text,
-	breaks:          [dynamic]Measure_Break,
-	start_barline:   theory.Barline_Style,
-	barlines:        [dynamic]theory.Barline_Style,
-	measure_weights: [dynamic]f32,
-	sys_widths:      [dynamic]f32,
-	tempo_offsets:   [dynamic][2]f32,
-	staff_gaps:      [dynamic]f32,
-	sys_staff_gaps:  [dynamic]Sys_Staff_Gap,
-	sys_y_offsets:   [dynamic]f32,
-	concert_pitch:   bool,
-	view_mode:       View_Mode,
-	isolate_part:    bool,
-	active_part:     int,
+	version:             int,
+	file_path:           string,
+	title:               string,
+	subtitle:            string,
+	composer:            string,
+	title_offset:        [2]f32,
+	subtitle_offset:     [2]f32,
+	composer_offset:     [2]f32,
+	title_style:         theory.Text_Style,
+	subtitle_style:      theory.Text_Style,
+	composer_style:      theory.Text_Style,
+	page:                layer.Page_Setup,
+	parts:               [dynamic]Part,
+	page_texts:          [dynamic]Page_Text,
+	rehearsal_marks:     [dynamic]Rehearsal_Mark,
+	breaks:              [dynamic]Measure_Break,
+	start_barline:       theory.Barline_Style,
+	barlines:            [dynamic]theory.Barline_Style,
+	measure_weights:     [dynamic]f32,
+	sys_widths:          [dynamic]f32,
+	tempo_offsets:       [dynamic][2]f32,
+	measure_num_offsets: [dynamic][2]f32,
+	staff_gaps:          [dynamic]f32,
+	sys_staff_gaps:      [dynamic]Sys_Staff_Gap,
+	sys_y_offsets:       [dynamic]f32,
+	measure_numbers:     Measure_Number_Mode,
+	concert_pitch:       bool,
+	view_mode:           View_Mode,
+	isolate_part:        bool,
+	active_part:         int,
 }
 
 History_Entry :: struct {

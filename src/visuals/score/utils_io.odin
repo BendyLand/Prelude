@@ -2,6 +2,8 @@ package score
 
 import "../../shared"
 import "../theory"
+import "core:fmt"
+import "core:strconv"
 import "core:strings"
 
 build_score_filename :: proc(b: ^strings.Builder, title: string, ext: string) -> string {
@@ -313,4 +315,242 @@ concert_fifths_from_written :: proc(written_fifths: i8, tr: theory.Transposition
 		fifths += 12
 	}
 	return i8(clamp(fifths, -7, 7))
+}
+
+@(private = "file")
+write_rehearsal_float :: proc(b: ^strings.Builder, val: f32) {
+	buf: [32]u8
+	raw := fmt.bprintf(buf[:], "%.4f", val)
+	end := len(raw)
+	for end > 0 && raw[end - 1] == '0' {
+		end -= 1
+	}
+	if end > 0 && raw[end - 1] == '.' {
+		end -= 1
+	}
+	if end == 0 || (end == 1 && raw[0] == '-') {
+		strings.write_byte(b, '0')
+		return
+	}
+	strings.write_string(b, raw[:end])
+}
+
+@(private = "file")
+parse_rehearsal_xy :: proc(raw: string) -> ([2]f32, bool) {
+	comma := strings.index_byte(raw, ',')
+	if comma <= 0 || comma + 1 >= len(raw) {
+		return {}, false
+	}
+	vx, ok_x := strconv.parse_f32(strings.trim_space(raw[:comma]))
+	vy, ok_y := strconv.parse_f32(strings.trim_space(raw[comma + 1:]))
+	if !ok_x || !ok_y {
+		return {}, false
+	}
+	return {vx, vy}, true
+}
+
+@(private = "file")
+write_escaped_rehearsal_label :: proc(b: ^strings.Builder, text: string) {
+	hex_digits := "0123456789ABCDEF"
+	for i in 0 ..< len(text) {
+		ch := text[i]
+		if ch == ' ' {
+			strings.write_byte(b, '~')
+		}
+		else if ch <= 0x20 ||
+		   ch == '%' ||
+		   ch == '~' ||
+		   ch == '(' ||
+		   ch == ')' ||
+		   ch == '"' ||
+		   ch == '\\' {
+			strings.write_byte(b, '%')
+			strings.write_byte(b, hex_digits[(ch >> 4) & 0x0F])
+			strings.write_byte(b, hex_digits[ch & 0x0F])
+		}
+		else {
+			strings.write_byte(b, ch)
+		}
+	}
+}
+
+@(private = "file")
+unescape_rehearsal_label :: proc(raw: string) -> string {
+	b := strings.builder_make()
+	hex_nibble :: proc "contextless" (c: u8) -> (u8, bool) {
+		if c >= '0' && c <= '9' {
+			return c - '0', true
+		}
+		if c >= 'A' && c <= 'F' {
+			return 10 + (c - 'A'), true
+		}
+		if c >= 'a' && c <= 'f' {
+			return 10 + (c - 'a'), true
+		}
+		return 0, false
+	}
+	i := 0
+	for i < len(raw) {
+		ch := raw[i]
+		if ch == '~' {
+			strings.write_byte(&b, ' ')
+			i += 1
+			continue
+		}
+		if ch == '%' && i + 2 < len(raw) {
+			hi, ok_hi := hex_nibble(raw[i + 1])
+			lo, ok_lo := hex_nibble(raw[i + 2])
+			if ok_hi && ok_lo {
+				strings.write_byte(&b, (hi << 4) | lo)
+				i += 3
+				continue
+			}
+		}
+		strings.write_byte(&b, ch)
+		i += 1
+	}
+	return strings.to_string(b)
+}
+
+@(private = "package")
+has_any_rehearsal_marks :: proc(marks: []Rehearsal_Mark, total_bars: int) -> bool {
+	for rm in marks {
+		if rm.measure < 0 || rm.measure >= total_bars || rm.kind == .None {
+			continue
+		}
+		if rm.kind == .Custom && len(rm.label) == 0 {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+@(private = "package")
+write_rehearsal_marks_line :: proc(
+	b: ^strings.Builder,
+	marks: []Rehearsal_Mark,
+	total_bars: int,
+) {
+	if !has_any_rehearsal_marks(marks, total_bars) {
+		return
+	}
+	strings.write_string(b, "rehearsals = \"")
+	first := true
+	for rm in marks {
+		if rm.measure < 0 || rm.measure >= total_bars || rm.kind == .None {
+			continue
+		}
+		if rm.kind == .Custom && len(rm.label) == 0 {
+			continue
+		}
+		if !first {
+			strings.write_byte(b, ' ')
+		}
+		first = false
+		fmt.sbprintf(b, "%d:", rm.measure)
+		switch rm.kind {
+		case .None:
+		case .Measure_Number:
+			strings.write_string(b, "num")
+		case .Letter:
+			strings.write_string(b, "letter")
+		case .Custom:
+			strings.write_byte(b, '=')
+			write_escaped_rehearsal_label(b, rm.label)
+		}
+		if has_vec2_offset(rm.offset) {
+			strings.write_byte(b, '(')
+			write_rehearsal_float(b, rm.offset.x)
+			strings.write_byte(b, ',')
+			write_rehearsal_float(b, rm.offset.y)
+			strings.write_byte(b, ')')
+		}
+	}
+	strings.write_string(b, "\"\n")
+}
+
+@(private = "package")
+parse_rehearsal_marks_line :: proc(raw: string, out: ^[dynamic]Rehearsal_Mark) {
+	if len(raw) == 0 || out == nil {
+		return
+	}
+	tokens := strings.fields(raw)
+	defer delete(tokens)
+	for tok in tokens {
+		colon := strings.index_byte(tok, ':')
+		if colon <= 0 || colon + 1 >= len(tok) {
+			continue
+		}
+		m_idx, ok_m := strconv.parse_int(tok[:colon])
+		if !ok_m || m_idx < 0 || m_idx >= MAX_MEASURES {
+			continue
+		}
+		rhs := tok[colon + 1:]
+		off := [2]f32{}
+		if lp := strings.last_index_byte(rhs, '('); lp > 0 && rhs[len(rhs) - 1] == ')' {
+			if parsed_off, ok_off := parse_rehearsal_xy(rhs[lp + 1 : len(rhs) - 1]); ok_off {
+				off = parsed_off
+				rhs = rhs[:lp]
+			}
+		}
+		if len(rhs) == 0 {
+			continue
+		}
+		kind := Rehearsal_Mark_Kind.None
+		lbl := ""
+		if rhs[0] == '=' {
+			lbl = unescape_rehearsal_label(rhs[1:])
+			if len(lbl) == 0 {
+				delete(lbl)
+				continue
+			}
+			kind = .Custom
+		}
+		else if strings.equal_fold(rhs, "num") ||
+		   strings.equal_fold(rhs, "number") ||
+		   strings.equal_fold(rhs, "measure") ||
+		   strings.equal_fold(rhs, "bar") ||
+		   rhs == "#" {
+			kind = .Measure_Number
+		}
+		else if strings.equal_fold(rhs, "letter") || strings.equal_fold(rhs, "auto") {
+			kind = .Letter
+		}
+		else {
+			lbl = unescape_rehearsal_label(rhs)
+			if len(lbl) == 0 {
+				delete(lbl)
+				continue
+			}
+			kind = .Custom
+		}
+
+		replaced := false
+		for &existing in out^ {
+			if existing.measure == m_idx {
+				delete(existing.label)
+				existing = Rehearsal_Mark {
+					kind    = kind,
+					measure = m_idx,
+					label   = lbl,
+					offset  = off,
+				}
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			append(
+				out,
+				Rehearsal_Mark {
+					kind    = kind,
+					measure = m_idx,
+					label   = lbl,
+					offset  = off,
+				},
+			)
+		}
+	}
+	sort_rehearsal_marks(out[:])
 }

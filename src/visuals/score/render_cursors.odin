@@ -504,3 +504,104 @@ draw_articulation_cursor :: proc(
 		)
 	}
 }
+
+draw_rehearsal_cursor :: proc(
+	l: ^layer.Layer,
+	s: ^Score,
+	layout: ^Score_Layout,
+	fonts: ^layer.Fonts,
+	kind: Rehearsal_Mark_Kind,
+	custom_label: string,
+	target: Rehearsal_Target,
+	world_pos: [2]f32,
+) {
+	act_kind := kind != .None ? kind : .Measure_Number
+	space := layout.space
+	text_atlas: ^layer.Glyph_Atlas = fonts != nil ? &fonts.text : nil
+	lbl_buf: [32]u8
+
+	if target.valid && target.sys_idx >= 0 && target.sys_idx < layout.system_count {
+		sys := layout.systems[target.sys_idx]
+		bx, bw := measure_x_and_w(layout, target.measure_idx)
+		will_remove := false
+		if target.existing_idx >= 0 && target.existing_idx < len(s.rehearsal_marks) {
+			ex := s.rehearsal_marks[target.existing_idx]
+			eff_custom := len(custom_label) > 0 ? custom_label : "A"
+			will_remove =
+				ex.kind == act_kind && (act_kind != .Custom || ex.label == eff_custom)
+		}
+		bar_tint := will_remove ? [4]f32{0.92, 0.30, 0.24, 0.10} : [4]f32{0.18, 0.52, 0.96, 0.08}
+		layer.draw_rect(
+			l,
+			bx,
+			sys.y - space * 0.4,
+			bw,
+			system_height_at(layout, target.sys_idx) + space * 0.8,
+			bar_tint,
+		)
+		lbl := preview_rehearsal_text_at_measure(
+			s,
+			target.measure_idx,
+			act_kind,
+			custom_label,
+			lbl_buf[:],
+		)
+		off :=
+			target.existing_idx >= 0 ? active_rehearsal_offset_at(s, target.existing_idx) : [2]f32{}
+		tg, text_dx, text_dy, border_th, em, chosen_atlas := compute_rehearsal_mark_geometry_for_spec(
+			s,
+			layout,
+			text_atlas,
+			target.sys_idx,
+			target.measure_idx,
+			act_kind,
+			lbl,
+			off,
+			fonts,
+		)
+		if tg.visible {
+			fg := will_remove ? [4]f32{0.90, 0.24, 0.20, 0.90} : [4]f32{0.16, 0.48, 0.94, 0.88}
+			bg := will_remove ? [4]f32{0.96, 0.34, 0.30, 0.14} : [4]f32{0.20, 0.54, 0.98, 0.14}
+			draw_rehearsal_box_element(
+				l,
+				tg.box,
+				chosen_atlas,
+				lbl,
+				text_dx,
+				text_dy,
+				border_th,
+				em,
+				fg,
+				bg,
+			)
+			return
+		}
+	}
+
+	lbl := act_kind == .Measure_Number ? "1" : (act_kind == .Custom && len(custom_label) > 0 ? custom_label : "A")
+	em, chosen_atlas := rehearsal_mark_em_and_atlas(space, fonts, text_atlas)
+	box_w, box_h, text_dx, text_dy, border_th := compute_rehearsal_box_metrics(
+		chosen_atlas,
+		lbl,
+		space,
+		em,
+	)
+	idle_box := layer.Rect {
+		x = world_pos.x - box_w * 0.5,
+		y = world_pos.y - box_h * 0.5,
+		w = box_w,
+		h = box_h,
+	}
+	draw_rehearsal_box_element(
+		l,
+		idle_box,
+		chosen_atlas,
+		lbl,
+		text_dx,
+		text_dy,
+		border_th,
+		em,
+		{0.18, 0.48, 0.92, 0.55},
+		{0.20, 0.54, 0.98, 0.08},
+	)
+}

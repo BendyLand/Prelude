@@ -567,6 +567,49 @@ resolve_layout_target :: proc(
 				&best_txt,
 			)
 		}
+		check_text_body_hit(
+			world_pos,
+			txt_pad,
+			.Measure_Number,
+			sys_idx,
+			0,
+			sys.start_measure,
+			compute_system_measure_number_geometry(s, layout, text_atlas, sys_idx),
+			&best_txt_dist_sq,
+			&best_txt,
+		)
+		for rm, rm_idx in s.rehearsal_marks {
+			if rm.measure < sys.start_measure ||
+			   rm.measure >= min(sys.end_measure, layout.total_measures) {
+				continue
+			}
+			rm_g := compute_rehearsal_mark_geometry(s, layout, text_atlas, sys_idx, rm_idx)
+			if rm_g.visible &&
+			   world_pos.x >= rm_g.box.x - txt_pad &&
+			   world_pos.x <= rm_g.box.x + rm_g.box.w + txt_pad &&
+			   world_pos.y >= rm_g.box.y - txt_pad &&
+			   world_pos.y <= rm_g.box.y + rm_g.box.h + txt_pad {
+				cx := rm_g.box.x + rm_g.box.w * 0.5
+				cy := rm_g.box.y + rm_g.box.h * 0.5
+				dx := world_pos.x - cx
+				dy := world_pos.y - cy
+				dist_sq := dx * dx + dy * dy
+				if dist_sq < best_txt_dist_sq {
+					best_txt_dist_sq = dist_sq
+					best_txt = make_custom_text_layout_target(
+						.Rehearsal_Mark,
+						sys.page_idx,
+						sys_idx,
+						0,
+						0,
+						rm.measure,
+						rm_idx,
+						rm_g,
+						world_pos,
+					)
+				}
+			}
+		}
 		p_lo_lbl, p_hi_lbl := visible_part_range(s)
 		for p_idx in p_lo_lbl ..< p_hi_lbl {
 			check_text_body_hit(

@@ -353,31 +353,14 @@ import_musicxml_part :: proc(
 									}
 
 								case "rehearsal":
-									rtxt := collapse_single_line(xml_elem_text(doc, dtid))
-									if len(rtxt) > 0 {
-										rb := strings.builder_make()
-										strings.write_byte(&rb, '[')
-										strings.write_string(&rb, rtxt)
-										strings.write_byte(&rb, ']')
-										delete(rtxt)
-										append(
-											&part.staves[st_i].texts,
-											Staff_Text {
-												text    = strings.to_string(rb),
-												measure = m_idx,
-												beat    = dir_beat,
-												style   = theory.Text_Style {
-													font  = .Sans,
-													bold  = true,
-													align = .Left,
-													size  = 11.5,
-												},
-											},
-										)
-									}
-									else {
-										delete(rtxt)
-									}
+									import_musicxml_rehearsal_direction(
+										s,
+										&part.staves[st_i],
+										m_idx,
+										dir_beat,
+										collapse_single_line(xml_elem_text(doc, dtid)),
+										len(s.parts) == 0,
+									)
 
 								case "words":
 									if has_metronome_in_dir {

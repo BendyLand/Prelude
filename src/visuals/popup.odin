@@ -17,6 +17,10 @@ popup_handle_event :: proc(
 
 	#partial switch e in event {
 	case win.Event_Text_Input:
+		if popup.mode == .Rehearsal_Picker {
+			text := e.text
+			return popup_rehearsal_text_input(popup, text[:e.len])
+		}
 		if popup.style_only || win.ctrl_held() {
 			return {handled = true}
 		}
@@ -28,6 +32,9 @@ popup_handle_event :: proc(
 	case win.Event_Key_Down:
 		if popup.mode == .Parts_Picker {
 			return popup_parts_key_down(popup, e)
+		}
+		if popup.mode == .Rehearsal_Picker {
+			return popup_rehearsal_key_down(popup, e)
 		}
 		if popup.style_only {
 			return popup_picker_key_down(popup, e)
@@ -47,6 +54,9 @@ popup_handle_event :: proc(
 			if e.button != .Left {
 				return {handled = true}
 			}
+			if popup.mode == .Rehearsal_Picker {
+				return popup_rehearsal_mouse_down(popup, e, text_atlas, &rects, mx, my)
+			}
 			if popup.style_only {
 				return popup_picker_mouse_down(popup, &rects, mx, my)
 			}
@@ -62,6 +72,9 @@ popup_handle_event :: proc(
 		rects := compute_popup_rects(anchor_screen, win_w, win_h, popup)
 		if popup.mode == .Parts_Picker {
 			return popup_parts_mouse_move(popup, e, &rects)
+		}
+		if popup.mode == .Rehearsal_Picker {
+			return popup_rehearsal_mouse_move(popup, e, text_atlas, &rects)
 		}
 		if popup.style_only {
 			return popup_picker_mouse_move(popup, e, &rects)

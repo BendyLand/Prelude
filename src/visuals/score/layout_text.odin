@@ -496,6 +496,14 @@ compute_tempo_mark_geometry :: proc(
 	bx, _ := measure_x_and_w(layout, m_idx)
 	base_x := m_idx == sys.start_measure ? max(sys.x, sys.music_x0) : (bx + space * 0.45)
 	base_y := sys.y - space * 2.25
+	if rm_idx, has_rm := find_rehearsal_mark_at_measure(s, m_idx); has_rm {
+		rg := compute_rehearsal_mark_geometry(s, layout, text_atlas, sys_idx, rm_idx)
+		if rg.visible &&
+		   rg.box.y < base_y + space * 0.45 &&
+		   rg.box.y + rg.box.h > base_y - space * 2.35 {
+			base_x = max(base_x, rg.box.x + rg.box.w + space * 0.75)
+		}
+	}
 	text_em := max(8.5, space * 1.65)
 	note_em := space * 2.75
 	bpm_int := int(theory.clamp_tempo_bpm(meta.tempo_bpm) + 0.5)
@@ -531,6 +539,201 @@ compute_tempo_mark_geometry :: proc(
 		max(4.0, sys.y - space * 14.0),
 		sys.y + system_height_at(layout, sys_idx) + space * 6.0,
 	)
+}
+
+system_measure_number_em_and_atlas :: proc(
+	space: f32,
+	fonts: ^layer.Fonts,
+	fallback_atlas: ^layer.Glyph_Atlas,
+) -> (
+	em: f32,
+	chosen: ^layer.Glyph_Atlas,
+) {
+	em = clamp(space * 1.38, 5.4, 11.5)
+	if fonts != nil && (len(fonts.italic.glyphs) > 0 || len(fonts.italic.font_bytes) > 0) {
+		return em, &fonts.italic
+	}
+	if fonts != nil {
+		return em, &fonts.text
+	}
+	return em, fallback_atlas
+}
+
+compute_system_measure_number_geometry :: proc(
+	s: ^Score,
+	layout: ^Score_Layout,
+	text_atlas: ^layer.Glyph_Atlas,
+	sys_idx: int,
+	fonts: ^layer.Fonts = nil,
+	include_editor_only: bool = false,
+) -> Text_Element_Geometry {
+	if sys_idx <= 0 || sys_idx >= layout.system_count {
+		return {}
+	}
+	sys := layout.systems[sys_idx]
+	if !system_has_visible_measure_number(s, sys_idx, sys.start_measure, include_editor_only) {
+		return {}
+	}
+	space := layout.space
+	em, chosen_atlas := system_measure_number_em_and_atlas(space, fonts, text_atlas)
+	num_buf: [16]u8
+	lbl := fmt.bprintf(num_buf[:], "%d", sys.start_measure + 1)
+	tw := measure_text_safe(chosen_atlas, lbl, em)
+	asc, desc := text_ascent_descent_safe(chosen_atlas)
+	base_x := sys.x
+	base_y := sys.y - space * 0.90
+	off := active_measure_num_offset_at(s, sys_idx)
+	page_y := f32(sys.page_idx) * layout.page_step_y
+	pw := layout.view_mode == .Scroll ? layout.sheet_w : s.page.width_pt
+	ph := layout.view_mode == .Scroll ? layout.sheet_h : s.page.height_pt
+	return make_text_element_geometry(
+		base_x,
+		base_y,
+		off,
+		space,
+		tw,
+		asc * em,
+		max(0.5, -desc * em),
+		false,
+		sys.page_x + 4.0,
+		sys.page_x + pw - 4.0,
+		max(page_y + 4.0, sys.y - space * 12.0),
+		min(page_y + ph - 4.0, sys.y + system_height_at(layout, sys_idx) + space * 6.0),
+	)
+}
+
+rehearsal_mark_em_and_atlas :: proc(
+	space: f32,
+	fonts: ^layer.Fonts,
+	fallback_atlas: ^layer.Glyph_Atlas,
+) -> (
+	em: f32,
+	chosen: ^layer.Glyph_Atlas,
+) {
+	em = clamp(space * 1.95, 7.2, 16.0)
+	if fonts != nil {
+		return em, layer.resolve_text_atlas(fonts, .Sans, true, false)
+	}
+	return em, fallback_atlas
+}
+
+compute_rehearsal_box_metrics :: proc(
+	bold_atlas: ^layer.Glyph_Atlas,
+	label: string,
+	space, em: f32,
+) -> (
+	box_w, box_h, text_dx, text_dy_from_top, border_thick: f32,
+) {
+	tw := measure_text_safe(bold_atlas, label, em)
+	cap_h: f32 = 0.0
+	if bold_atlas != nil && len(bold_atlas.glyphs) > 0 {
+		if g, ok_h := bold_atlas.glyphs['H']; ok_h && g.y0 < 0.0 {
+			cap_h = -g.y0 * em
+		}
+	}
+	if cap_h <= 0.0 {
+		asc, _ := text_ascent_descent_safe(bold_atlas)
+		cap_h = asc * 0.74 * em
+	}
+	pad := max(1.8, space * 0.46)
+	box_h = max(space * 2.40, cap_h + pad * 2.0)
+	box_w = max(box_h, tw + pad * 2.2)
+	text_dx = (box_w - tw) * 0.5
+	text_dy_from_top = (box_h + cap_h) * 0.5
+	border_thick = clamp(space * 0.22, 0.85, 1.85)
+	return
+}
+
+compute_rehearsal_mark_geometry_for_spec :: proc(
+	s: ^Score,
+	layout: ^Score_Layout,
+	text_atlas: ^layer.Glyph_Atlas,
+	sys_idx, m_idx: int,
+	kind: Rehearsal_Mark_Kind,
+	label: string,
+	off: [2]f32,
+	fonts: ^layer.Fonts = nil,
+) -> (
+	tg: Text_Element_Geometry,
+	text_dx, text_dy_from_top, border_thick, em: f32,
+	chosen_atlas: ^layer.Glyph_Atlas,
+) {
+	if sys_idx < 0 || sys_idx >= layout.system_count || len(label) == 0 || kind == .None {
+		return {}, 0, 0, 0, 0, nil
+	}
+	sys := layout.systems[sys_idx]
+	if m_idx < sys.start_measure || m_idx >= min(sys.end_measure, layout.total_measures) {
+		return {}, 0, 0, 0, 0, nil
+	}
+	space := layout.space
+	em, chosen_atlas = rehearsal_mark_em_and_atlas(space, fonts, text_atlas)
+	box_w, box_h: f32
+	box_w, box_h, text_dx, text_dy_from_top, border_thick = compute_rehearsal_box_metrics(
+		chosen_atlas,
+		label,
+		space,
+		em,
+	)
+
+	bx, _ := measure_x_and_w(layout, m_idx)
+	base_x: f32
+	base_y := sys.y - space * 1.45
+	if m_idx == sys.start_measure {
+		base_x = sys.x
+		if sys_idx > 0 && kind != .Measure_Number && s.measure_numbers != .Off {
+			base_y = sys.y - space * 2.30
+		}
+	}
+	else {
+		base_x = bx - box_w * 0.5
+	}
+
+	page_y := f32(sys.page_idx) * layout.page_step_y
+	pw := layout.view_mode == .Scroll ? layout.sheet_w : s.page.width_pt
+	ph := layout.view_mode == .Scroll ? layout.sheet_h : s.page.height_pt
+	tg = make_text_element_geometry(
+		base_x,
+		base_y,
+		off,
+		space,
+		box_w,
+		box_h,
+		0.0,
+		false,
+		sys.page_x + 4.0,
+		sys.page_x + pw - 4.0,
+		max(page_y + 4.0, sys.y - space * 15.0),
+		min(page_y + ph - 4.0, sys.y + system_height_at(layout, sys_idx) + space * 6.0),
+	)
+	return
+}
+
+compute_rehearsal_mark_geometry :: proc(
+	s: ^Score,
+	layout: ^Score_Layout,
+	text_atlas: ^layer.Glyph_Atlas,
+	sys_idx, rm_idx: int,
+	fonts: ^layer.Fonts = nil,
+) -> Text_Element_Geometry {
+	rm_ptr, ok := lookup_rehearsal_mark(s, rm_idx)
+	if !ok {
+		return {}
+	}
+	lbl_buf: [32]u8
+	lbl := format_rehearsal_mark_text(s, rm_idx, lbl_buf[:])
+	off := active_rehearsal_offset_at(s, rm_idx)
+	tg, _, _, _, _, _ := compute_rehearsal_mark_geometry_for_spec(
+		s,
+		layout,
+		text_atlas,
+		sys_idx,
+		rm_ptr.measure,
+		rm_ptr.kind,
+		lbl,
+		off,
+		fonts,
+	)
+	return tg
 }
 
 @(private)

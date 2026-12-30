@@ -413,6 +413,27 @@ export_musicxml :: proc(s: ^Score, path: string) -> bool {
 				strings.write_string(&b, "      </attributes>\n")
 			}
 
+			// Emit score rehearsal mark on top part
+			if p_idx == 0 {
+				if rm_idx, has_rm := find_rehearsal_mark_at_measure(s, m_idx); has_rm {
+					reh_buf: [32]u8
+					rtxt := format_rehearsal_mark_text(s, rm_idx, reh_buf[:])
+					if len(rtxt) > 0 {
+						strings.write_string(&b, "      <direction placement=\"above\">\n")
+						strings.write_string(
+							&b,
+							"        <direction-type>\n          <rehearsal enclosure=\"square\" font-weight=\"bold\">",
+						)
+						write_xml_escaped(&b, rtxt)
+						strings.write_string(&b, "</rehearsal>\n        </direction-type>\n")
+						if has_multi_staves {
+							strings.write_string(&b, "        <staff>1</staff>\n")
+						}
+						strings.write_string(&b, "      </direction>\n")
+					}
+				}
+			}
+
 			// Emit score tempo on top part
 			if p_idx == 0 && measure_has_visible_tempo_mark(s, m_idx) {
 				bpm := theory.clamp_tempo_bpm(meta.tempo_bpm)

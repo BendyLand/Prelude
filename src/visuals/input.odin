@@ -138,6 +138,36 @@ handle_editor_event_core :: proc(
 					}
 				}
 				if !drag.dyn_drag.active && !drag.phrase_drag.active && !drag.erasing {
+					if tool.mode != .Layout {
+						if rm_idx, _, rm_box, rm_hit := score.hit_test_rehearsal_mark_at_world(
+							s,
+							&layout,
+							fonts,
+							world,
+						); rm_hit {
+							rm_m := s.rehearsal_marks[rm_idx].measure
+							staves := max(1, score.total_staff_count(s))
+							set_editor_mode(s, tool, sel, drag, .Select)
+							sel^ = score.Selection {
+								active        = true,
+								start_staff   = 0,
+								end_staff     = staves - 1,
+								start_measure = rm_m,
+								end_measure   = rm_m,
+							}
+							skip_history^ = true
+							if open_rehearsal_picker_menu(
+								drag,
+								s,
+								sel,
+								tool,
+								{rm_box.x + rm_box.w * 0.5, rm_box.y + rm_box.h},
+								false,
+							) {
+								return {redraw = true}
+							}
+						}
+					}
 					et, _ := score.resolve_text_edit_target(
 						s,
 						&layout,

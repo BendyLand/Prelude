@@ -1,6 +1,8 @@
 package score
 
 import "../theory"
+import "core:fmt"
+import "core:strings"
 
 isolated_part_index :: proc(s: ^Score) -> (part_idx: int, ok: bool) {
 	if s.isolate_part && len(s.parts) > 1 && s.active_part >= 0 && s.active_part < len(s.parts) {
@@ -83,6 +85,74 @@ string_to_view_mode :: proc(str: string) -> (View_Mode, bool) {
 		return .Scroll, true
 	}
 	return .Page_Vertical, false
+}
+
+measure_number_mode_to_string :: proc "contextless" (mode: Measure_Number_Mode) -> string {
+	switch mode {
+	case .Print:
+		return "print"
+	case .Editor_Only:
+		return "hide_pdf"
+	case .Off:
+		return "off"
+	}
+	return "print"
+}
+
+measure_number_mode_label :: proc "contextless" (mode: Measure_Number_Mode) -> string {
+	switch mode {
+	case .Print:
+		return "Show in PDF"
+	case .Editor_Only:
+		return "Hide in PDF"
+	case .Off:
+		return "Off"
+	}
+	return "Show in PDF"
+}
+
+string_to_measure_number_mode :: proc(str: string) -> (Measure_Number_Mode, bool) {
+	trimmed := strings.trim_space(str)
+	if len(trimmed) == 0 {
+		return .Print, false
+	}
+	if strings.equal_fold(trimmed, "print") ||
+	   strings.equal_fold(trimmed, "pdf") ||
+	   strings.equal_fold(trimmed, "system_breaks") ||
+	   strings.equal_fold(trimmed, "on") ||
+	   strings.equal_fold(trimmed, "true") ||
+	   strings.equal_fold(trimmed, "yes") {
+		return .Print, true
+	}
+	if strings.equal_fold(trimmed, "hide_pdf") ||
+	   strings.equal_fold(trimmed, "hidden_in_pdf") ||
+	   strings.equal_fold(trimmed, "editor") ||
+	   strings.equal_fold(trimmed, "editor_only") ||
+	   strings.equal_fold(trimmed, "screen") {
+		return .Editor_Only, true
+	}
+	if strings.equal_fold(trimmed, "off") ||
+	   strings.equal_fold(trimmed, "none") ||
+	   strings.equal_fold(trimmed, "hidden") ||
+	   strings.equal_fold(trimmed, "false") ||
+	   strings.equal_fold(trimmed, "no") {
+		return .Off, true
+	}
+	return .Print, false
+}
+
+rehearsal_mark_kind_label :: proc "contextless" (kind: Rehearsal_Mark_Kind) -> string {
+	switch kind {
+	case .None:
+		return "None"
+	case .Measure_Number:
+		return "Boxed Measure #"
+	case .Letter:
+		return "Rehearsal Letter"
+	case .Custom:
+		return "Custom Boxed Mark"
+	}
+	return "None"
 }
 
 visible_part_range :: proc(s: ^Score) -> (p_lo, p_hi: int) {
@@ -353,7 +423,9 @@ is_text_layout_kind :: proc(kind: Layout_Target_Kind) -> bool {
 	     .Tempo_Mark,
 	     .Staff_Text_Mark,
 	     .Page_Text_Mark,
-	     .Lyric_Mark:
+	     .Lyric_Mark,
+	     .Measure_Number,
+	     .Rehearsal_Mark:
 		return true
 	}
 	return false
@@ -565,6 +637,169 @@ active_tempo_offset_at :: proc(s: ^Score, m_idx: int) -> [2]f32 {
 		return offs[m_idx]
 	}
 	return {0.0, 0.0}
+}
+
+active_measure_num_offsets_ptr :: proc(s: ^Score) -> ^[dynamic][2]f32 {
+	if p_idx, ok := isolated_part_index(s); ok {
+		return &s.parts[p_idx].measure_num_offsets
+	}
+	return &s.measure_num_offsets
+}
+
+active_measure_num_offsets :: proc(s: ^Score) -> [][2]f32 {
+	return active_measure_num_offsets_ptr(s)[:]
+}
+
+active_measure_num_offset_at :: proc(s: ^Score, sys_idx: int) -> [2]f32 {
+	offs := active_measure_num_offsets(s)
+	if sys_idx >= 0 && sys_idx < len(offs) {
+		return offs[sys_idx]
+	}
+	return {0.0, 0.0}
+}
+
+lookup_rehearsal_mark :: proc(s: ^Score, rm_idx: int) -> (^Rehearsal_Mark, bool) {
+	if s == nil || rm_idx < 0 || rm_idx >= len(s.rehearsal_marks) {
+		return nil, false
+	}
+	rm := &s.rehearsal_marks[rm_idx]
+	if rm.kind == .None || (rm.kind == .Custom && len(rm.label) == 0) {
+		return nil, false
+	}
+	return rm, true
+}
+
+find_rehearsal_mark_at_measure :: proc(s: ^Score, m_idx: int) -> (rm_idx: int, ok: bool) {
+	if s == nil || m_idx < 0 {
+		return -1, false
+	}
+	for rm, idx in s.rehearsal_marks {
+		if rm.measure == m_idx && rm.kind != .None {
+			if rm.kind == .Custom && len(rm.label) == 0 {
+				continue
+			}
+			return idx, true
+		}
+	}
+	return -1, false
+}
+
+measure_has_boxed_number :: proc(s: ^Score, m_idx: int) -> bool {
+	if idx, ok := find_rehearsal_mark_at_measure(s, m_idx); ok {
+		return s.rehearsal_marks[idx].kind == .Measure_Number
+	}
+	return false
+}
+
+system_has_visible_measure_number :: proc(
+	s: ^Score,
+	sys_idx, start_measure: int,
+	include_editor_only: bool = false,
+) -> bool {
+	if s == nil || sys_idx <= 0 || start_measure <= 0 || start_measure >= measure_count(s) {
+		return false
+	}
+	if s.measure_numbers == .Off {
+		return false
+	}
+	if s.measure_numbers == .Editor_Only && !include_editor_only {
+		return false
+	}
+	return !measure_has_boxed_number(s, start_measure)
+}
+
+active_rehearsal_offset_at :: proc(s: ^Score, rm_idx: int) -> [2]f32 {
+	rm_ptr, ok := lookup_rehearsal_mark(s, rm_idx)
+	if !ok {
+		return {0.0, 0.0}
+	}
+	if p_idx, is_iso := isolated_part_index(s); is_iso {
+		p_offs := s.parts[p_idx].rehearsal_offsets[:]
+		if rm_ptr.measure >= 0 && rm_ptr.measure < len(p_offs) {
+			return p_offs[rm_ptr.measure]
+		}
+		return {0.0, 0.0}
+	}
+	return rm_ptr.offset
+}
+
+format_auto_rehearsal_letter :: proc "contextless" (buf: []u8, seq_idx: int) -> string {
+	if len(buf) == 0 {
+		return ""
+	}
+	idx := max(0, seq_idx)
+	ch := u8('A' + (idx % 26))
+	reps := min((idx / 26) + 1, len(buf))
+	for i in 0 ..< reps {
+		buf[i] = ch
+	}
+	return string(buf[:reps])
+}
+
+rehearsal_letter_seq_before_measure :: proc(s: ^Score, m_idx: int) -> int {
+	if s == nil {
+		return 0
+	}
+	seq := 0
+	for rm in s.rehearsal_marks {
+		if rm.measure < m_idx && rm.kind == .Letter {
+			seq += 1
+		}
+	}
+	return seq
+}
+
+format_rehearsal_mark_text :: proc(s: ^Score, rm_idx: int, buf: []u8) -> string {
+	rm_ptr, ok := lookup_rehearsal_mark(s, rm_idx)
+	if !ok {
+		return ""
+	}
+	switch rm_ptr.kind {
+	case .None:
+		return ""
+	case .Measure_Number:
+		return fmt.bprintf(buf, "%d", rm_ptr.measure + 1)
+	case .Letter:
+		return format_auto_rehearsal_letter(
+			buf,
+			rehearsal_letter_seq_before_measure(s, rm_ptr.measure),
+		)
+	case .Custom:
+		return rm_ptr.label
+	}
+	return ""
+}
+
+preview_rehearsal_text_at_measure :: proc(
+	s: ^Score,
+	m_idx: int,
+	kind: Rehearsal_Mark_Kind,
+	custom_label: string,
+	buf: []u8,
+) -> string {
+	switch kind {
+	case .None:
+		return ""
+	case .Measure_Number:
+		return fmt.bprintf(buf, "%d", max(1, m_idx + 1))
+	case .Letter:
+		return format_auto_rehearsal_letter(buf, rehearsal_letter_seq_before_measure(s, m_idx))
+	case .Custom:
+		return len(custom_label) > 0 ? custom_label : "A"
+	}
+	return ""
+}
+
+sort_rehearsal_marks :: proc "contextless" (marks: []Rehearsal_Mark) {
+	for i := 1; i < len(marks); i += 1 {
+		cur := marks[i]
+		j := i - 1
+		for j >= 0 && marks[j].measure > cur.measure {
+			marks[j + 1] = marks[j]
+			j -= 1
+		}
+		marks[j + 1] = cur
+	}
 }
 
 part_label_offset_at :: proc(part: ^Part, sys_idx: int) -> [2]f32 {

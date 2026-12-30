@@ -63,6 +63,7 @@ draw_status_bar :: proc(
 		.Dynamics     = "Dynamics",
 		.Articulation = "Articulations",
 		.Phrase       = "Slur / Phrase",
+		.Rehearsal    = "Rehearsal / Bar #",
 	}
 	mode_str := is_playing ? "Playing" : tool_names[tool.mode]
 	if !is_playing && tool.mode == .Note_Entry && tool.is_grace && !tool.is_rest {
@@ -198,6 +199,19 @@ draw_status_bar :: proc(
 			status_buf[:],
 			"Slurs & Phrase [%s]  |  Click/Drag across notes to connect  |  S: Picker  |  Del: Remove  |  Esc: Exit",
 			theory.phrase_label(act_phr),
+		)
+	}
+	else if tool.mode == .Rehearsal {
+		act_reh := tool.rehearsal_kind != .None ? tool.rehearsal_kind : .Measure_Number
+		tool_copy := tool
+		cust_str := score.editor_tool_rehearsal_custom_str(&tool_copy)
+		kind_lbl :=
+			act_reh == .Custom && len(cust_str) > 0 ? cust_str : score.rehearsal_mark_kind_label(act_reh)
+		status_str = fmt.bprintf(
+			status_buf[:],
+			"Rehearsal & Bar # [%s, Break #: %s]  |  Click bar to place/toggle  |  H: Options  |  Del: Remove  |  Esc: Exit",
+			kind_lbl,
+			score.measure_number_mode_label(s.measure_numbers),
 		)
 	}
 	else if sel.active {

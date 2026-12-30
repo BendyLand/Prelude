@@ -53,7 +53,8 @@ BTN_ARTIC_X :: BTN_ACC_X0 + 2.0 * BTN_STEP_X + BTN_SIZE + BTN_GROUP_GAP
 BTN_PHRASE_X :: BTN_ARTIC_X + BTN_STEP_X
 BTN_DYNAMICS_X :: BTN_PHRASE_X + BTN_STEP_X
 BTN_BARLINE_X :: BTN_DYNAMICS_X + BTN_STEP_X
-BTN_TRANSPOSE_X :: BTN_BARLINE_X + BTN_SIZE + BTN_GROUP_GAP
+BTN_REHEARSAL_X :: BTN_BARLINE_X + BTN_STEP_X
+BTN_TRANSPOSE_X :: BTN_REHEARSAL_X + BTN_SIZE + BTN_GROUP_GAP
 
 Toolbar_Action :: enum {
 	None,
@@ -82,6 +83,7 @@ Toolbar_Action :: enum {
 	Pull_Measure_Up,
 	Toggle_System_Lock,
 	Open_Barline_Picker,
+	Open_Rehearsal_Picker,
 	Open_Parts_Picker,
 	Set_View_Mode,
 	Toggle_Concert_Pitch,
@@ -129,6 +131,7 @@ Popup_Mode :: enum {
 	Dynamic_Picker,
 	Articulation_Picker,
 	Phrase_Picker,
+	Rehearsal_Picker,
 	Parts_Picker,
 	Export_Picker,
 }
@@ -146,6 +149,10 @@ Popup_Action :: enum {
 	Select_Phrase,
 	Clear_Phrases,
 	Arm_Phrase_Tool,
+	Set_Measure_Number_Mode,
+	Select_Rehearsal_Mark,
+	Arm_Rehearsal_Tool,
+	Clear_Rehearsal_Marks,
 	Apply_Tempo,
 	Reset_Tempo,
 	Apply_Text_Edit,
@@ -177,6 +184,8 @@ Popup_Event_Result :: struct {
 	selected_dynamic:      theory.Dynamic_Kind,
 	selected_articulation: theory.Articulation_Kind,
 	selected_phrase:       theory.Phrase_Kind,
+	selected_mnum_mode:    score.Measure_Number_Mode,
+	selected_rehearsal:    score.Rehearsal_Mark_Kind,
 	selected_part_view:    int,
 	add_part_preset:       theory.Instrument_Preset,
 	remove_part_idx:       int,
@@ -212,9 +221,15 @@ Layout_Popup :: struct {
 	has_sel_actions:    bool,
 	cur_style:          theory.Barline_Style,
 	cur_dynamic:        theory.Dynamic_Kind,
-	cur_articulation:   theory.Articulation_Kind,
-	cur_phrase:         theory.Phrase_Kind,
-	hovered_style:      int,
+	cur_articulation:        theory.Articulation_Kind,
+	cur_phrase:              theory.Phrase_Kind,
+	cur_mnum_mode:           score.Measure_Number_Mode,
+	cur_rehearsal:           score.Rehearsal_Mark_Kind,
+	rehearsal_measure:       int,
+	rehearsal_preview_let:   [8]u8,
+	rehearsal_preview_len:   u8,
+	rehearsal_input_focused: bool,
+	hovered_style:           int,
 	input:              layer.Text_Buf,
 	caret:              int,
 	sel_anchor:         int,
@@ -301,6 +316,7 @@ Drag_State :: struct {
 POPUP_CARD_W :: f32(276.0)
 POPUP_CARD_W_PARTS :: f32(276.0)
 POPUP_CARD_W_TEXT :: f32(324.0)
+POPUP_CARD_W_REHEARSAL :: f32(316.0)
 POPUP_SUB_W_ADD_PART :: f32(220.0)
 POPUP_CARD_H_BASE :: f32(122.0)
 POPUP_CARD_H_XY :: f32(172.0)
@@ -310,6 +326,8 @@ POPUP_CARD_H_DYN_PICKER :: f32(174.0)
 POPUP_CARD_H_DYN_SEL :: f32(206.0)
 POPUP_CARD_H_ARTIC_PICKER :: f32(168.0)
 POPUP_CARD_H_PHRASE_PICKER :: f32(130.0)
+POPUP_CARD_H_REHEARSAL :: f32(228.0)
+POPUP_CARD_H_REHEARSAL_SEL :: f32(228.0)
 POPUP_CARD_H_EXPORT_PICKER :: f32(174.0)
 POPUP_CARD_H_STYLES :: f32(208.0)
 POPUP_INPUT_EM :: f32(13.0)
@@ -380,9 +398,12 @@ Popup_Rects :: struct {
 	text_remove_btn:   layer.Rect,
 	style_btns:        [len(theory.Barline_Style)]layer.Rect,
 	dyn_btns:          [len(DYNAMIC_PICKER_KINDS)]layer.Rect,
-	artic_btns:        [len(ARTICULATION_PICKER_KINDS)]layer.Rect,
-	phrase_btns:       [len(PHRASE_PICKER_KINDS)]layer.Rect,
-	export_btns:       [len(Export_Format)]layer.Rect,
+	artic_btns:           [len(ARTICULATION_PICKER_KINDS)]layer.Rect,
+	phrase_btns:          [len(PHRASE_PICKER_KINDS)]layer.Rect,
+	reh_mnum_btns:        [3]layer.Rect,
+	reh_kind_btns:        [2]layer.Rect,
+	reh_custom_apply_btn: layer.Rect,
+	export_btns:          [len(Export_Format)]layer.Rect,
 	part_full_btn:     layer.Rect,
 	part_row_btns:     [PARTS_VISIBLE_ROWS]layer.Rect,
 	part_rem_btns:     [PARTS_VISIBLE_ROWS]layer.Rect,

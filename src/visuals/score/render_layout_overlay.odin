@@ -808,6 +808,24 @@ draw_layout_overlay :: proc(
 		}
 
 		// Tempo mark handles on this system
+		draw_system_rehearsal_and_measure_num_handles(
+			l,
+			s,
+			layout,
+			text_atlas,
+			drag,
+			hovered,
+			popup_target,
+			sys_idx,
+			space,
+			border_thick,
+			idle_fill,
+			idle_border,
+			custom_fill,
+			custom_border,
+			hot_fill,
+			hot_border,
+		)
 		for m_idx in sys.start_measure ..< min(sys.end_measure, layout.total_measures) {
 			if tg := compute_tempo_mark_geometry(s, layout, atlas, text_atlas, sys_idx, m_idx);
 			   tg.visible {

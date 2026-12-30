@@ -49,6 +49,7 @@ save_toml :: proc(s: ^Score, path: string) -> bool {
 		}
 	}
 	has_view_mode := s.view_mode != .Page_Vertical
+	has_mnum_mode := s.measure_numbers != .Print
 	has_title_off := has_vec2_offset(s.title_offset)
 	has_sub_off := has_vec2_offset(s.subtitle_offset)
 	has_comp_off := has_vec2_offset(s.composer_offset)
@@ -56,6 +57,8 @@ save_toml :: proc(s: ^Score, path: string) -> bool {
 	has_sub_style := !theory.text_style_matches_default(s.subtitle_style, DEFAULT_SUBTITLE_STYLE)
 	has_comp_style := !theory.text_style_matches_default(s.composer_style, DEFAULT_COMPOSER_STYLE)
 	has_tempo_offs := has_any_vec2_offsets(s.tempo_offsets[:], total_bars)
+	has_mnum_offs := has_any_vec2_offsets(s.measure_num_offsets[:], MAX_SYSTEMS)
+	has_rehearsals := has_any_rehearsal_marks(s.rehearsal_marks[:], total_bars)
 	all_staves := 0
 	for &part in s.parts {
 		all_staves += len(part.staves)
@@ -70,6 +73,7 @@ save_toml :: proc(s: ^Score, path: string) -> bool {
 	   has_sys_widths ||
 	   s.concert_pitch ||
 	   has_view_mode ||
+	   has_mnum_mode ||
 	   has_title_off ||
 	   has_sub_off ||
 	   has_comp_off ||
@@ -77,12 +81,21 @@ save_toml :: proc(s: ^Score, path: string) -> bool {
 	   has_sub_style ||
 	   has_comp_style ||
 	   has_tempo_offs ||
+	   has_mnum_offs ||
+	   has_rehearsals ||
 	   has_staff_gaps ||
 	   has_sys_staff_gaps ||
 	   has_sys_y_offs {
 		strings.write_string(&b, "\n[layout]\n")
 		if has_view_mode {
 			fmt.sbprintfln(&b, "view = \"%s\"", view_mode_to_string(s.view_mode))
+		}
+		if has_mnum_mode {
+			fmt.sbprintfln(
+				&b,
+				"measure_numbers = \"%s\"",
+				measure_number_mode_to_string(s.measure_numbers),
+			)
 		}
 		if s.concert_pitch {
 			strings.write_string(&b, "concert_pitch = true\n")
@@ -94,6 +107,13 @@ save_toml :: proc(s: ^Score, path: string) -> bool {
 		write_text_style_line(&b, "subtitle_style", s.subtitle_style, DEFAULT_SUBTITLE_STYLE)
 		write_text_style_line(&b, "composer_style", s.composer_style, DEFAULT_COMPOSER_STYLE)
 		write_indexed_vec2_offsets(&b, "tempo_offsets", s.tempo_offsets[:], total_bars)
+		write_indexed_vec2_offsets(
+			&b,
+			"measure_num_offsets",
+			s.measure_num_offsets[:],
+			MAX_SYSTEMS,
+		)
+		write_rehearsal_marks_line(&b, s.rehearsal_marks[:], total_bars)
 		write_indexed_f32_offsets(
 			&b,
 			"staff_gaps",
@@ -198,6 +218,13 @@ save_toml :: proc(s: ^Score, path: string) -> bool {
 		write_indexed_vec2_offsets(&b, "label_offsets", part.label_offsets[:], MAX_SYSTEMS)
 		write_text_style_line(&b, "label_style", part.label_style, DEFAULT_PART_LABEL_STYLE)
 		write_indexed_vec2_offsets(&b, "tempo_offsets", part.tempo_offsets[:], total_bars)
+		write_indexed_vec2_offsets(
+			&b,
+			"measure_num_offsets",
+			part.measure_num_offsets[:],
+			MAX_SYSTEMS,
+		)
+		write_indexed_vec2_offsets(&b, "rehearsal_offsets", part.rehearsal_offsets[:], total_bars)
 		write_indexed_f32_offsets(
 			&b,
 			"staff_gaps",
@@ -403,6 +430,16 @@ load_toml_bytes :: proc(data: []u8, path: string) -> (s: Score, ok: bool) {
 				&part.tempo_offsets,
 				MAX_MEASURES,
 			)
+			parse_indexed_vec2_offsets(
+				toml.get_or(p_tbl, "measure_num_offsets", ""),
+				&part.measure_num_offsets,
+				MAX_SYSTEMS,
+			)
+			parse_indexed_vec2_offsets(
+				toml.get_or(p_tbl, "rehearsal_offsets", ""),
+				&part.rehearsal_offsets,
+				MAX_MEASURES,
+			)
 			parse_indexed_f32_offsets(
 				toml.get_or(p_tbl, "staff_gaps", ""),
 				&part.staff_gaps,
@@ -533,6 +570,16 @@ load_toml_bytes :: proc(data: []u8, path: string) -> (s: Score, ok: bool) {
 				s.view_mode = vm
 			}
 		}
+		if mnum_val, has_mnum := layout_tbl.entries["measure_numbers"]; has_mnum {
+			#partial switch mv in mnum_val {
+			case string:
+				if mm, ok_mm := string_to_measure_number_mode(mv); ok_mm {
+					s.measure_numbers = mm
+				}
+			case bool:
+				s.measure_numbers = mv ? .Print : .Off
+			}
+		}
 		s.concert_pitch = toml.get_or(layout_tbl, "concert_pitch", false)
 		start_bar_str := toml.get_or(layout_tbl, "start_barline", "")
 		if len(start_bar_str) > 0 {
@@ -597,6 +644,15 @@ load_toml_bytes :: proc(data: []u8, path: string) -> (s: Score, ok: bool) {
 			toml.get_or(layout_tbl, "tempo_offsets", ""),
 			&s.tempo_offsets,
 			MAX_MEASURES,
+		)
+		parse_indexed_vec2_offsets(
+			toml.get_or(layout_tbl, "measure_num_offsets", ""),
+			&s.measure_num_offsets,
+			MAX_SYSTEMS,
+		)
+		parse_rehearsal_marks_line(
+			toml.get_or(layout_tbl, "rehearsals", ""),
+			&s.rehearsal_marks,
 		)
 		parse_indexed_f32_offsets(
 			toml.get_or(layout_tbl, "staff_gaps", ""),

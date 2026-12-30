@@ -721,6 +721,33 @@ compute_text_layout_geometry :: proc(
 			target.verse_idx,
 			fonts,
 		)
+	case .Measure_Number:
+		return compute_system_measure_number_geometry(
+			s,
+			layout,
+			text_atlas,
+			target.sys_idx,
+			fonts,
+			false,
+		)
+	case .Rehearsal_Mark:
+		sys_idx := target.sys_idx
+		if sys_idx < 0 || sys_idx >= layout.system_count {
+			if rm_ptr, rm_ok := lookup_rehearsal_mark(s, target.text_idx); rm_ok {
+				if found_sys, ok_sys := find_system_index_for_measure(layout, rm_ptr.measure);
+				   ok_sys {
+					sys_idx = found_sys
+				}
+			}
+		}
+		return compute_rehearsal_mark_geometry(
+			s,
+			layout,
+			text_atlas,
+			sys_idx,
+			target.text_idx,
+			fonts,
+		)
 	}
 	return {}
 }

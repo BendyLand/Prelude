@@ -312,7 +312,8 @@ handle_editor_key_down :: proc(
 		   tool.mode == .Lyrics ||
 		   tool.mode == .Dynamics ||
 		   tool.mode == .Articulation ||
-		   tool.mode == .Phrase {
+		   tool.mode == .Phrase ||
+		   tool.mode == .Rehearsal {
 			set_editor_mode(s, tool, sel, drag, .Select)
 			res.redraw = true
 		}
@@ -360,6 +361,13 @@ handle_editor_key_down :: proc(
 	case .D:
 		if !e.repeat && open_dynamics_picker_menu(drag, s, sel, tool) {
 			res.redraw = true
+		}
+	case .H:
+		if !e.repeat {
+			skip_history^ = true
+			if open_rehearsal_picker_menu(drag, s, sel, tool) {
+				res.redraw = true
+			}
 		}
 	case .V:
 		if !e.repeat && open_parts_picker_menu(drag, s) {
@@ -649,6 +657,18 @@ handle_editor_key_down :: proc(
 					world,
 				)
 				if ok && score.remove_phrase_at(s, p_idx, st_idx, phr_idx) {
+					res.score_dirty = true
+					res.redraw = true
+				}
+			}
+		}
+		else if tool.mode == .Rehearsal {
+			mouse := win.mouse_pos()
+			if mouse.y > layer.TOOLBAR_H && mouse.y < win_h - layer.STATUS_H {
+				layout := score.compute_score_layout(s, &fonts.music)
+				world := layer.screen_to_world(cam^, win_w, win_h, mouse)
+				rtarget := score.resolve_rehearsal_target(s, &layout, fonts, world)
+				if rtarget.valid && score.remove_rehearsal_mark_at_measure(s, rtarget.measure_idx) {
 					res.score_dirty = true
 					res.redraw = true
 				}

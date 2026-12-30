@@ -85,6 +85,8 @@ destroy_part :: proc(part: ^Part) {
 	delete(part.sys_widths)
 	delete(part.label_offsets)
 	delete(part.tempo_offsets)
+	delete(part.measure_num_offsets)
+	delete(part.rehearsal_offsets)
 	delete(part.staff_gaps)
 	delete(part.sys_staff_gaps)
 	delete(part.sys_y_offsets)
@@ -102,13 +104,18 @@ destroy_score :: proc(s: ^Score) {
 	for &pt in s.page_texts {
 		delete(pt.text)
 	}
+	for &rm in s.rehearsal_marks {
+		delete(rm.label)
+	}
 	delete(s.parts)
 	delete(s.page_texts)
+	delete(s.rehearsal_marks)
 	delete(s.breaks)
 	delete(s.barlines)
 	delete(s.measure_weights)
 	delete(s.sys_widths)
 	delete(s.tempo_offsets)
+	delete(s.measure_num_offsets)
 	delete(s.staff_gaps)
 	delete(s.sys_staff_gaps)
 	delete(s.sys_y_offsets)
@@ -352,6 +359,15 @@ insert_measure :: proc(s: ^Score, at_idx: int) -> bool {
 			ensure_vec2_slice_len(&part.tempo_offsets, total)
 			inject_at(&part.tempo_offsets, idx, [2]f32{0.0, 0.0})
 		}
+		if len(part.rehearsal_offsets) > 0 {
+			ensure_vec2_slice_len(&part.rehearsal_offsets, total)
+			inject_at(&part.rehearsal_offsets, idx, [2]f32{0.0, 0.0})
+		}
+	}
+	for &rm in s.rehearsal_marks {
+		if rm.measure >= idx {
+			rm.measure += 1
+		}
 	}
 	if len(s.barlines) > 0 {
 		ensure_barlines_len(s, total)
@@ -467,6 +483,18 @@ remove_measure :: proc(s: ^Score, at_idx: int) -> bool {
 		}
 		if at_idx < len(part.tempo_offsets) {
 			ordered_remove(&part.tempo_offsets, at_idx)
+		}
+		if at_idx < len(part.rehearsal_offsets) {
+			ordered_remove(&part.rehearsal_offsets, at_idx)
+		}
+	}
+	for r_i := len(s.rehearsal_marks) - 1; r_i >= 0; r_i -= 1 {
+		if s.rehearsal_marks[r_i].measure == at_idx {
+			delete(s.rehearsal_marks[r_i].label)
+			ordered_remove(&s.rehearsal_marks, r_i)
+		}
+		else if s.rehearsal_marks[r_i].measure > at_idx {
+			s.rehearsal_marks[r_i].measure -= 1
 		}
 	}
 	if at_idx < len(s.barlines) {

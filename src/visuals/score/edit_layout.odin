@@ -723,6 +723,8 @@ finish_layout_drag :: proc(s: ^Score, layout: ^Score_Layout, ld: ^Layout_Drag) -
 	     .Staff_Text_Mark,
 	     .Page_Text_Mark,
 	     .Lyric_Mark,
+	     .Measure_Number,
+	     .Rehearsal_Mark,
 	     .Margin_Left,
 	     .Margin_Right,
 	     .Margin_Top,

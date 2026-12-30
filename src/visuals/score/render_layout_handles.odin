@@ -582,3 +582,69 @@ draw_score_header_and_page_text_handles :: proc(
 		}
 	}
 }
+
+@(private = "package")
+draw_system_rehearsal_and_measure_num_handles :: proc(
+	l: ^layer.Layer,
+	s: ^Score,
+	layout: ^Score_Layout,
+	text_atlas: ^layer.Glyph_Atlas,
+	drag: Layout_Drag,
+	hovered: Layout_Target,
+	popup_target: Layout_Target,
+	sys_idx: int,
+	space, border_thick: f32,
+	idle_fill, idle_border, custom_fill, custom_border, hot_fill, hot_border: [4]f32,
+) {
+	if tg := compute_system_measure_number_geometry(s, layout, text_atlas, sys_idx); tg.visible {
+		active :=
+			(drag.active &&
+				drag.target.kind == .Measure_Number &&
+				drag.target.sys_idx == sys_idx) ||
+			(popup_target.kind == .Measure_Number && popup_target.sys_idx == sys_idx) ||
+			(!drag.active && hovered.kind == .Measure_Number && hovered.sys_idx == sys_idx)
+		draw_text_layout_handle(
+			l,
+			tg,
+			space,
+			border_thick,
+			active,
+			has_vec2_offset(active_measure_num_offset_at(s, sys_idx)),
+			idle_fill,
+			idle_border,
+			custom_fill,
+			custom_border,
+			hot_fill,
+			hot_border,
+		)
+	}
+	sys := layout.systems[sys_idx]
+	for rm, rm_idx in s.rehearsal_marks {
+		if rm.measure < sys.start_measure || rm.measure >= min(sys.end_measure, layout.total_measures) {
+			continue
+		}
+		if tg := compute_rehearsal_mark_geometry(s, layout, text_atlas, sys_idx, rm_idx);
+		   tg.visible {
+			active :=
+				(drag.active &&
+					drag.target.kind == .Rehearsal_Mark &&
+					drag.target.text_idx == rm_idx) ||
+				(popup_target.kind == .Rehearsal_Mark && popup_target.text_idx == rm_idx) ||
+				(!drag.active && hovered.kind == .Rehearsal_Mark && hovered.text_idx == rm_idx)
+			draw_text_layout_handle(
+				l,
+				tg,
+				space,
+				border_thick,
+				active,
+				has_vec2_offset(active_rehearsal_offset_at(s, rm_idx)),
+				idle_fill,
+				idle_border,
+				custom_fill,
+				custom_border,
+				hot_fill,
+				hot_border,
+			)
+		}
+	}
+}

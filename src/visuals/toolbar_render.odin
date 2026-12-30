@@ -23,6 +23,7 @@ draw_toolbar :: proc(
 	phrase_picker_open: bool = false,
 	tempo_popup_open: bool = false,
 	export_picker_open: bool = false,
+	rehearsal_picker_open: bool = false,
 ) {
 	atlas := &fonts.music
 	text_atlas := &fonts.text
@@ -549,6 +550,7 @@ draw_toolbar :: proc(
 		dynamics_picker_open,
 		artic_picker_open,
 		phrase_picker_open,
+		rehearsal_picker_open,
 	)
 }
 

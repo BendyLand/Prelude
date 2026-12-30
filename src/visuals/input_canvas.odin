@@ -63,6 +63,40 @@ handle_canvas_mouse_down :: proc(
 	}
 	world := layer.screen_to_world(cam^, win_w, win_h, {mx, my})
 	if tool.mode == .Select {
+		if rm_idx, _, rm_box, rm_hit := score.hit_test_rehearsal_mark_at_world(
+			s,
+			&layout,
+			fonts,
+			world,
+		); rm_hit {
+			rm_m := s.rehearsal_marks[rm_idx].measure
+			staves := max(1, score.total_staff_count(s))
+			sel^ = score.Selection {
+				active        = true,
+				start_staff   = 0,
+				end_staff     = staves - 1,
+				start_measure = rm_m,
+				end_measure   = rm_m,
+			}
+			if e.clicks >= 2 {
+				drag.left_down = false
+				drag.marquee = false
+				skip_history^ = true
+				if open_rehearsal_picker_menu(
+					drag,
+					s,
+					sel,
+					tool,
+					{rm_box.x + rm_box.w * 0.5, rm_box.y + rm_box.h},
+					false,
+				) {
+					res.redraw = true
+					return res
+				}
+			}
+			res.redraw = true
+			return res
+		}
 		if e.clicks >= 2 {
 			et, _ := score.resolve_text_edit_target(s, &layout, fonts, world, false, false)
 			if et.kind != .None {
@@ -166,6 +200,14 @@ handle_canvas_mouse_down :: proc(
 	}
 	else if tool.mode == .Erase {
 		drag.erasing = true
+		if rm_idx, _, _, rm_hit := score.hit_test_rehearsal_mark_at_world(s, &layout, fonts, world);
+		   rm_hit {
+			if score.remove_rehearsal_mark_at_measure(s, s.rehearsal_marks[rm_idx].measure) {
+				res.score_dirty = true
+			}
+			res.redraw = true
+			return res
+		}
 		etarget := score.resolve_erase_target(s, &layout, &fonts.music, world)
 		if score.apply_erase_target(s, etarget) {
 			res.score_dirty = true
@@ -211,6 +253,24 @@ handle_canvas_mouse_down :: proc(
 			res.redraw = true
 		}
 	}
+	else if tool.mode == .Rehearsal {
+		if tool.rehearsal_kind == .None {
+			tool.rehearsal_kind = .Measure_Number
+		}
+		rtarget := score.resolve_rehearsal_target(s, &layout, fonts, world)
+		if rtarget.valid {
+			custom_str := score.editor_tool_rehearsal_custom_str(tool)
+			if score.toggle_rehearsal_mark(
+				s,
+				rtarget.measure_idx,
+				tool.rehearsal_kind,
+				custom_str,
+			) {
+				res.score_dirty = true
+			}
+			res.redraw = true
+		}
+	}
 	else if tool.mode == .Layout {
 		if e.clicks >= 2 {
 			box_target := score.hit_test_layout_box(s, &layout, &fonts.music, world, &fonts.text)
@@ -242,6 +302,35 @@ handle_canvas_mouse_down :: proc(
 				res.score_dirty = true
 			}
 			res.redraw = true
+			return res
+		}
+		if rm_idx, _, rm_box, rm_hit := score.hit_test_rehearsal_mark_at_world(
+			s,
+			&layout,
+			fonts,
+			world,
+		); rm_hit {
+			rm_m := s.rehearsal_marks[rm_idx].measure
+			staves := max(1, score.total_staff_count(s))
+			set_editor_mode(s, tool, sel, drag, .Select)
+			sel^ = score.Selection {
+				active        = true,
+				start_staff   = 0,
+				end_staff     = staves - 1,
+				start_measure = rm_m,
+				end_measure   = rm_m,
+			}
+			skip_history^ = true
+			if open_rehearsal_picker_menu(
+				drag,
+				s,
+				sel,
+				tool,
+				{rm_box.x + rm_box.w * 0.5, rm_box.y + rm_box.h},
+				false,
+			) {
+				res.redraw = true
+			}
 			return res
 		}
 		et, lt := score.resolve_text_edit_target(s, &layout, fonts, world, true, true)
@@ -512,6 +601,7 @@ handle_editor_mouse_move :: proc(
 		   tool.mode == .Dynamics ||
 		   tool.mode == .Articulation ||
 		   tool.mode == .Phrase ||
+		   tool.mode == .Rehearsal ||
 		   (win.ctrl_held() &&
 				   (f32(e.y) <= layer.TOOLBAR_H + 8.0 ||
 						   f32(e.y - e.dy) <= layer.TOOLBAR_H + 8.0)) ||

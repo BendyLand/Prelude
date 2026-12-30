@@ -449,6 +449,8 @@ draw_score :: proc(l: ^layer.Layer, s: ^Score, layout: ^Score_Layout, fonts: ^la
 	spans: [MAX_VOICE_ENTRIES]Entry_Span
 	for sys_idx in 0 ..< layout.system_count {
 		sys := layout.systems[sys_idx]
+		draw_system_measure_number(l, s, layout, fonts, sys_idx, muted_ink, false)
+		draw_system_rehearsal_marks(l, s, layout, fonts, sys_idx, ink)
 		draw_system_tempo_marks(l, s, layout, fonts, sys_idx, ink)
 		sys_right_x := sys.x + sys.staff_w
 		open_style, has_open := system_opening_barline(s, sys.start_measure)

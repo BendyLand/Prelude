@@ -123,6 +123,7 @@ Holds score-wide display preferences, barline styles, and full-score system/meas
 | Key | TOML Type | Default | Save Condition | Description |
 | :--- | :--- | :--- | :--- | :--- |
 | `view` | String | `"page_vertical"` | Written if `!= "page_vertical"` | Canvas pagination mode (see **View Modes** below). |
+| `measure_numbers` | String / Bool | `"print"` | Written if `!= "print"` | Visibility of small automatic measure numbers at system & page breaks: `"print"` (rendered on score and final PDF), `"hide_pdf"` (shown in editor overlay, omitted from final PDF), or `"off"` (hidden everywhere). |
 | `concert_pitch` | Boolean | `false` | Written if `true` | When `true`, transposing parts are displayed in concert pitch. When `false`, transposing parts are displayed in their transposed written pitch and key. |
 | `start_barline` | String | `"single_thin"` | Written if `!= "single_thin"` | Barline style drawn at the opening left edge of measure `0` (note: `"single_thin"` and `"invisible"` draw no extra opening barline). |
 | `barlines` | String | `""` (all `single_thin`) | Written if any measure `!= "single_thin"` | Whitespace-separated `<measure_idx>:<style>` tokens overriding the right-hand barline of 0-based measures (`0 <= idx < 512`). |
@@ -136,6 +137,8 @@ Holds score-wide display preferences, barline styles, and full-score system/meas
 | `subtitle_style` | String | `"mono,11.5,center"` | Written if non-default | Typography spec for the page-1 subtitle. |
 | `composer_style` | String | `"mono,10.5,right"` | Written if non-default | Typography spec for the page-1 composer credit. |
 | `tempo_offsets` | String | `""` (all `0,0`) | Written if any measure non-zero | Whitespace-separated `<measure_idx>:<dx>,<dy>` 2D offsets in staff spaces for full-score tempo markings. |
+| `measure_num_offsets` | String | `""` (all `0,0`) | Written if any system non-zero | Whitespace-separated `<system_idx>:<dx>,<dy>` 2D offsets in staff spaces for full-score system/page-break measure numbers. |
+| `rehearsals` | String | `""` | Written if score has $\ge 1$ rehearsal mark | Whitespace-separated `<measure_idx>:<spec>[(<dx>,<dy>)]` tokens for bold square-enclosed measure numbers (`num`), auto-sequenced rehearsal letters (`letter` $\to$ `A`, `B`, `C`, ...), or custom boxed labels (`=<label>`), with optional 2D offset in staff spaces. |
 | `staff_gaps` | String | `""` (all `0`) | Written if any staff `>= 1` non-zero | Whitespace-separated `<flat_staff_idx>:<delta>` global vertical gap deltas in staff spaces added to the default `5.5` staff-space gap above `<flat_staff_idx>` (`1 <= idx < 64`) across all systems. |
 | `sys_staff_gaps` | String | `""` (all `0`) | Written if any `(system, staff >= 1)` non-zero | Whitespace-separated `<system_idx>.<flat_staff_idx>:<delta>` per-system vertical gap deltas in staff spaces added on top of `staff_gaps` for `<flat_staff_idx>` on `<system_idx>`. |
 | `sys_y_offsets` | String | `""` (all `0`) | Written if any system non-zero | Whitespace-separated `<system_idx>:<dy>` vertical position offsets in staff spaces (`+` shifts downward) for full-score systems (`0 <= idx < 128`). |
@@ -223,6 +226,8 @@ Each `[[parts]]` entry defines one instrument or vocal part, ordered from top to
 | `label_offsets` | String | `""` (all `0,0`) | Written if any system non-zero | Whitespace-separated `<system_idx>:<dx>,<dy>` 2D offsets in staff spaces for full-score left-margin part labels. |
 | `label_style` | String | `"mono,8.5,right"` | Written if non-default | Typography spec for full-score left-margin part labels. |
 | `tempo_offsets` | String | `""` (all `0,0`) | Written if any measure non-zero | Whitespace-separated `<measure_idx>:<dx>,<dy>` 2D offsets in staff spaces for isolated-part tempo markings. |
+| `measure_num_offsets` | String | `""` (all `0,0`) | Written if any system non-zero | Whitespace-separated `<system_idx>:<dx>,<dy>` 2D offsets in staff spaces for isolated-part system/page-break measure numbers. |
+| `rehearsal_offsets` | String | `""` (all `0,0`) | Written if any measure non-zero | Whitespace-separated `<measure_idx>:<dx>,<dy>` 2D offsets in staff spaces for isolated-part boxed rehearsal marks. |
 | `staff_gaps` | String | `""` (all `0`) | Written if any staff `>= 1` non-zero | Whitespace-separated `<staff_idx>:<delta>` global vertical gap deltas in staff spaces between multi-staff staves across all systems in isolated-part view. |
 | `sys_staff_gaps` | String | `""` (all `0`) | Written if any `(system, staff >= 1)` non-zero | Whitespace-separated `<system_idx>.<staff_idx>:<delta>` per-system vertical gap deltas in staff spaces added on top of `staff_gaps` in isolated-part view. |
 | `sys_y_offsets` | String | `""` (all `0`) | Written if any system non-zero | Whitespace-separated `<system_idx>:<dy>` vertical position offsets in staff spaces (`+` shifts downward) for isolated-part systems. |

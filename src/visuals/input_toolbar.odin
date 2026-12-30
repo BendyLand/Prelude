@@ -154,6 +154,11 @@ handle_toolbar_click :: proc(
 		if open_barline_picker_menu(drag, s, &fonts.music, cam^, sel, tool, true, win_w, win_h) {
 			res.redraw = true
 		}
+	case .Open_Rehearsal_Picker:
+		skip_history^ = true
+		if open_rehearsal_picker_menu(drag, s, sel, tool) {
+			res.redraw = true
+		}
 	case .Open_Parts_Picker:
 		if open_parts_picker_menu(drag, s) {
 			res.redraw = true

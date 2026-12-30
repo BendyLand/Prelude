@@ -94,6 +94,16 @@ get_text_layout_offset :: proc(s: ^Score, target: Layout_Target) -> ([2]f32, boo
 			}
 		}
 		return {}, false
+	case .Measure_Number:
+		if !system_has_visible_measure_number(s, target.sys_idx, target.measure_idx) {
+			return {}, false
+		}
+		return active_measure_num_offset_at(s, target.sys_idx), true
+	case .Rehearsal_Mark:
+		if _, ok := lookup_rehearsal_mark(s, target.text_idx); !ok {
+			return {}, false
+		}
+		return active_rehearsal_offset_at(s, target.text_idx), true
 	}
 	return {}, false
 }
@@ -165,6 +175,26 @@ lookup_text_layout_offset_mut :: proc(s: ^Score, target: Layout_Target) -> (^[2]
 			}
 		}
 		return nil, false
+	case .Measure_Number:
+		if !system_has_visible_measure_number(s, target.sys_idx, target.measure_idx) ||
+		   target.sys_idx < 0 ||
+		   target.sys_idx >= MAX_SYSTEMS {
+			return nil, false
+		}
+		offs := active_measure_num_offsets_ptr(s)
+		ensure_vec2_slice_len(offs, target.sys_idx + 1)
+		return &offs[target.sys_idx], true
+	case .Rehearsal_Mark:
+		rm_ptr, ok := lookup_rehearsal_mark(s, target.text_idx)
+		if !ok || rm_ptr.measure < 0 || rm_ptr.measure >= MAX_MEASURES {
+			return nil, false
+		}
+		if p_idx, is_iso := isolated_part_index(s); is_iso {
+			p_offs := &s.parts[p_idx].rehearsal_offsets
+			ensure_vec2_slice_len(p_offs, rm_ptr.measure + 1)
+			return &p_offs[rm_ptr.measure], true
+		}
+		return &rm_ptr.offset, true
 	}
 	return nil, false
 }

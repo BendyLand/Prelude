@@ -30,13 +30,18 @@ compute_popup_rects :: proc(
 	is_dyn := popup.mode == .Dynamic_Picker
 	is_artic := popup.mode == .Articulation_Picker
 	is_phrase := popup.mode == .Phrase_Picker
+	is_reh := popup.mode == .Rehearsal_Picker
 	is_parts := popup.mode == .Parts_Picker
 	is_export := popup.mode == .Export_Picker
 	is_text_ed := popup.mode == .Text_Editor
-	card_w := is_text_ed ? POPUP_CARD_W_TEXT : (is_parts ? POPUP_CARD_W_PARTS : POPUP_CARD_W)
+	card_w :=
+		is_text_ed ? POPUP_CARD_W_TEXT : (is_reh ? POPUP_CARD_W_REHEARSAL : (is_parts ? POPUP_CARD_W_PARTS : POPUP_CARD_W))
 	card_h: f32
 	if is_text_ed {
 		card_h = POPUP_CARD_H_TEXT
+	}
+	else if is_reh {
+		card_h = popup.has_sel_actions ? POPUP_CARD_H_REHEARSAL_SEL : POPUP_CARD_H_REHEARSAL
 	}
 	else if is_parts {
 		vis_rows := popup.part_count > 1 ? min(popup.part_count, PARTS_VISIBLE_ROWS) : 1
@@ -261,6 +266,37 @@ compute_popup_rects :: proc(
 		}
 		else {
 			rects.btn_reset = {cx + 10.0, cy + 94.0, POPUP_CARD_W - 20.0, 26.0}
+		}
+	}
+	else if is_reh {
+		pill_w := (card_w - 20.0 - 8.0) / 3.0
+		for i in 0 ..< 3 {
+			rects.reh_mnum_btns[i] = {
+				cx + 10.0 + f32(i) * (pill_w + 4.0),
+				cy + 46.0,
+				pill_w,
+				25.0,
+			}
+		}
+		kind_w := (card_w - 20.0 - 6.0) * 0.5
+		for i in 0 ..< 2 {
+			rects.reh_kind_btns[i] = {
+				cx + 10.0 + f32(i) * (kind_w + 6.0),
+				cy + 96.0,
+				kind_w,
+				46.0,
+			}
+		}
+		apply_w: f32 = 76.0
+		rects.input = {cx + 10.0, cy + 150.0, card_w - 20.0 - apply_w - 6.0, 26.0}
+		rects.reh_custom_apply_btn = {cx + card_w - 10.0 - apply_w, cy + 150.0, apply_w, 26.0}
+		if popup.has_sel_actions {
+			half_w := (card_w - 20.0 - 6.0) * 0.5
+			rects.btn_apply = {cx + 10.0, cy + 190.0, half_w, 26.0}
+			rects.btn_reset = {cx + 10.0 + half_w + 6.0, cy + 190.0, half_w, 26.0}
+		}
+		else {
+			rects.btn_reset = {cx + 10.0, cy + 190.0, card_w - 20.0, 26.0}
 		}
 	}
 	else if is_export {

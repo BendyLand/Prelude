@@ -32,14 +32,27 @@ clone_score :: proc(src: ^Score) -> Score {
 		barlines        = clone_slice_to_dynamic(src.barlines[:]),
 		measure_weights = clone_slice_to_dynamic(src.measure_weights[:]),
 		sys_widths      = clone_slice_to_dynamic(src.sys_widths[:]),
-		tempo_offsets   = clone_slice_to_dynamic(src.tempo_offsets[:]),
-		staff_gaps      = clone_slice_to_dynamic(src.staff_gaps[:]),
-		sys_staff_gaps  = clone_slice_to_dynamic(src.sys_staff_gaps[:]),
-		sys_y_offsets   = clone_slice_to_dynamic(src.sys_y_offsets[:]),
-		concert_pitch   = src.concert_pitch,
-		view_mode       = src.view_mode,
-		isolate_part    = src.isolate_part,
-		active_part     = src.active_part,
+		tempo_offsets       = clone_slice_to_dynamic(src.tempo_offsets[:]),
+		measure_num_offsets = clone_slice_to_dynamic(src.measure_num_offsets[:]),
+		staff_gaps          = clone_slice_to_dynamic(src.staff_gaps[:]),
+		sys_staff_gaps      = clone_slice_to_dynamic(src.sys_staff_gaps[:]),
+		sys_y_offsets       = clone_slice_to_dynamic(src.sys_y_offsets[:]),
+		measure_numbers     = src.measure_numbers,
+		concert_pitch       = src.concert_pitch,
+		view_mode           = src.view_mode,
+		isolate_part        = src.isolate_part,
+		active_part         = src.active_part,
+	}
+	if len(src.rehearsal_marks) > 0 {
+		dst.rehearsal_marks = make([dynamic]Rehearsal_Mark, len(src.rehearsal_marks))
+		for &srm, rm_i in src.rehearsal_marks {
+			dst.rehearsal_marks[rm_i] = Rehearsal_Mark {
+				kind    = srm.kind,
+				measure = srm.measure,
+				label   = len(srm.label) > 0 ? strings.clone(srm.label) : "",
+				offset  = srm.offset,
+			}
+		}
 	}
 	if len(src.page_texts) > 0 {
 		dst.page_texts = make([dynamic]Page_Text, len(src.page_texts))
@@ -66,10 +79,12 @@ clone_score :: proc(src: ^Score) -> Score {
 				sys_widths      = clone_slice_to_dynamic(sp.sys_widths[:]),
 				header_offset   = sp.header_offset,
 				header_style    = sp.header_style,
-				label_offsets   = clone_slice_to_dynamic(sp.label_offsets[:]),
-				label_style     = sp.label_style,
-				tempo_offsets   = clone_slice_to_dynamic(sp.tempo_offsets[:]),
-				staff_gaps      = clone_slice_to_dynamic(sp.staff_gaps[:]),
+				label_offsets       = clone_slice_to_dynamic(sp.label_offsets[:]),
+				label_style         = sp.label_style,
+				tempo_offsets       = clone_slice_to_dynamic(sp.tempo_offsets[:]),
+				measure_num_offsets = clone_slice_to_dynamic(sp.measure_num_offsets[:]),
+				rehearsal_offsets   = clone_slice_to_dynamic(sp.rehearsal_offsets[:]),
+				staff_gaps          = clone_slice_to_dynamic(sp.staff_gaps[:]),
 				sys_staff_gaps  = clone_slice_to_dynamic(sp.sys_staff_gaps[:]),
 				sys_y_offsets   = clone_slice_to_dynamic(sp.sys_y_offsets[:]),
 			}
