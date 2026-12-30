@@ -21,7 +21,7 @@ popup_handle_event :: proc(
 			text := e.text
 			return popup_rehearsal_text_input(popup, text[:e.len])
 		}
-		if popup.mode == .Transpose_Picker {
+		if popup.mode == .Transpose_Picker || popup.mode == .Signature_Picker {
 			return {handled = true}
 		}
 		if popup.style_only || win.ctrl_held() {
@@ -41,6 +41,9 @@ popup_handle_event :: proc(
 		}
 		if popup.mode == .Transpose_Picker {
 			return popup_transpose_key_down(popup, e)
+		}
+		if popup.mode == .Signature_Picker {
+			return popup_signature_key_down(popup, e)
 		}
 		if popup.style_only {
 			return popup_picker_key_down(popup, e)
@@ -66,6 +69,9 @@ popup_handle_event :: proc(
 			if popup.mode == .Transpose_Picker {
 				return popup_transpose_mouse_down(popup, e, &rects, mx, my)
 			}
+			if popup.mode == .Signature_Picker {
+				return popup_signature_mouse_down(popup, e, &rects, mx, my)
+			}
 			if popup.style_only {
 				return popup_picker_mouse_down(popup, &rects, mx, my)
 			}
@@ -87,6 +93,9 @@ popup_handle_event :: proc(
 		}
 		if popup.mode == .Transpose_Picker {
 			return popup_transpose_mouse_move(popup, e, &rects)
+		}
+		if popup.mode == .Signature_Picker {
+			return popup_signature_mouse_move(popup, e, &rects)
 		}
 		if popup.style_only {
 			return popup_picker_mouse_move(popup, e, &rects)

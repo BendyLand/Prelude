@@ -98,6 +98,28 @@ handle_canvas_mouse_down :: proc(
 			return res
 		}
 		if e.clicks >= 2 {
+			if sig_m, _, sig_anc, sig_hit := score.hit_test_signature_at_world(
+				s,
+				&layout,
+				&fonts.music,
+				world,
+			); sig_hit {
+				staves := max(1, score.total_staff_count(s))
+				sel^ = score.Selection {
+					active        = true,
+					start_staff   = 0,
+					end_staff     = staves - 1,
+					start_measure = sig_m,
+					end_measure   = sig_m,
+				}
+				drag.left_down = false
+				drag.marquee = false
+				skip_history^ = true
+				if open_signature_picker_menu(drag, s, sel, tool, sig_anc, false) {
+					res.redraw = true
+					return res
+				}
+			}
 			et, _ := score.resolve_text_edit_target(s, &layout, fonts, world, false, false)
 			if et.kind != .None {
 				drag.left_down = false

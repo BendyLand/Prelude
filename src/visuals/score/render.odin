@@ -544,7 +544,33 @@ draw_score :: proc(l: ^layer.Layer, s: ^Score, layout: ^Score_Layout, fonts: ^la
 						init_meta.key_sig,
 						disp_transposed,
 					)
-					if init_key != 0 {
+					prev_sys_ts := init_meta.time_sig
+					prev_sys_key := init_key
+					if sys.start_measure > 0 {
+						p_ts, p_ck := staff_measure_end_signatures(&staff.measures[sys.start_measure - 1])
+						prev_sys_ts = p_ts
+						_, _, prev_sys_key = theory.effective_transposition(
+							part.transpose,
+							p_ck,
+							disp_transposed,
+						)
+					}
+					if sys.start_measure > 0 && init_key == 0 && prev_sys_key != 0 && staff.clef != .Percussion {
+						cursor_x = layer.draw_key_sig_change(
+							l,
+							atlas,
+							staff.clef,
+							prev_sys_key,
+							0,
+							cursor_x,
+							top_center_y,
+							space,
+							em_size,
+							ink,
+						)
+						cursor_x += space * 0.6
+					}
+					else if init_key != 0 {
 						cursor_x = layer.draw_key_sig(
 							l,
 							atlas,
@@ -558,12 +584,7 @@ draw_score :: proc(l: ^layer.Layer, s: ^Score, layout: ^Score_Layout, fonts: ^la
 						)
 						cursor_x += space * 0.6
 					}
-					show_time :=
-						sys.start_measure == 0 ||
-						(sys.start_measure > 0 &&
-								init_meta.time_sig !=
-									staff.measures[sys.start_measure - 1].meta.time_sig)
-					if show_time {
+					if sys.start_measure == 0 || init_meta.time_sig != prev_sys_ts {
 						layer.draw_time_sig(
 							l,
 							atlas,
@@ -592,21 +613,22 @@ draw_score :: proc(l: ^layer.Layer, s: ^Score, layout: ^Score_Layout, fonts: ^la
 						space,
 					)
 					if m_idx > sys.start_measure {
-						prev_meta := staff.measures[m_idx - 1].meta
+						prev_ts, prev_ck := staff_measure_end_signatures(&staff.measures[m_idx - 1])
 						_, _, prev_key := theory.effective_transposition(
 							part.transpose,
-							prev_meta.key_sig,
+							prev_ck,
 							disp_transposed,
 						)
 						key_changed := staff.clef != .Percussion && cur_key != prev_key
-						time_changed := sm.meta.time_sig != prev_meta.time_sig
+						time_changed := sm.meta.time_sig != prev_ts
 						if key_changed || time_changed {
 							sig_x := bar_x + left_inset + space * 0.6
-							if key_changed && cur_key != 0 {
-								sig_x = layer.draw_key_sig(
+							if key_changed {
+								next_x := layer.draw_key_sig_change(
 									l,
 									atlas,
 									staff.clef,
+									prev_key,
 									cur_key,
 									sig_x,
 									top_center_y,
@@ -614,7 +636,9 @@ draw_score :: proc(l: ^layer.Layer, s: ^Score, layout: ^Score_Layout, fonts: ^la
 									em_size,
 									ink,
 								)
-								sig_x += space * 0.5
+								if next_x > sig_x {
+									sig_x = next_x + space * 0.5
+								}
 							}
 							if time_changed {
 								layer.draw_time_sig(

@@ -29,21 +29,34 @@ write_meta_voice :: proc(b: ^strings.Builder, measures: []Staff_Measure) {
 			if cur.tempo_bpm > 0.0 {
 				fmt.sbprintf(b, " tempo:%g", theory.clamp_tempo_bpm(cur.tempo_bpm))
 			}
-			strings.write_string(b, " |")
-			continue
 		}
-		prev := measures[i - 1].meta
-		time_changed := cur.time_sig != prev.time_sig
-		key_changed := cur.key_sig != prev.key_sig
-		tempo_changed := abs(cur.tempo_bpm - prev.tempo_bpm) >= 0.05 && cur.tempo_bpm > 0.0
-		if time_changed {
-			fmt.sbprintf(b, " time:%d/%d", cur.time_sig.num, cur.time_sig.den)
+		else {
+			prev_ts, prev_key := staff_measure_end_signatures(&measures[i - 1])
+			prev_bpm := measures[i - 1].meta.tempo_bpm
+			time_changed := cur.time_sig != prev_ts
+			key_changed := cur.key_sig != prev_key
+			tempo_changed := abs(cur.tempo_bpm - prev_bpm) >= 0.05 && cur.tempo_bpm > 0.0
+			if time_changed {
+				fmt.sbprintf(b, " time:%d/%d", cur.time_sig.num, cur.time_sig.den)
+			}
+			if key_changed {
+				fmt.sbprintf(b, " key:%d", cur.key_sig)
+			}
+			if tempo_changed {
+				fmt.sbprintf(b, " tempo:%g", theory.clamp_tempo_bpm(cur.tempo_bpm))
+			}
 		}
-		if key_changed {
-			fmt.sbprintf(b, " key:%d", cur.key_sig)
-		}
-		if tempo_changed {
-			fmt.sbprintf(b, " tempo:%g", theory.clamp_tempo_bpm(cur.tempo_bpm))
+		for sc in m.sig_changes {
+			if sc.anchor.beat.num <= 0 || sc.anchor.beat.den <= 0 {
+				continue
+			}
+			nb := theory.rational_reduce(sc.anchor.beat)
+			if .Time in sc.fields && sc.time_sig.num > 0 && sc.time_sig.den > 0 {
+				fmt.sbprintf(b, " @%d/%d:time:%d/%d", nb.num, nb.den, sc.time_sig.num, sc.time_sig.den)
+			}
+			if .Key in sc.fields {
+				fmt.sbprintf(b, " @%d/%d:key:%d", nb.num, nb.den, sc.key_sig)
+			}
 		}
 		strings.write_string(b, " |")
 	}
@@ -92,7 +105,49 @@ parse_meta_voice :: proc(text: string, staff: ^Staff, default_bpm: f32 = 0.0) {
 						}
 					}
 
+					bar_ts_num := cur_ts_num
+					bar_ts_den := cur_ts_den
+					bar_key := cur_key
+					mid_changes: [16]theory.Signature_Change
+					mid_cnt := 0
 					for tok in tokens {
+						if len(tok) > 2 && tok[0] == '@' {
+							rest_tok := tok[1:]
+							c0 := strings.index_byte(rest_tok, ':')
+							if c0 > 0 && c0 + 1 < len(rest_tok) {
+								b_rat, b_ok := theory.parse_rational(rest_tok[:c0])
+								kv := rest_tok[c0 + 1:]
+								c1 := strings.index_byte(kv, ':')
+								if b_ok && b_rat.num > 0 && b_rat.den > 0 && c1 > 0 && mid_cnt < len(mid_changes) {
+									mk := kv[:c1]
+									mv := kv[c1 + 1:]
+									if mk == "time" {
+										if ts, ok := theory.parse_rational(mv); ok && ts.num > 0 && ts.den > 0 {
+											mid_changes[mid_cnt] = {
+												anchor   = {measure = cur_bar, beat = theory.rational_reduce(b_rat)},
+												fields   = {.Time},
+												time_sig = ts,
+											}
+											mid_cnt += 1
+											cur_ts_num, cur_ts_den = ts.num, ts.den
+										}
+									}
+									else if mk == "key" {
+										if fifths, ok := strconv.parse_int(mv); ok {
+											kf := i8(clamp(fifths, -7, 7))
+											mid_changes[mid_cnt] = {
+												anchor  = {measure = cur_bar, beat = theory.rational_reduce(b_rat)},
+												fields  = {.Key},
+												key_sig = kf,
+											}
+											mid_cnt += 1
+											cur_key = kf
+										}
+									}
+								}
+							}
+							continue
+						}
 						colon := strings.index_byte(tok, ':')
 						if colon < 0 {
 							continue
@@ -101,13 +156,15 @@ parse_meta_voice :: proc(text: string, staff: ^Staff, default_bpm: f32 = 0.0) {
 						v := tok[colon + 1:]
 						switch k {
 						case "time":
-							if ts, ok := theory.parse_rational(v); ok {
-								cur_ts_num = ts.num
-								cur_ts_den = ts.den
+							if ts, ok := theory.parse_rational(v); ok && ts.num > 0 && ts.den > 0 {
+								bar_ts_num, bar_ts_den = ts.num, ts.den
+								cur_ts_num, cur_ts_den = ts.num, ts.den
 							}
 						case "key":
 							if fifths, ok := strconv.parse_int(v); ok {
-								cur_key = i8(fifths)
+								kf := i8(clamp(fifths, -7, 7))
+								bar_key = kf
+								cur_key = kf
 							}
 						case "tempo", "bpm":
 							if bpm_val, ok := strconv.parse_f32(v); ok && bpm_val > 0.0 {
@@ -115,6 +172,13 @@ parse_meta_voice :: proc(text: string, staff: ^Staff, default_bpm: f32 = 0.0) {
 							}
 						}
 					}
+					ensure_staff_measure(staff, cur_bar, bar_ts_num, bar_ts_den, bar_key, cur_bpm)
+					clear(&staff.measures[cur_bar].sig_changes)
+					for mi in 0 ..< mid_cnt {
+						insert_or_update_measure_sig_change(&staff.measures[cur_bar], mid_changes[mi])
+					}
+					cur_bar += 1
+					continue
 				}
 				ensure_staff_measure(staff, cur_bar, cur_ts_num, cur_ts_den, cur_key, cur_bpm)
 				cur_bar += 1

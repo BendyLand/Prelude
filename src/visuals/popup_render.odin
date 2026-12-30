@@ -40,6 +40,11 @@ draw_layout_popup :: proc(
 		return
 	}
 
+	if popup.mode == .Signature_Picker {
+		draw_signature_picker(l, fonts, popup, &rects)
+		return
+	}
+
 	if popup.mode == .Text_Editor {
 		draw_popup_input_box(
 			l,

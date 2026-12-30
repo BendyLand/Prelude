@@ -42,7 +42,7 @@ BTN_VIEW_PAGE_H_X :: BTN_VIEW_PAGE_V_X + BTN_STEP_X
 BTN_VIEW_SCROLL_X :: BTN_VIEW_PAGE_H_X + BTN_STEP_X
 BTN_EXPORT_X :: BTN_VIEW_SCROLL_X + BTN_SIZE + BTN_GROUP_GAP
 
-// Row 2 (19 controls): Note Durations, Rest, Augmentation Dot, Tie, Grace Note, Accidentals, Articulations, Slurs, Dynamics, Barline & Pitch
+// Row 2 (20 controls): Note Durations, Rest, Augmentation Dot, Tie, Grace Note, Accidentals, Articulations, Slurs, Dynamics, Barline, Rehearsal, Time/Key & Pitch
 BTN_NOTES_X0 :: f32(8.0)
 BTN_REST_X :: BTN_NOTES_X0 + 6.0 * BTN_STEP_X
 BTN_DOT_X :: BTN_REST_X + BTN_STEP_X
@@ -54,7 +54,8 @@ BTN_PHRASE_X :: BTN_ARTIC_X + BTN_STEP_X
 BTN_DYNAMICS_X :: BTN_PHRASE_X + BTN_STEP_X
 BTN_BARLINE_X :: BTN_DYNAMICS_X + BTN_STEP_X
 BTN_REHEARSAL_X :: BTN_BARLINE_X + BTN_STEP_X
-BTN_TRANSPOSE_X :: BTN_REHEARSAL_X + BTN_SIZE + BTN_GROUP_GAP
+BTN_TIME_KEY_X :: BTN_REHEARSAL_X + BTN_STEP_X
+BTN_TRANSPOSE_X :: BTN_TIME_KEY_X + BTN_SIZE + BTN_GROUP_GAP
 BTN_RANGE_TRANSPOSE_X :: BTN_TRANSPOSE_X + BTN_STEP_X
 
 Toolbar_Action :: enum {
@@ -85,6 +86,7 @@ Toolbar_Action :: enum {
 	Toggle_System_Lock,
 	Open_Barline_Picker,
 	Open_Rehearsal_Picker,
+	Open_Signature_Picker,
 	Open_Parts_Picker,
 	Set_View_Mode,
 	Toggle_Concert_Pitch,
@@ -134,6 +136,7 @@ Popup_Mode :: enum {
 	Articulation_Picker,
 	Phrase_Picker,
 	Rehearsal_Picker,
+	Signature_Picker,
 	Transpose_Picker,
 	Parts_Picker,
 	Export_Picker,
@@ -156,6 +159,8 @@ Popup_Action :: enum {
 	Select_Rehearsal_Mark,
 	Arm_Rehearsal_Tool,
 	Clear_Rehearsal_Marks,
+	Apply_Signature,
+	Reset_Signature,
 	Apply_Transpose,
 	Apply_Tempo,
 	Reset_Tempo,
@@ -195,6 +200,9 @@ Popup_Event_Result :: struct {
 	transpose_interval:      theory.Transpose_Interval,
 	transpose_diatonic_step: int,
 	transpose_octaves:       int,
+	sig_time:                theory.Rational,
+	sig_key:                 i8,
+	sig_is_minor:            bool,
 	selected_part_view:      int,
 	add_part_preset:       theory.Instrument_Preset,
 	remove_part_idx:       int,
@@ -246,6 +254,14 @@ Layout_Popup :: struct {
 	transpose_sample_pitch:  theory.Pitch,
 	transpose_sample_key:    i8,
 	transpose_has_sample:    bool,
+	sig_time:                theory.Rational,
+	sig_key:                 i8,
+	sig_prev_key:            i8,
+	sig_is_minor:            bool,
+	sig_clef:                theory.Clef,
+	sig_part_tr:             theory.Transposition,
+	sig_disp_transposed:     bool,
+	sig_target_measure:      int,
 	hovered_style:           int,
 	input:              layer.Text_Buf,
 	caret:              int,
@@ -332,6 +348,7 @@ Drag_State :: struct {
 	last_transpose_interval:      theory.Transpose_Interval,
 	last_transpose_diatonic_step: int,
 	last_transpose_octaves:       int,
+	last_sig_is_minor:            bool,
 	clipboard:                    score.Score_Clipboard,
 	scroll_drag:                  Scrollbar_Axis,
 	scroll_grab_off:    f32,
@@ -342,6 +359,7 @@ POPUP_CARD_W_PARTS :: f32(276.0)
 POPUP_CARD_W_TEXT :: f32(324.0)
 POPUP_CARD_W_REHEARSAL :: f32(316.0)
 POPUP_CARD_W_TRANSPOSE :: f32(316.0)
+POPUP_CARD_W_SIG :: f32(332.0)
 POPUP_SUB_W_ADD_PART :: f32(220.0)
 POPUP_CARD_H_BASE :: f32(122.0)
 POPUP_CARD_H_XY :: f32(172.0)
@@ -354,6 +372,7 @@ POPUP_CARD_H_PHRASE_PICKER :: f32(130.0)
 POPUP_CARD_H_REHEARSAL :: f32(228.0)
 POPUP_CARD_H_REHEARSAL_SEL :: f32(228.0)
 POPUP_CARD_H_TRANSPOSE :: f32(236.0)
+POPUP_CARD_H_SIG :: f32(256.0)
 POPUP_CARD_H_EXPORT_PICKER :: f32(174.0)
 POPUP_CARD_H_STYLES :: f32(208.0)
 POPUP_INPUT_EM :: f32(13.0)
@@ -433,6 +452,18 @@ Popup_Rects :: struct {
 	tr_mode_btns:         [2]layer.Rect,
 	tr_interval_btns:     [len(theory.Transpose_Interval)]layer.Rect,
 	tr_oct_btns:          [3]layer.Rect,
+	sig_ts_presets:       [len(theory.TIME_SIG_PRESETS)]layer.Rect,
+	sig_num_dec:          layer.Rect,
+	sig_num_box:          layer.Rect,
+	sig_num_inc:          layer.Rect,
+	sig_den_dec:          layer.Rect,
+	sig_den_box:          layer.Rect,
+	sig_den_inc:          layer.Rect,
+	sig_key_modes:        [2]layer.Rect,
+	sig_key_flat:         layer.Rect,
+	sig_key_box:          layer.Rect,
+	sig_key_sharp:        layer.Rect,
+	sig_preview_box:      layer.Rect,
 	export_btns:          [len(Export_Format)]layer.Rect,
 	part_full_btn:     layer.Rect,
 	part_row_btns:     [PARTS_VISIBLE_ROWS]layer.Rect,

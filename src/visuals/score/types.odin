@@ -735,8 +735,9 @@ Open_Slur :: struct {
 }
 
 Staff_Measure :: struct {
-	meta:   theory.Measure_Meta,
-	voices: [dynamic]theory.Voice,
+	meta:        theory.Measure_Meta,
+	sig_changes: [dynamic]theory.Signature_Change,
+	voices:      [dynamic]theory.Voice,
 }
 
 Staff_Text :: struct {

@@ -5,20 +5,18 @@ import "../theory"
 
 @(private = "file")
 mid_measure_sig_width :: proc(
-	space, ts_w: f32,
-	key_changed: bool,
-	cur_fifths: int,
-	time_changed: bool,
+	space, key_w, ts_w: f32,
+	key_changed, time_changed: bool,
 ) -> f32 {
 	if !key_changed && !time_changed {
 		return 0.0
 	}
 	w := space * 0.6
-	if key_changed && cur_fifths != 0 {
-		w += layer.key_sig_width(cur_fifths, space) + space * 0.5
+	if key_changed && key_w > 0.0 {
+		w += key_w + (time_changed ? space * 0.5 : space * 0.7)
 	}
 	if time_changed {
-		w += ts_w + space * 0.6
+		w += ts_w + space * 0.7
 	}
 	return w
 }
@@ -190,15 +188,16 @@ staff_measure_notes_bounds :: proc(
 	notes_x0 = bar_x + left_inset
 	if m_idx > sys_start_m && m_idx < len(staff.measures) {
 		sm := &staff.measures[m_idx]
-		prev_meta := staff.measures[m_idx - 1].meta
+		prev_ts, prev_concert_key := staff_measure_end_signatures(&staff.measures[m_idx - 1])
 		tr := theory.Transposition {
 			diatonic  = tr_diatonic,
 			chromatic = tr_chromatic,
 		}
 		_, _, cur_key := theory.effective_transposition(tr, sm.meta.key_sig, display_transposed)
-		_, _, prev_key := theory.effective_transposition(tr, prev_meta.key_sig, display_transposed)
+		_, _, prev_key := theory.effective_transposition(tr, prev_concert_key, display_transposed)
 		key_changed := staff.clef != .Percussion && cur_key != prev_key
-		time_changed := sm.meta.time_sig != prev_meta.time_sig
+		time_changed := sm.meta.time_sig != prev_ts
+		key_w: f32 = key_changed ? layer.key_sig_change_width(prev_key, cur_key, space) : 0.0
 		ts_w: f32 = 0.0
 		if time_changed {
 			em_size := space * 4.0
@@ -210,7 +209,7 @@ staff_measure_notes_bounds :: proc(
 		}
 		notes_x0 =
 			(bar_x + left_inset) +
-			mid_measure_sig_width(space, ts_w, key_changed, int(cur_key), time_changed)
+			mid_measure_sig_width(space, key_w, ts_w, key_changed, time_changed)
 	}
 	usable_w = max(space * 2.0, (bar_x + bar_w - right_inset) - notes_x0)
 	return notes_x0, usable_w

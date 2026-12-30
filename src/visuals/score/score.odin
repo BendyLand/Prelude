@@ -17,6 +17,8 @@ clear_measure :: proc(sm: ^Staff_Measure) {
 
 destroy_measure :: proc(sm: ^Staff_Measure) {
 	clear_measure(sm)
+	delete(sm.sig_changes)
+	sm.sig_changes = nil
 	delete(sm.voices)
 	sm.voices = nil
 }
@@ -313,6 +315,11 @@ insert_measure :: proc(s: ^Score, at_idx: int) -> bool {
 			if len(staff.measures) > 0 {
 				ref_idx := idx > 0 ? min(idx - 1, len(staff.measures) - 1) : 0
 				meta = staff.measures[ref_idx].meta
+				if idx > 0 {
+					end_ts, end_key := staff_measure_end_signatures(&staff.measures[ref_idx])
+					meta.time_sig = end_ts
+					meta.key_sig = end_key
+				}
 			}
 			new_sm := Staff_Measure {
 				meta = meta,

@@ -167,6 +167,26 @@ handle_editor_event_core :: proc(
 								return {redraw = true}
 							}
 						}
+						if sig_m, _, sig_anc, sig_hit := score.hit_test_signature_at_world(
+							s,
+							&layout,
+							&fonts.music,
+							world,
+						); sig_hit {
+							staves := max(1, score.total_staff_count(s))
+							set_editor_mode(s, tool, sel, drag, .Select)
+							sel^ = score.Selection {
+								active        = true,
+								start_staff   = 0,
+								end_staff     = staves - 1,
+								start_measure = sig_m,
+								end_measure   = sig_m,
+							}
+							skip_history^ = true
+							if open_signature_picker_menu(drag, s, sel, tool, sig_anc, false) {
+								return {redraw = true}
+							}
+						}
 					}
 					et, _ := score.resolve_text_edit_target(
 						s,

@@ -17,6 +17,7 @@ draw_toolbar_row2 :: proc(
 	phrase_picker_open: bool,
 	rehearsal_picker_open: bool = false,
 	transpose_picker_open: bool = false,
+	sig_picker_open: bool = false,
 ) {
 	atlas := &fonts.music
 	text_atlas := &fonts.text
@@ -391,9 +392,36 @@ draw_toolbar_row2 :: proc(
 	layer.draw_rect(l, rtri_x - 1.5, rtri_y, 5.0, 1.2, reh_col)
 	layer.draw_rect(l, rtri_x - 0.5, rtri_y + 1.2, 3.0, 1.2, reh_col)
 	layer.draw_rect(l, rtri_x + 0.5, rtri_y + 2.4, 1.0, 1.2, reh_col)
+
+	// Time & Key Signature Picker button
+	sig_m := sel.active ? clamp(sel.start_measure, 0, max(0, score.measure_count(s) - 1)) : 0
+	sig_meta := score.measure_meta_at(s, sig_m)
+	sig_has_change := sel.active && score.measure_has_signature_change(s, sig_m)
+	sig_bg := sig_picker_open ? bg_active : (sig_has_change ? bg_armed : bg_idle)
+	sig_col := (sig_picker_open || sig_has_change) ? fg_active : fg_idle
+	layer.draw_rect(l, BTN_TIME_KEY_X, BTN_ROW2_Y, BTN_SIZE, BTN_SIZE, sig_bg)
+
+	eff_ts := (sig_meta.time_sig.num > 0 && sig_meta.time_sig.den > 0) ? sig_meta.time_sig : theory.Rational{4, 4}
+	layer.draw_time_num(l, atlas, eff_ts.num, BTN_TIME_KEY_X + 8.5, BTN_ROW2_Y + 9.2, 17.5, sig_col)
+	layer.draw_time_num(l, atlas, eff_ts.den, BTN_TIME_KEY_X + 8.5, BTN_ROW2_Y + 18.8, 17.5, sig_col)
+	key_acc_cp := sig_meta.key_sig < 0 ? theory.SMUFL_ACCIDENTAL_FLAT : theory.SMUFL_ACCIDENTAL_SHARP
+	layer.draw_glyph_centered(
+		l,
+		atlas,
+		key_acc_cp,
+		BTN_TIME_KEY_X + 19.2,
+		BTN_ROW2_Y + 11.8,
+		15.5,
+		sig_col,
+	)
+	ktri_x := BTN_TIME_KEY_X + BTN_SIZE - 6.0
+	ktri_y := BTN_ROW2_Y + BTN_SIZE - 5.5
+	layer.draw_rect(l, ktri_x - 1.5, ktri_y, 5.0, 1.2, sig_col)
+	layer.draw_rect(l, ktri_x - 0.5, ktri_y + 1.2, 3.0, 1.2, sig_col)
+	layer.draw_rect(l, ktri_x + 0.5, ktri_y + 2.4, 1.0, 1.2, sig_col)
 	layer.draw_rect(
 		l,
-		BTN_REHEARSAL_X + BTN_SIZE + BTN_DIVIDER_DX,
+		BTN_TIME_KEY_X + BTN_SIZE + BTN_DIVIDER_DX,
 		BTN_ROW2_Y + 4.0,
 		1.0,
 		BTN_SIZE - 8.0,

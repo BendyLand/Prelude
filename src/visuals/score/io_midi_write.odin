@@ -146,7 +146,10 @@ export_midi :: proc(s: ^Score, path: string) -> bool {
 		for m in 0 ..< total_bars {
 			bt := bar_start_ticks[m]
 			meta := measure_meta_at(s, m)
-			ts := theory.measure_capacity(meta)
+			ts := meta.time_sig
+			if ts.num <= 0 || ts.den <= 0 {
+				ts = {4, 4}
+			}
 			bpm := measure_effective_bpm(s, m)
 
 			if m == 0 || ts != prev_ts {

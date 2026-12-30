@@ -190,6 +190,55 @@ draw_key_sig :: proc(
 	return x
 }
 
+draw_key_sig_change :: proc(
+	l: ^Layer,
+	atlas: ^Glyph_Atlas,
+	clef: theory.Clef,
+	prev_fifths, cur_fifths: i8,
+	start_x, top_center_y, space, em_size: f32,
+	color: [4]f32,
+) -> f32 {
+	if clef == .Percussion {
+		return start_x
+	}
+	@(static, rodata)
+	sharp_steps := [theory.Clef][7]int {
+		.Treble     = {0, 3, -1, 2, 5, 1, 4},
+		.Treble_8vb = {0, 3, -1, 2, 5, 1, 4},
+		.Bass       = {2, 5, 1, 4, 7, 3, 6},
+		.Alto       = {1, 4, 0, 3, 6, 2, 5},
+		.Tenor      = {6, 2, 5, 1, 4, 0, 3},
+		.Percussion = {0, 3, -1, 2, 5, 1, 4},
+	}
+	@(static, rodata)
+	flat_steps := [theory.Clef][7]int {
+		.Treble     = {4, 1, 5, 2, 6, 3, 7},
+		.Treble_8vb = {4, 1, 5, 2, 6, 3, 7},
+		.Bass       = {6, 3, 7, 4, 8, 5, 9},
+		.Alto       = {5, 2, 6, 3, 7, 4, 8},
+		.Tenor      = {3, 0, 4, 1, 5, 2, 6},
+		.Percussion = {4, 1, 5, 2, 6, 3, 7},
+	}
+	x := start_x
+	cancel_sharps, cancel_start, cancel_cnt := key_sig_cancellation_span(prev_fifths, cur_fifths)
+	if cancel_cnt > 0 {
+		steps := cancel_sharps ? sharp_steps[clef] : flat_steps[clef]
+		for i in 0 ..< cancel_cnt {
+			st_idx := clamp(cancel_start + i, 0, 6)
+			y := top_center_y + f32(steps[st_idx]) * (space * 0.5)
+			draw_glyph(l, atlas, theory.SMUFL_ACCIDENTAL_NATURAL, x, y, em_size, color)
+			x += space * 1.05
+		}
+		if cur_fifths != 0 {
+			x += space * 0.25
+		}
+	}
+	if cur_fifths != 0 {
+		x = draw_key_sig(l, atlas, clef, cur_fifths, x, top_center_y, space, em_size, color)
+	}
+	return x
+}
+
 draw_rest :: proc(
 	l: ^Layer,
 	atlas: ^Glyph_Atlas,

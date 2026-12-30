@@ -25,6 +25,7 @@ draw_toolbar :: proc(
 	export_picker_open: bool = false,
 	rehearsal_picker_open: bool = false,
 	transpose_picker_open: bool = false,
+	sig_picker_open: bool = false,
 ) {
 	atlas := &fonts.music
 	text_atlas := &fonts.text
@@ -553,6 +554,7 @@ draw_toolbar :: proc(
 		phrase_picker_open,
 		rehearsal_picker_open,
 		transpose_picker_open,
+		sig_picker_open,
 	)
 }
 

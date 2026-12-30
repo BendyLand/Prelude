@@ -189,6 +189,23 @@ apply_popup_event_result :: proc(
 			set_editor_mode(s, tool, sel, drag, .Select)
 		}
 		res.redraw = true
+	case .Apply_Signature:
+		drag.last_sig_is_minor = pres.sig_is_minor
+		if score.apply_selection_signatures(s, sel^, pres.sig_time, pres.sig_key, true, true) {
+			res.score_dirty = true
+			if is_playing {
+				res.stop_playback = true
+			}
+		}
+		res.redraw = true
+	case .Reset_Signature:
+		if score.reset_selection_signatures(s, sel^) {
+			res.score_dirty = true
+			if is_playing {
+				res.stop_playback = true
+			}
+		}
+		res.redraw = true
 	case .Apply_Transpose:
 		drag.transpose_prefs_init = true
 		drag.last_transpose_up = pres.transpose_up

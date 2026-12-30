@@ -6,6 +6,47 @@ key_sig_width :: proc(fifths: int, space: f32) -> f32 {
 	return f32(min(abs(fifths), 7)) * space * 1.05
 }
 
+key_sig_cancellation_span :: proc "contextless" (
+	prev_fifths, cur_fifths: i8,
+) -> (
+	cancel_sharps: bool,
+	start_idx, count: int,
+) {
+	p := clamp(int(prev_fifths), -7, 7)
+	c := clamp(int(cur_fifths), -7, 7)
+	if p == 0 || p == c {
+		return false, 0, 0
+	}
+	if p > 0 {
+		if c <= 0 {
+			return true, 0, p
+		}
+		if c < p {
+			return true, c, p - c
+		}
+		return false, 0, 0
+	}
+	abs_p := -p
+	if c >= 0 {
+		return false, 0, abs_p
+	}
+	abs_c := -c
+	if abs_c < abs_p {
+		return false, abs_c, abs_p - abs_c
+	}
+	return false, 0, 0
+}
+
+key_sig_change_width :: proc(prev_fifths, cur_fifths: i8, space: f32) -> f32 {
+	_, _, nat_cnt := key_sig_cancellation_span(prev_fifths, cur_fifths)
+	new_cnt := min(abs(int(cur_fifths)), 7)
+	if nat_cnt == 0 && new_cnt == 0 {
+		return 0.0
+	}
+	gap: f32 = (nat_cnt > 0 && new_cnt > 0) ? (space * 0.25) : 0.0
+	return f32(nat_cnt + new_cnt) * space * 1.05 + gap
+}
+
 augmentation_dots_span :: proc(dots: int, space: f32) -> f32 {
 	if dots <= 0 {
 		return 0.0

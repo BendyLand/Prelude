@@ -345,7 +345,14 @@ load_midi_bytes :: proc(data: []u8, path: string) -> (s: Score, ok: bool) {
 	ks_i := 0
 	tm_i := 0
 	cur_bar_tick: i64 = 0
-	target_end := max(i64(1), max_end_tick)
+	max_meta_tick: i64 = 0
+	if len(time_sigs) > 0 {
+		max_meta_tick = max(max_meta_tick, time_sigs[len(time_sigs) - 1].tick + 1)
+	}
+	if len(key_sigs) > 0 {
+		max_meta_tick = max(max_meta_tick, key_sigs[len(key_sigs) - 1].tick + 1)
+	}
+	target_end := max(i64(1), max(max_end_tick, max_meta_tick))
 
 	for cur_bar_tick < target_end && len(bars) < MAX_MEASURES {
 		for ts_i < len(time_sigs) && time_sigs[ts_i].tick <= cur_bar_tick {

@@ -511,6 +511,13 @@ handle_editor_key_down :: proc(
 				res.redraw = true
 			}
 		}
+	case .K:
+		if !e.repeat {
+			skip_history^ = true
+			if open_signature_picker_menu(drag, s, sel, tool) {
+				res.redraw = true
+			}
+		}
 	case .V:
 		if !e.repeat && open_parts_picker_menu(drag, s) {
 			res.redraw = true

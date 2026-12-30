@@ -530,3 +530,88 @@ resolve_text_remove_badge :: proc(
 
 	return best_target
 }
+
+hit_test_signature_at_world :: proc(
+	s: ^Score,
+	layout: ^Score_Layout,
+	atlas: ^layer.Glyph_Atlas,
+	world_pos: [2]f32,
+) -> (
+	measure_idx: int,
+	flat_staff: int,
+	anchor_world: [2]f32,
+	ok: bool,
+) {
+	if s == nil || layout == nil || layout.system_count <= 0 {
+		return 0, 0, {}, false
+	}
+	space := layout.space
+	em_size := space * 4.0
+	disp_transposed := !s.concert_pitch
+	p_lo, p_hi := visible_part_range(s)
+
+	for s_i in 0 ..< layout.system_count {
+		sys := layout.systems[s_i]
+		if world_pos.x < sys.x || world_pos.x > sys.x + sys.staff_w {
+			continue
+		}
+		flat_s := 0
+		for p_idx in p_lo ..< p_hi {
+			part := &s.parts[p_idx]
+			for &staff in part.staves {
+				cur_y := staff_y_in_system(layout, s_i, flat_s)
+				if world_pos.y >= cur_y - space * 1.2 &&
+				   world_pos.y <= cur_y + layout.staff_h + space * 1.2 {
+					clef_w := layer.glyph_advance(atlas, theory.clef_glyph(staff.clef), em_size)
+					sig_hdr_x0 := sys.x + space * 0.8 + clef_w + space * 0.4
+					if sys.start_measure < len(staff.measures) &&
+					   sys.music_x0 > sig_hdr_x0 + space * 0.6 &&
+					   world_pos.x >= sig_hdr_x0 &&
+					   world_pos.x <= sys.music_x0 {
+						return sys.start_measure,
+							flat_s,
+							{(sig_hdr_x0 + sys.music_x0) * 0.5, cur_y + layout.staff_h},
+							true
+					}
+
+					for m_idx in (sys.start_measure + 1) ..< min(sys.end_measure, len(staff.measures)) {
+						bar_x, bar_w := measure_x_and_w(layout, m_idx)
+						if world_pos.x < bar_x || world_pos.x > bar_x + bar_w {
+							continue
+						}
+						left_in, right_in := measure_barline_insets(
+							s,
+							m_idx,
+							sys.start_measure,
+							sys.end_measure,
+							space,
+						)
+						nx0, _ := staff_measure_notes_bounds(
+							&staff,
+							m_idx,
+							sys.start_measure,
+							bar_x,
+							bar_w,
+							space,
+							part.transpose.diatonic,
+							part.transpose.chromatic,
+							disp_transposed,
+							atlas,
+							right_in,
+							left_in,
+						)
+						if nx0 > bar_x + left_in + space * 0.8 && world_pos.x <= nx0 {
+							return m_idx,
+								flat_s,
+								{(bar_x + nx0) * 0.5, cur_y + layout.staff_h},
+								true
+						}
+						break
+					}
+				}
+				flat_s += 1
+			}
+		}
+	}
+	return 0, 0, {}, false
+}

@@ -113,7 +113,8 @@ clone_score :: proc(src: ^Score) -> Score {
 						ds.measures = make([dynamic]Staff_Measure, len(ss.measures))
 						for &sm, m_i in ss.measures {
 							dm := Staff_Measure {
-								meta = sm.meta,
+								meta        = sm.meta,
+								sig_changes = clone_slice_to_dynamic(sm.sig_changes[:]),
 							}
 							if len(sm.voices) > 0 {
 								dm.voices = make([dynamic]theory.Voice, len(sm.voices))

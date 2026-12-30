@@ -24,12 +24,26 @@ system_header_width :: proc(s: ^Score, atlas: ^layer.Glyph_Atlas, start_m: int) 
 					meta.key_sig,
 					!s.concert_pitch,
 				)
-				if disp_key != 0 && staff.clef != .Percussion {
-					w += layer.key_sig_width(int(disp_key), space) + space * 0.6
+				prev_ts := meta.time_sig
+				prev_disp_key := disp_key
+				if start_m > 0 {
+					p_ts, p_ck := staff_measure_end_signatures(&staff.measures[start_m - 1])
+					prev_ts = p_ts
+					_, _, prev_disp_key = theory.effective_transposition(
+						part.transpose,
+						p_ck,
+						!s.concert_pitch,
+					)
 				}
-				show_time :=
-					start_m == 0 ||
-					(start_m > 0 && meta.time_sig != staff.measures[start_m - 1].meta.time_sig)
+				if staff.clef != .Percussion {
+					if start_m > 0 && disp_key == 0 && prev_disp_key != 0 {
+						w += layer.key_sig_change_width(prev_disp_key, 0, space) + space * 0.6
+					}
+					else if disp_key != 0 {
+						w += layer.key_sig_width(int(disp_key), space) + space * 0.6
+					}
+				}
+				show_time := start_m == 0 || (start_m > 0 && meta.time_sig != prev_ts)
 				if show_time {
 					ts := meta.time_sig
 					ts_w := max(

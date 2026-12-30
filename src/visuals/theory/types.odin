@@ -215,6 +215,31 @@ Measure_Meta :: struct {
 	tempo_bpm: f32, // <= 0.0 inherits active/default BPM (120); > 0.0 explicit quarter-note BPM
 }
 
+Signature_Field :: enum u8 {
+	Time,
+	Key,
+}
+
+Signature_Change_Fields :: bit_set[Signature_Field; u8]
+
+Signature_Anchor :: struct {
+	measure: int,
+	beat:    Rational, // {0, 1} = on opening barline of `measure`; > {0, 1} = intra-measure beat offset
+}
+
+Signature_Change :: struct {
+	anchor:   Signature_Anchor,
+	fields:   Signature_Change_Fields,
+	time_sig: Rational,
+	key_sig:  i8, // concert fifths: -7 (Cb) to +7 (C#)
+}
+
+@(rodata)
+TIME_SIG_PRESETS := [7]Rational{{4, 4}, {3, 4}, {2, 4}, {2, 2}, {5, 4}, {6, 8}, {12, 8}}
+
+@(rodata)
+TIME_SIG_PRESET_LABELS := [7]string{"4/4", "3/4", "2/4", "2/2", "5/4", "6/8", "12/8"}
+
 Articulation_Kind :: enum u8 {
 	None,
 	Staccato,

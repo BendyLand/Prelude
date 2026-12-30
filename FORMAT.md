@@ -334,8 +334,10 @@ Tokens inside a `|` cell are separated by whitespace:
 
 | Token Syntax | Meaning | Examples |
 | :--- | :--- | :--- |
-| `time:<num>/<den>` | Sets the time signature to `<num>/<den>` (where `<num>` is beats per bar and `<den>` is beat unit, e.g. `4`, `8`, `2`, `16`). | `time:4/4`, `time:3/4`, `time:6/8`, `time:5/8` |
-| `key:<fifths>` | Sets the **concert** key signature as a signed integer position on the circle of fifths (`-7` to `7`). Negative values = flats; positive values = sharps; `0` = C Major / A Minor. | `key:0`, `key:2` (D Maj / B min), `key:-1` (F Maj / D min), `key:-4` (A♭ Maj / F min) |
+| `time:<num>/<den>` | Sets the time signature at the barline (`beat = 0`) to `<num>/<den>` (where `<num>` is beats per bar and `<den>` is beat unit, e.g. `4`, `8`, `2`, `16`). | `time:4/4`, `time:3/4`, `time:6/8`, `time:5/8` |
+| `key:<fifths>` | Sets the **concert** key signature at the barline (`beat = 0`) as a signed integer position on the circle of fifths (`-7` to `7`). Negative values = flats; positive values = sharps; `0` = C Major / A Minor. | `key:0`, `key:2` (D Maj / B min), `key:-1` (F Maj / D min), `key:-4` (A♭ Maj / F min) |
+| `@<num>/<den>:time:<n>/<d>` | Sets an intra-measure time signature change at reduced whole-note offset `<num>/<den>` (`> 0`) from the start of the measure; carries forward into subsequent measures unless superseded. | `@1/2:time:2/4` |
+| `@<num>/<den>:key:<fifths>` | Sets an intra-measure **concert** key signature change at reduced whole-note offset `<num>/<den>` (`> 0`) from the start of the measure; carries forward into subsequent measures unless superseded. | `@1/2:key:3` |
 | `tempo:<bpm>` | Sets the explicit quarter-note tempo in beats per minute (`[20, 320]`; omitted when using implicit default `120` BPM). Carries forward across subsequent measures until changed. | `tempo:132`, `tempo:96` |
 | `x<N>` or `X<N>` | *(Loader-only shorthand)* When `x<N>` (`N >= 1`) is the **only** token in a cell, repeats the currently active `time`, `key`, and `tempo` across `N` consecutive measures. | `\| time:3/4 key:1 \| x7 \|` (creates 8 bars of 3/4 in G Major) |
 

@@ -31,15 +31,19 @@ compute_popup_rects :: proc(
 	is_artic := popup.mode == .Articulation_Picker
 	is_phrase := popup.mode == .Phrase_Picker
 	is_reh := popup.mode == .Rehearsal_Picker
+	is_sig := popup.mode == .Signature_Picker
 	is_tr := popup.mode == .Transpose_Picker
 	is_parts := popup.mode == .Parts_Picker
 	is_export := popup.mode == .Export_Picker
 	is_text_ed := popup.mode == .Text_Editor
 	card_w :=
-		is_text_ed ? POPUP_CARD_W_TEXT : (is_reh ? POPUP_CARD_W_REHEARSAL : (is_tr ? POPUP_CARD_W_TRANSPOSE : (is_parts ? POPUP_CARD_W_PARTS : POPUP_CARD_W)))
+		is_text_ed ? POPUP_CARD_W_TEXT : (is_sig ? POPUP_CARD_W_SIG : (is_reh ? POPUP_CARD_W_REHEARSAL : (is_tr ? POPUP_CARD_W_TRANSPOSE : (is_parts ? POPUP_CARD_W_PARTS : POPUP_CARD_W))))
 	card_h: f32
 	if is_text_ed {
 		card_h = POPUP_CARD_H_TEXT
+	}
+	else if is_sig {
+		card_h = POPUP_CARD_H_SIG
 	}
 	else if is_reh {
 		card_h = popup.has_sel_actions ? POPUP_CARD_H_REHEARSAL_SEL : POPUP_CARD_H_REHEARSAL
@@ -349,6 +353,39 @@ compute_popup_rects :: proc(
 		}
 		rects.btn_apply = {cx + 10.0, cy + 202.0, 184.0, 25.0}
 		rects.btn_cancel = {cx + 200.0, cy + 202.0, 106.0, 25.0}
+	}
+	else if is_sig {
+		preset_cnt :: len(theory.TIME_SIG_PRESETS)
+		gap_x: f32 = 4.0
+		pw := (card_w - 20.0 - f32(preset_cnt - 1) * gap_x) / f32(preset_cnt)
+		for i in 0 ..< preset_cnt {
+			rects.sig_ts_presets[i] = {
+				cx + 10.0 + f32(i) * (pw + gap_x),
+				cy + 32.0,
+				pw,
+				24.0,
+			}
+		}
+		rects.sig_num_dec = {cx + 58.0, cy + 62.0, 24.0, 24.0}
+		rects.sig_num_box = {cx + 85.0, cy + 62.0, 38.0, 24.0}
+		rects.sig_num_inc = {cx + 126.0, cy + 62.0, 24.0, 24.0}
+
+		rects.sig_den_dec = {cx + 212.0, cy + 62.0, 24.0, 24.0}
+		rects.sig_den_box = {cx + 239.0, cy + 62.0, 42.0, 24.0}
+		rects.sig_den_inc = {cx + 284.0, cy + 62.0, 24.0, 24.0}
+
+		rects.sig_key_modes[0] = {cx + 190.0, cy + 94.0, 64.0, 22.0}
+		rects.sig_key_modes[1] = {cx + 258.0, cy + 94.0, 64.0, 22.0}
+
+		rects.sig_key_flat = {cx + 10.0, cy + 121.0, 68.0, 25.0}
+		rects.sig_key_box = {cx + 83.0, cy + 121.0, 166.0, 25.0}
+		rects.sig_key_sharp = {cx + 254.0, cy + 121.0, 68.0, 25.0}
+
+		rects.sig_preview_box = {cx + 10.0, cy + 153.0, card_w - 20.0, 58.0}
+
+		rects.btn_apply = {cx + 10.0, cy + 220.0, 108.0, 26.0}
+		rects.btn_reset = {cx + 124.0, cy + 220.0, 104.0, 26.0}
+		rects.btn_cancel = {cx + 234.0, cy + 220.0, 88.0, 26.0}
 	}
 	else if is_export {
 		row_y0 := cy + 48.0

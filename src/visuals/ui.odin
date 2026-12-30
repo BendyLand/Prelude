@@ -313,6 +313,11 @@ draw_scene_with_layout :: proc(
 		drag.popup.active &&
 		drag.popup.mode == .Transpose_Picker &&
 		drag.popup.anchor_in_screen
+	sig_picker_open :=
+		!wiz_open &&
+		drag.popup.active &&
+		drag.popup.mode == .Signature_Picker &&
+		drag.popup.anchor_in_screen
 	draw_toolbar(
 		ui_layer,
 		s,
@@ -333,6 +338,7 @@ draw_scene_with_layout :: proc(
 		export_picker_open,
 		rehearsal_picker_open,
 		transpose_picker_open,
+		sig_picker_open,
 	)
 	draw_status_bar(ui_layer, s, layout, fonts, tool, sel, is_playing, playhead, win_w, win_h)
 
