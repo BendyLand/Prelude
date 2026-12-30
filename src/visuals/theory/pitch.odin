@@ -338,3 +338,96 @@ sort_chord_notes :: proc(notes: []Note) {
 		notes[j + 1] = cur
 	}
 }
+
+// Key-aware enharmonic MIDI-note-to-Pitch conversion (inverse of `pitch_to_midi`).
+midi_to_pitch :: proc(midi_note: int, key_sig: i8) -> Pitch {
+	n := clamp(midi_note, 0, 127)
+	pc := n %% 12
+
+	key_alters := key_signature_alters(key_sig)
+	for step in Step {
+		alt := int(key_alters[step])
+		step_pc := (STEP_SEMITONES[step] + alt) %% 12
+		if step_pc == pc {
+			oct := (n - alt - STEP_SEMITONES[step]) / 12 - 1
+			if oct >= 0 && oct <= 9 {
+				p := Pitch {
+					step   = step,
+					alter  = i8(alt),
+					octave = i8(oct),
+				}
+				if pitch_to_midi(p) == n {
+					return p
+				}
+			}
+		}
+	}
+
+	Spec :: struct {
+		step:  Step,
+		alter: i8,
+	}
+	@(static, rodata)
+	sharp_table := [12]Spec {
+		0  = {.C, 0},
+		1  = {.C, 1},
+		2  = {.D, 0},
+		3  = {.D, 1},
+		4  = {.E, 0},
+		5  = {.F, 0},
+		6  = {.F, 1},
+		7  = {.G, 0},
+		8  = {.G, 1},
+		9  = {.A, 0},
+		10 = {.A, 1},
+		11 = {.B, 0},
+	}
+	@(static, rodata)
+	flat_table := [12]Spec {
+		0  = {.C, 0},
+		1  = {.D, -1},
+		2  = {.D, 0},
+		3  = {.E, -1},
+		4  = {.E, 0},
+		5  = {.F, 0},
+		6  = {.G, -1},
+		7  = {.G, 0},
+		8  = {.A, -1},
+		9  = {.A, 0},
+		10 = {.B, -1},
+		11 = {.B, 0},
+	}
+	@(static, rodata)
+	c_neutral_table := [12]Spec {
+		0  = {.C, 0},
+		1  = {.C, 1},
+		2  = {.D, 0},
+		3  = {.E, -1},
+		4  = {.E, 0},
+		5  = {.F, 0},
+		6  = {.F, 1},
+		7  = {.G, 0},
+		8  = {.G, 1},
+		9  = {.A, 0},
+		10 = {.B, -1},
+		11 = {.B, 0},
+	}
+
+	chosen := c_neutral_table[pc]
+	if key_sig > 0 {
+		chosen = sharp_table[pc]
+	}
+	else if key_sig < 0 {
+		chosen = flat_table[pc]
+		if key_sig >= -2 && pc == 6 {
+			chosen = {.F, 1}
+		}
+	}
+
+	oct := (n - int(chosen.alter) - STEP_SEMITONES[chosen.step]) / 12 - 1
+	return Pitch {
+		step   = chosen.step,
+		alter  = chosen.alter,
+		octave = i8(clamp(oct, 0, 9)),
+	}
+}

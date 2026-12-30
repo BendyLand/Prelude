@@ -81,6 +81,7 @@ MAX_LYRIC_VERSES :: 8
 
 GRACE_SCALE :: f32(0.64)
 
+@(rodata)
 SMUFL_GLYPHS := [?]rune {
 	SMUFL_G_CLEF,
 	SMUFL_G_CLEF_8VB,

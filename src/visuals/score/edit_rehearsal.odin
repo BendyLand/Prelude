@@ -1,7 +1,5 @@
 package score
 
-import "../theory"
-import "core:fmt"
 import "core:strings"
 
 editor_tool_rehearsal_custom_str :: proc "contextless" (tool: ^Editor_Tool) -> string {
@@ -182,68 +180,4 @@ apply_selection_rehearsal_mark :: proc(
 		return clear_selection_rehearsal_marks(s, sel)
 	}
 	return toggle_rehearsal_mark(s, m_target, kind, custom_label)
-}
-
-@(private = "package")
-import_musicxml_rehearsal_direction :: proc(
-	s: ^Score,
-	staff: ^Staff,
-	m_idx: int,
-	dir_beat: theory.Rational,
-	rtxt: string,
-	is_top_part: bool,
-) {
-	if len(rtxt) == 0 {
-		delete(rtxt)
-		return
-	}
-	if is_top_part && dir_beat.num <= 0 && m_idx >= 0 && m_idx < MAX_MEASURES {
-		num_buf: [16]u8
-		bar_num_str := fmt.bprintf(num_buf[:], "%d", m_idx + 1)
-		kind: Rehearsal_Mark_Kind = rtxt == bar_num_str ? .Measure_Number : .Custom
-		lbl := kind == .Custom ? rtxt : ""
-		if kind != .Custom {
-			delete(rtxt)
-		}
-		for &existing in s.rehearsal_marks {
-			if existing.measure == m_idx {
-				delete(existing.label)
-				existing.kind = kind
-				existing.label = lbl
-				return
-			}
-		}
-		insert_at := len(s.rehearsal_marks)
-		for rm, i in s.rehearsal_marks {
-			if rm.measure > m_idx {
-				insert_at = i
-				break
-			}
-		}
-		inject_at(
-			&s.rehearsal_marks,
-			insert_at,
-			Rehearsal_Mark{kind = kind, measure = m_idx, label = lbl},
-		)
-		return
-	}
-	rb := strings.builder_make()
-	strings.write_byte(&rb, '[')
-	strings.write_string(&rb, rtxt)
-	strings.write_byte(&rb, ']')
-	delete(rtxt)
-	append(
-		&staff.texts,
-		Staff_Text {
-			text    = strings.to_string(rb),
-			measure = m_idx,
-			beat    = dir_beat,
-			style   = theory.Text_Style {
-				font  = .Sans,
-				bold  = true,
-				align = .Left,
-				size  = 11.5,
-			},
-		},
-	)
 }

@@ -4,82 +4,6 @@ import "../layer"
 import "../theory"
 import "core:strings"
 
-lyric_cursor_sync_bounds :: proc(s: ^Score, cur: ^Lyric_Cursor, select_all: bool = false) {
-	if cur == nil || !cur.active {
-		return
-	}
-	cur.verse = clamp(cur.verse, 0, theory.MAX_LYRIC_VERSES - 1)
-	syl_len := 0
-	if syl_ptr, ok := lookup_lyric_syllable(
-		s,
-		cur.part_idx,
-		cur.staff_idx,
-		cur.measure_idx,
-		cur.voice_idx,
-		cur.entry_idx,
-		cur.verse,
-	); ok {
-		syl_len = len(syl_ptr.text)
-	}
-	if select_all {
-		cur.sel_anchor = 0
-		cur.caret = syl_len
-	}
-	else {
-		cur.caret = clamp(cur.caret, 0, syl_len)
-		cur.sel_anchor = clamp(cur.sel_anchor, 0, syl_len)
-	}
-}
-
-lyric_cursor_validate :: proc(s: ^Score, cur: ^Lyric_Cursor) -> bool {
-	if cur == nil || !cur.active {
-		return false
-	}
-	entry_ptr, ok := lookup_entry(
-		s,
-		cur.part_idx,
-		cur.staff_idx,
-		cur.measure_idx,
-		cur.voice_idx,
-		cur.entry_idx,
-	)
-	if !ok || entry_ptr.is_grace || len(entry_ptr.notes) == 0 {
-		cur^ = {}
-		return false
-	}
-	if _, vis_ok := staff_flat_index(s, cur.part_idx, cur.staff_idx); !vis_ok {
-		cur^ = {}
-		return false
-	}
-	lyric_cursor_sync_bounds(s, cur, false)
-	return true
-}
-
-lyric_cursor_for_note :: proc(
-	s: ^Score,
-	part_idx, staff_idx, measure_idx, voice_idx, entry_idx, verse: int,
-	select_all: bool = true,
-) -> (
-	Lyric_Cursor,
-	bool,
-) {
-	entry_ptr, ok := lookup_entry(s, part_idx, staff_idx, measure_idx, voice_idx, entry_idx)
-	if !ok || entry_ptr.is_grace || len(entry_ptr.notes) == 0 {
-		return {}, false
-	}
-	cur := Lyric_Cursor {
-		active      = true,
-		part_idx    = part_idx,
-		staff_idx   = staff_idx,
-		measure_idx = measure_idx,
-		voice_idx   = voice_idx,
-		entry_idx   = entry_idx,
-		verse       = clamp(verse, 0, theory.MAX_LYRIC_VERSES - 1),
-	}
-	lyric_cursor_sync_bounds(s, &cur, select_all)
-	return cur, true
-}
-
 first_lyric_cursor_in_selection :: proc(
 	s: ^Score,
 	sel: Selection,
@@ -114,31 +38,6 @@ first_lyric_cursor_in_selection :: proc(
 		}
 	}
 	return {}, false
-}
-
-lyric_cursor_active_text :: proc(
-	s: ^Score,
-	cur: Lyric_Cursor,
-) -> (
-	text: string,
-	link: theory.Lyric_Link,
-	has_syl: bool,
-) {
-	if !cur.active {
-		return "", .None, false
-	}
-	if syl_ptr, ok := lookup_lyric_syllable(
-		s,
-		cur.part_idx,
-		cur.staff_idx,
-		cur.measure_idx,
-		cur.voice_idx,
-		cur.entry_idx,
-		cur.verse,
-	); ok {
-		return syl_ptr.text, syl_ptr.link, true
-	}
-	return "", .None, false
 }
 
 lyric_cursor_step_note :: proc(

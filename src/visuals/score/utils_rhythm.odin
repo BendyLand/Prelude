@@ -544,3 +544,71 @@ normalize_voice_beam_overrides :: proc(
 		}
 	}
 }
+
+compute_beam_group_stem_dirs :: proc(
+	entries: []theory.Entry,
+	beam_groups: []int,
+	clef: theory.Clef,
+	d_to_written, c_to_written: int,
+	out_beamed: []bool,
+	out_stem_up: []bool,
+) {
+	n := min(len(entries), len(beam_groups), len(out_beamed), len(out_stem_up), MAX_VOICE_ENTRIES)
+	for i in 0 ..< n {
+		out_beamed[i] = false
+		out_stem_up[i] = true
+	}
+	if n < 2 {
+		return
+	}
+	visited: [MAX_VOICE_ENTRIES]bool
+	members: [MAX_VOICE_ENTRIES]int
+	for start_i in 0 ..< n {
+		gid := beam_groups[start_i]
+		if gid < 0 || gid >= MAX_VOICE_ENTRIES || visited[gid] {
+			continue
+		}
+		visited[gid] = true
+		m := 0
+		for scan_i in start_i ..< n {
+			if beam_groups[scan_i] == gid && m < len(members) {
+				members[m] = scan_i
+				m += 1
+			}
+		}
+		if m < 2 {
+			continue
+		}
+		group_is_grace := entries[members[0]].is_grace
+		up_dist := min(int)
+		down_dist := min(int)
+		step_sum := 0
+		for k in 0 ..< m {
+			e := &entries[members[k]]
+			min_st := max(int)
+			max_st := min(int)
+			for note in e.notes {
+				wp := theory.transpose_pitch(note.pitch, d_to_written, c_to_written)
+				st := theory.pitch_to_staff_step(wp, clef)
+				min_st = min(min_st, st)
+				max_st = max(max_st, st)
+				step_sum += (st - 4)
+			}
+			up_dist = max(up_dist, 4 - min_st)
+			down_dist = max(down_dist, max_st - 4)
+		}
+		stem_up, _ := resolve_beam_group_stem_up(
+			entries[:n],
+			members[:m],
+			group_is_grace,
+			up_dist,
+			down_dist,
+			step_sum,
+		)
+		for k in 0 ..< m {
+			idx := members[k]
+			out_beamed[idx] = true
+			out_stem_up[idx] = stem_up
+		}
+	}
+}

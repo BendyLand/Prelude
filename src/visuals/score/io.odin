@@ -1,5 +1,6 @@
 package score
 
+import "../layer"
 import "core:fmt"
 import "core:os"
 import "core:strings"
@@ -72,4 +73,35 @@ export_score_midi :: proc(s: ^Score) -> bool {
 	}
 	fmt.eprintfln("Failed to export %s", path)
 	return false
+}
+
+export_pdf :: proc(s: ^Score, fonts: ^layer.Fonts, path: string) -> bool {
+	if len(fonts.music.font_bytes) == 0 {
+		return false
+	}
+	layout := compute_score_layout_mode(s, &fonts.music, .Page_Vertical)
+	cmds: [dynamic]layer.Pdf_Cmd
+	defer delete(cmds)
+
+	export_layer := layer.Layer {
+		space    = .World,
+		visible  = true,
+		pdf_cmds = &cmds,
+	}
+	draw_score(&export_layer, s, &layout, fonts)
+
+	return layer.write_pdf_document(path, s.page, layout.page_count, cmds[:])
+}
+
+export_score_pdf :: proc(s: ^Score, fonts: ^layer.Fonts) {
+	b := strings.builder_make()
+	defer strings.builder_destroy(&b)
+
+	path := score_pdf_filename(&b, s)
+	if export_pdf(s, fonts, path) {
+		fmt.printfln("Exported %s", path)
+	}
+	else {
+		fmt.eprintfln("Failed to export %s", path)
+	}
 }

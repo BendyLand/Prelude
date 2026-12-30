@@ -67,7 +67,7 @@ adapt_clipboard_pitch :: proc(
 	max_allowed_alter := max(i8(1), abs(src_written.alter))
 	if abs(dst_written.alter) > max_allowed_alter ||
 	   theory.pitch_to_midi(dst_written) != target_written_midi {
-		clean_written := midi_note_to_pitch(target_written_midi, dst_written_key)
+		clean_written := theory.midi_to_pitch(target_written_midi, dst_written_key)
 		cand_concert := theory.transpose_pitch(clean_written, -dst_dw, -dst_cw)
 		if theory.pitch_to_midi(cand_concert) == theory.pitch_to_midi(concert_p) {
 			return cand_concert
