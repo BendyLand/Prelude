@@ -308,6 +308,11 @@ draw_scene_with_layout :: proc(
 		drag.popup.active &&
 		drag.popup.mode == .Rehearsal_Picker &&
 		drag.popup.anchor_in_screen
+	transpose_picker_open :=
+		!wiz_open &&
+		drag.popup.active &&
+		drag.popup.mode == .Transpose_Picker &&
+		drag.popup.anchor_in_screen
 	draw_toolbar(
 		ui_layer,
 		s,
@@ -327,6 +332,7 @@ draw_scene_with_layout :: proc(
 		tempo_popup_open,
 		export_picker_open,
 		rehearsal_picker_open,
+		transpose_picker_open,
 	)
 	draw_status_bar(ui_layer, s, layout, fonts, tool, sel, is_playing, playhead, win_w, win_h)
 

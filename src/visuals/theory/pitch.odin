@@ -179,7 +179,7 @@ transpose_pitch :: proc(p: Pitch, diatonic_delta, chromatic_delta: int) -> Pitch
 	return Pitch{step = step, octave = i8(oct), alter = i8(clamp(raw_alter, -2, 2))}
 }
 
-bar_accidentals_init :: proc(key_sig: i8) -> Bar_Accidental_State {
+key_signature_alters :: proc "contextless" (key_sig: i8) -> [Step]i8 {
 	sharp_order := [7]Step{.F, .C, .G, .D, .A, .E, .B}
 	flat_order := [7]Step{.B, .E, .A, .D, .G, .C, .F}
 	key_alter: [Step]i8
@@ -193,6 +193,96 @@ bar_accidentals_init :: proc(key_sig: i8) -> Bar_Accidental_State {
 			key_alter[flat_order[i]] = -1
 		}
 	}
+	return key_alter
+}
+
+transpose_interval_deltas :: proc "contextless" (
+	iv: Transpose_Interval,
+	up: bool,
+	extra_octaves: int = 0,
+) -> (
+	diatonic_delta, chromatic_delta: int,
+) {
+	oct := clamp(extra_octaves, 0, 8)
+	tr := TRANSPOSE_INTERVAL_DELTAS[iv]
+	d := int(tr.diatonic) + oct * 7
+	c := int(tr.chromatic) + oct * 12
+	if !up {
+		return -d, -c
+	}
+	return d, c
+}
+
+transpose_pitch_diatonic_in_key :: proc(p: Pitch, diatonic_delta: int, key_sig: i8) -> Pitch {
+	if diatonic_delta == 0 {
+		return p
+	}
+	max_diatonic :: 10 * 7 + 6
+	key_alter := key_signature_alters(key_sig)
+	rel_alter := int(p.alter) - int(key_alter[p.step])
+	src_diatonic := int(p.octave) * 7 + int(p.step)
+	dst_diatonic := clamp(src_diatonic + diatonic_delta, 0, max_diatonic)
+
+	step := Step(dst_diatonic %% 7)
+	oct := dst_diatonic / 7
+	raw_alter := int(key_alter[step]) + rel_alter
+	if raw_alter >= -2 && raw_alter <= 2 {
+		return Pitch{step = step, octave = i8(oct), alter = i8(raw_alter)}
+	}
+
+	dst_midi := (oct + 1) * 12 + STEP_SEMITONES[step] + raw_alter
+	for raw_alter > 2 && dst_diatonic < max_diatonic {
+		dst_diatonic += 1
+		step = Step(dst_diatonic %% 7)
+		oct = dst_diatonic / 7
+		raw_alter = dst_midi - ((oct + 1) * 12 + STEP_SEMITONES[step])
+	}
+	for raw_alter < -2 && dst_diatonic > 0 {
+		dst_diatonic -= 1
+		step = Step(dst_diatonic %% 7)
+		oct = dst_diatonic / 7
+		raw_alter = dst_midi - ((oct + 1) * 12 + STEP_SEMITONES[step])
+	}
+	return Pitch{step = step, octave = i8(oct), alter = i8(clamp(raw_alter, -2, 2))}
+}
+
+transpose_pitch_semitones :: proc(p: Pitch, semitones: int, key_sig: i8 = 0) -> Pitch {
+	if semitones == 0 {
+		return p
+	}
+	if semitones % 12 == 0 {
+		return transpose_pitch(p, (semitones / 12) * 7, semitones)
+	}
+	min_midi :: 12  // C0
+	max_midi :: 143 // B10
+	dst_midi := clamp(pitch_to_midi(p) + semitones, min_midi, max_midi)
+	pc := dst_midi %% 12
+
+	key_alter := key_signature_alters(key_sig)
+	for st in Step {
+		st_pc := (STEP_SEMITONES[st] + int(key_alter[st])) %% 12
+		if st_pc == pc {
+			oct := (dst_midi - int(key_alter[st]) - STEP_SEMITONES[st]) / 12 - 1
+			if oct >= 0 && oct <= 10 {
+				return Pitch{step = st, octave = i8(oct), alter = key_alter[st]}
+			}
+		}
+	}
+
+	sharp_steps := [12]Step{.C, .C, .D, .D, .E, .F, .F, .G, .G, .A, .A, .B}
+	sharp_alters := [12]i8{0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0}
+	flat_steps := [12]Step{.C, .D, .D, .E, .E, .F, .G, .G, .A, .A, .B, .B}
+	flat_alters := [12]i8{0, -1, 0, -1, 0, 0, -1, 0, -1, 0, -1, 0}
+
+	prefer_flats := key_sig < 0 || (key_sig == 0 && semitones < 0)
+	chosen_step := prefer_flats ? flat_steps[pc] : sharp_steps[pc]
+	chosen_alter := prefer_flats ? flat_alters[pc] : sharp_alters[pc]
+	oct := clamp((dst_midi - int(chosen_alter) - STEP_SEMITONES[chosen_step]) / 12 - 1, 0, 10)
+	return Pitch{step = chosen_step, octave = i8(oct), alter = chosen_alter}
+}
+
+bar_accidentals_init :: proc(key_sig: i8) -> Bar_Accidental_State {
+	key_alter := key_signature_alters(key_sig)
 	state: Bar_Accidental_State
 	for oct in 0 ..< len(state.active) {
 		state.active[oct] = key_alter

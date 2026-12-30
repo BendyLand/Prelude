@@ -231,7 +231,7 @@ draw_status_bar :: proc(
 			if len(beat_tag) > 0 && len(tr_tag) > 0 {
 				status_str = fmt.bprintf(
 					status_buf[:],
-					"%s [%s]  |  Bar %d/%d, %s (%s, %s)%s  |  B: Barline  |  Space: Play  |  Del: Clear",
+					"%s [%s]  |  Bar %d/%d, %s (%s, %s)%s  |  I: Transpose  |  B: Barline  |  Space: Play  |  Del: Clear",
 					mode_str,
 					pitch_str,
 					sel.start_measure + 1,
@@ -245,7 +245,7 @@ draw_status_bar :: proc(
 			else if len(beat_tag) > 0 {
 				status_str = fmt.bprintf(
 					status_buf[:],
-					"%s [%s]  |  Bar %d/%d, %s (%s)%s  |  B: Barline  |  Space: Play  |  Del: Clear",
+					"%s [%s]  |  Bar %d/%d, %s (%s)%s  |  I: Transpose  |  B: Barline  |  Space: Play  |  Del: Clear",
 					mode_str,
 					pitch_str,
 					sel.start_measure + 1,
@@ -258,7 +258,7 @@ draw_status_bar :: proc(
 			else if len(tr_tag) > 0 {
 				status_str = fmt.bprintf(
 					status_buf[:],
-					"%s [%s]  |  Bar %d/%d (%s, %s)%s  |  B: Barline  |  Space: Play  |  Del: Clear",
+					"%s [%s]  |  Bar %d/%d (%s, %s)%s  |  I: Transpose  |  B: Barline  |  Space: Play  |  Del: Clear",
 					mode_str,
 					pitch_str,
 					sel.start_measure + 1,
@@ -271,7 +271,7 @@ draw_status_bar :: proc(
 			else {
 				status_str = fmt.bprintf(
 					status_buf[:],
-					"%s [%s]  |  Bar %d/%d (%s)%s  |  B: Barline  |  Space: Play  |  Del: Clear",
+					"%s [%s]  |  Bar %d/%d (%s)%s  |  I: Transpose  |  B: Barline  |  Space: Play  |  Del: Clear",
 					mode_str,
 					pitch_str,
 					sel.start_measure + 1,
@@ -285,7 +285,7 @@ draw_status_bar :: proc(
 			staff_cnt := sel.end_staff - sel.start_staff + 1
 			status_str = fmt.bprintf(
 				status_buf[:],
-				"%s [%s]  |  Bar %d/%d, %s (%d %s)%s  |  B: Barline  |  Space: Play  |  Del: Clear",
+				"%s [%s]  |  Bar %d/%d, %s (%d %s)%s  |  I: Transpose  |  B: Barline  |  Space: Play  |  Del: Clear",
 				mode_str,
 				pitch_str,
 				sel.start_measure + 1,
@@ -300,7 +300,7 @@ draw_status_bar :: proc(
 			staff_cnt := sel.end_staff - sel.start_staff + 1
 			status_str = fmt.bprintf(
 				status_buf[:],
-				"%s [%s]  |  Bars %d-%d/%d (%d %s)%s  |  B: Barline  |  Space: Play  |  Del: Clear",
+				"%s [%s]  |  Bars %d-%d/%d (%d %s)%s  |  I: Transpose  |  B: Barline  |  Space: Play  |  Del: Clear",
 				mode_str,
 				pitch_str,
 				sel.start_measure + 1,

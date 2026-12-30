@@ -117,6 +117,9 @@ toolbar_hit_test :: proc(mx, my: f32) -> (hit_res: Toolbar_Hit, rect: layer.Rect
 		if r, ok := hit(mx, BTN_TRANSPOSE_X, BTN_ROW2_Y); ok {
 			return {action = .Toggle_Concert_Pitch}, r
 		}
+		if r, ok := hit(mx, BTN_RANGE_TRANSPOSE_X, BTN_ROW2_Y); ok {
+			return {action = .Open_Transpose_Picker}, r
+		}
 		return {}, {}
 	}
 
@@ -216,6 +219,8 @@ toolbar_hit_label :: proc(thit: Toolbar_Hit, is_playing: bool = false) -> string
 		return "Measure Numbers & Rehearsal Marks (H)"
 	case .Toggle_Concert_Pitch:
 		return "Toggle Concert Pitch"
+	case .Open_Transpose_Picker:
+		return "Transpose Selection (I)"
 	}
 	return ""
 }

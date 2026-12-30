@@ -189,6 +189,56 @@ apply_popup_event_result :: proc(
 			set_editor_mode(s, tool, sel, drag, .Select)
 		}
 		res.redraw = true
+	case .Apply_Transpose:
+		drag.transpose_prefs_init = true
+		drag.last_transpose_up = pres.transpose_up
+		drag.last_transpose_diatonic = pres.transpose_diatonic
+		drag.last_transpose_interval = pres.transpose_interval
+		drag.last_transpose_diatonic_step = clamp(pres.transpose_diatonic_step, 1, 7)
+		drag.last_transpose_octaves = clamp(pres.transpose_octaves, 0, 2)
+
+		diatonic_steps :=
+			(drag.last_transpose_diatonic_step + drag.last_transpose_octaves * 7) *
+			(pres.transpose_up ? 1 : -1)
+		mutated := false
+		if tool.mode == .Note_Select && tool.sel_note.active {
+			if pres.transpose_diatonic {
+				mutated = score.transpose_selected_note_diatonic(s, &tool.sel_note, diatonic_steps)
+			}
+			else {
+				mutated = score.transpose_selected_note_interval(
+					s,
+					&tool.sel_note,
+					pres.transpose_interval,
+					pres.transpose_up,
+					drag.last_transpose_octaves,
+				)
+			}
+			if mutated {
+				populate_selected_note_preview(s, tool.sel_note, &res)
+			}
+		}
+		else if sel.active {
+			if pres.transpose_diatonic {
+				mutated = score.transpose_selection_diatonic(s, sel^, diatonic_steps)
+			}
+			else {
+				mutated = score.transpose_selection_interval(
+					s,
+					sel^,
+					pres.transpose_interval,
+					pres.transpose_up,
+					drag.last_transpose_octaves,
+				)
+			}
+		}
+		if mutated {
+			res.score_dirty = true
+			if is_playing {
+				res.stop_playback = true
+			}
+		}
+		res.redraw = true
 	case .Apply_Tempo:
 		if score.apply_score_tempo(s, sel^, pres.value) {
 			res.score_dirty = true

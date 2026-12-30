@@ -175,6 +175,11 @@ handle_toolbar_click :: proc(
 			res.score_dirty = true
 			res.redraw = true
 		}
+	case .Open_Transpose_Picker:
+		skip_history^ = true
+		if open_transpose_picker_menu(drag, s, sel, tool) {
+			res.redraw = true
+		}
 	case .Open_Export_Picker:
 		skip_history^ = true
 		if open_export_picker_menu(drag, s) {

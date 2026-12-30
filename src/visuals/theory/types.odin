@@ -467,3 +467,88 @@ TRANSPOSITION_TAGS := [Transposition_Preset]string {
 	.Octave_Up    = "8va",
 	.Octave_Down  = "8vb",
 }
+
+Transpose_Interval :: enum u8 {
+	Chromatic_Semitone,
+	Minor_2nd,
+	Major_2nd,
+	Minor_3rd,
+	Major_3rd,
+	Perfect_4th,
+	Augmented_4th,
+	Diminished_5th,
+	Perfect_5th,
+	Minor_6th,
+	Major_6th,
+	Minor_7th,
+	Major_7th,
+	Perfect_Octave,
+}
+
+@(rodata)
+TRANSPOSE_INTERVAL_DELTAS := [Transpose_Interval]Transposition {
+	.Chromatic_Semitone = {0, 1},
+	.Minor_2nd          = {1, 1},
+	.Major_2nd          = {1, 2},
+	.Minor_3rd          = {2, 3},
+	.Major_3rd          = {2, 4},
+	.Perfect_4th        = {3, 5},
+	.Augmented_4th      = {3, 6},
+	.Diminished_5th     = {4, 6},
+	.Perfect_5th        = {4, 7},
+	.Minor_6th          = {5, 8},
+	.Major_6th          = {5, 9},
+	.Minor_7th          = {6, 10},
+	.Major_7th          = {6, 11},
+	.Perfect_Octave     = {7, 12},
+}
+
+@(rodata)
+TRANSPOSE_INTERVAL_CODES := [Transpose_Interval]string {
+	.Chromatic_Semitone = "A1",
+	.Minor_2nd          = "m2",
+	.Major_2nd          = "M2",
+	.Minor_3rd          = "m3",
+	.Major_3rd          = "M3",
+	.Perfect_4th        = "P4",
+	.Augmented_4th      = "A4",
+	.Diminished_5th     = "d5",
+	.Perfect_5th        = "P5",
+	.Minor_6th          = "m6",
+	.Major_6th          = "M6",
+	.Minor_7th          = "m7",
+	.Major_7th          = "M7",
+	.Perfect_Octave     = "P8",
+}
+
+@(rodata)
+TRANSPOSE_INTERVAL_NAMES := [Transpose_Interval]string {
+	.Chromatic_Semitone = "Chromatic Semitone",
+	.Minor_2nd          = "Minor 2nd",
+	.Major_2nd          = "Major 2nd",
+	.Minor_3rd          = "Minor 3rd",
+	.Major_3rd          = "Major 3rd",
+	.Perfect_4th        = "Perfect 4th",
+	.Augmented_4th      = "Augmented 4th",
+	.Diminished_5th     = "Diminished 5th",
+	.Perfect_5th        = "Perfect 5th",
+	.Minor_6th          = "Minor 6th",
+	.Major_6th          = "Major 6th",
+	.Minor_7th          = "Minor 7th",
+	.Major_7th          = "Major 7th",
+	.Perfect_Octave     = "Perfect Octave",
+}
+
+@(rodata)
+DIATONIC_INTERVAL_CODES := [7]string{"2nd", "3rd", "4th", "5th", "6th", "7th", "8ve"}
+
+@(rodata)
+DIATONIC_INTERVAL_NAMES := [7]string {
+	"Diatonic 2nd",
+	"Diatonic 3rd",
+	"Diatonic 4th",
+	"Diatonic 5th",
+	"Diatonic 6th",
+	"Diatonic 7th",
+	"Diatonic Octave",
+}

@@ -31,17 +31,21 @@ compute_popup_rects :: proc(
 	is_artic := popup.mode == .Articulation_Picker
 	is_phrase := popup.mode == .Phrase_Picker
 	is_reh := popup.mode == .Rehearsal_Picker
+	is_tr := popup.mode == .Transpose_Picker
 	is_parts := popup.mode == .Parts_Picker
 	is_export := popup.mode == .Export_Picker
 	is_text_ed := popup.mode == .Text_Editor
 	card_w :=
-		is_text_ed ? POPUP_CARD_W_TEXT : (is_reh ? POPUP_CARD_W_REHEARSAL : (is_parts ? POPUP_CARD_W_PARTS : POPUP_CARD_W))
+		is_text_ed ? POPUP_CARD_W_TEXT : (is_reh ? POPUP_CARD_W_REHEARSAL : (is_tr ? POPUP_CARD_W_TRANSPOSE : (is_parts ? POPUP_CARD_W_PARTS : POPUP_CARD_W)))
 	card_h: f32
 	if is_text_ed {
 		card_h = POPUP_CARD_H_TEXT
 	}
 	else if is_reh {
 		card_h = popup.has_sel_actions ? POPUP_CARD_H_REHEARSAL_SEL : POPUP_CARD_H_REHEARSAL
+	}
+	else if is_tr {
+		card_h = POPUP_CARD_H_TRANSPOSE
 	}
 	else if is_parts {
 		vis_rows := popup.part_count > 1 ? min(popup.part_count, PARTS_VISIBLE_ROWS) : 1
@@ -298,6 +302,53 @@ compute_popup_rects :: proc(
 		else {
 			rects.btn_reset = {cx + 10.0, cy + 190.0, card_w - 20.0, 26.0}
 		}
+	}
+	else if is_tr {
+		rects.tr_dir_btns[0] = {cx + 10.0, cy + 32.0, 66.0, 25.0}
+		rects.tr_dir_btns[1] = {cx + 80.0, cy + 32.0, 66.0, 25.0}
+		rects.tr_mode_btns[0] = {cx + 158.0, cy + 32.0, 72.0, 25.0}
+		rects.tr_mode_btns[1] = {cx + 234.0, cy + 32.0, 72.0, 25.0}
+
+		cols :: 7
+		gap_x: f32 = 4.0
+		btn_w := (card_w - 20.0 - f32(cols - 1) * gap_x) / f32(cols)
+		if popup.transpose_diatonic {
+			for i in 0 ..< 7 {
+				rects.tr_interval_btns[i] = {
+					cx + 10.0 + f32(i) * (btn_w + gap_x),
+					cy + 84.0,
+					btn_w,
+					48.0,
+				}
+			}
+		}
+		else {
+			btn_h: f32 = 28.0
+			gap_y: f32 = 5.0
+			for i in 0 ..< len(theory.Transpose_Interval) {
+				col := i % cols
+				row := i / cols
+				rects.tr_interval_btns[i] = {
+					cx + 10.0 + f32(col) * (btn_w + gap_x),
+					cy + 78.0 + f32(row) * (btn_h + gap_y),
+					btn_w,
+					btn_h,
+				}
+			}
+		}
+
+		oct_rel_x0: f32 = 70.0
+		oct_w := (card_w - 10.0 - oct_rel_x0 - 8.0) / 3.0
+		for i in 0 ..< 3 {
+			rects.tr_oct_btns[i] = {
+				cx + oct_rel_x0 + f32(i) * (oct_w + 4.0),
+				cy + 147.0,
+				oct_w,
+				23.0,
+			}
+		}
+		rects.btn_apply = {cx + 10.0, cy + 202.0, 184.0, 25.0}
+		rects.btn_cancel = {cx + 200.0, cy + 202.0, 106.0, 25.0}
 	}
 	else if is_export {
 		row_y0 := cy + 48.0

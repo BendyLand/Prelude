@@ -906,3 +906,25 @@ open_rehearsal_picker_menu :: proc(
 	)
 	return true
 }
+
+@(private)
+open_transpose_picker_menu :: proc(
+	drag: ^Drag_State,
+	s: ^score.Score,
+	sel: ^score.Selection,
+	tool: ^score.Editor_Tool,
+) -> bool {
+	if score.measure_count(s) <= 0 {
+		return false
+	}
+	if !(tool.mode == .Note_Select && tool.sel_note.active) && tool.mode != .Select {
+		set_editor_mode(s, tool, sel, drag, .Select)
+	}
+	else {
+		reset_editor_interaction(s, drag)
+	}
+	if tool.mode == .Select && !sel.active {
+		sel^ = score.select_all_measures(s)
+	}
+	return popup_open_transpose_for_score(drag, s, sel^, tool^)
+}

@@ -21,6 +21,9 @@ popup_handle_event :: proc(
 			text := e.text
 			return popup_rehearsal_text_input(popup, text[:e.len])
 		}
+		if popup.mode == .Transpose_Picker {
+			return {handled = true}
+		}
 		if popup.style_only || win.ctrl_held() {
 			return {handled = true}
 		}
@@ -35,6 +38,9 @@ popup_handle_event :: proc(
 		}
 		if popup.mode == .Rehearsal_Picker {
 			return popup_rehearsal_key_down(popup, e)
+		}
+		if popup.mode == .Transpose_Picker {
+			return popup_transpose_key_down(popup, e)
 		}
 		if popup.style_only {
 			return popup_picker_key_down(popup, e)
@@ -57,6 +63,9 @@ popup_handle_event :: proc(
 			if popup.mode == .Rehearsal_Picker {
 				return popup_rehearsal_mouse_down(popup, e, text_atlas, &rects, mx, my)
 			}
+			if popup.mode == .Transpose_Picker {
+				return popup_transpose_mouse_down(popup, e, &rects, mx, my)
+			}
 			if popup.style_only {
 				return popup_picker_mouse_down(popup, &rects, mx, my)
 			}
@@ -75,6 +84,9 @@ popup_handle_event :: proc(
 		}
 		if popup.mode == .Rehearsal_Picker {
 			return popup_rehearsal_mouse_move(popup, e, text_atlas, &rects)
+		}
+		if popup.mode == .Transpose_Picker {
+			return popup_transpose_mouse_move(popup, e, &rects)
 		}
 		if popup.style_only {
 			return popup_picker_mouse_move(popup, e, &rects)

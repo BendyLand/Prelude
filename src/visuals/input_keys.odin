@@ -286,6 +286,32 @@ handle_editor_key_down :: proc(
 				res.score_dirty = true
 				res.redraw = true
 			}
+		case .Up:
+			if tool.mode == .Select && sel.active {
+				reset_editor_interaction(s, drag)
+				mut :=
+					e.shift ? score.transpose_selection_interval(s, sel^, .Perfect_Octave, true) : score.transpose_selection_semitones(s, sel^, 1)
+				if mut {
+					res.score_dirty = true
+					if is_playing {
+						res.stop_playback = true
+					}
+					res.redraw = true
+				}
+			}
+		case .Down:
+			if tool.mode == .Select && sel.active {
+				reset_editor_interaction(s, drag)
+				mut :=
+					e.shift ? score.transpose_selection_interval(s, sel^, .Perfect_Octave, false) : score.transpose_selection_semitones(s, sel^, -1)
+				if mut {
+					res.score_dirty = true
+					if is_playing {
+						res.stop_playback = true
+					}
+					res.redraw = true
+				}
+			}
 		}
 		return res
 	}
@@ -366,6 +392,13 @@ handle_editor_key_down :: proc(
 		if !e.repeat {
 			skip_history^ = true
 			if open_rehearsal_picker_menu(drag, s, sel, tool) {
+				res.redraw = true
+			}
+		}
+	case .I:
+		if !e.repeat {
+			skip_history^ = true
+			if open_transpose_picker_menu(drag, s, sel, tool) {
 				res.redraw = true
 			}
 		}

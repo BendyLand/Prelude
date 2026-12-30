@@ -35,6 +35,11 @@ draw_layout_popup :: proc(
 		return
 	}
 
+	if popup.mode == .Transpose_Picker {
+		draw_transpose_picker(l, fonts, popup, &rects)
+		return
+	}
+
 	if popup.mode == .Text_Editor {
 		draw_popup_input_box(
 			l,

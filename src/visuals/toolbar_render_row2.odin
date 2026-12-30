@@ -16,6 +16,7 @@ draw_toolbar_row2 :: proc(
 	artic_picker_open: bool,
 	phrase_picker_open: bool,
 	rehearsal_picker_open: bool = false,
+	transpose_picker_open: bool = false,
 ) {
 	atlas := &fonts.music
 	text_atlas := &fonts.text
@@ -438,4 +439,32 @@ draw_toolbar_row2 :: proc(
 			fg_idle,
 		)
 	}
+
+	// Range / Interval Transpose Picker button
+	tr_has_target := (sel.active && tool.mode == .Select) || note_sel_active
+	tr_bg := transpose_picker_open ? bg_active : (tr_has_target ? bg_armed : bg_idle)
+	tr_col := (transpose_picker_open || tr_has_target) ? fg_active : fg_idle
+	layer.draw_rect(l, BTN_RANGE_TRANSPOSE_X, BTN_ROW2_Y, BTN_SIZE, BTN_SIZE, tr_bg)
+	layer.draw_note_symbol(
+		l,
+		atlas,
+		.Quarter,
+		true,
+		BTN_RANGE_TRANSPOSE_X + 8.5,
+		BTN_ROW2_Y + 18.8,
+		2.30,
+		tr_col,
+	)
+	ax := BTN_RANGE_TRANSPOSE_X + 17.5
+	layer.draw_rect(l, ax - 0.7, BTN_ROW2_Y + 7.2, 1.4, 12.2, tr_col)
+	layer.draw_line(l, ax, BTN_ROW2_Y + 6.4, ax - 3.0, BTN_ROW2_Y + 9.6, 1.4, tr_col)
+	layer.draw_line(l, ax, BTN_ROW2_Y + 6.4, ax + 3.0, BTN_ROW2_Y + 9.6, 1.4, tr_col)
+	layer.draw_line(l, ax, BTN_ROW2_Y + 20.2, ax - 3.0, BTN_ROW2_Y + 17.0, 1.4, tr_col)
+	layer.draw_line(l, ax, BTN_ROW2_Y + 20.2, ax + 3.0, BTN_ROW2_Y + 17.0, 1.4, tr_col)
+
+	ttri_x := BTN_RANGE_TRANSPOSE_X + BTN_SIZE - 5.5
+	ttri_y := BTN_ROW2_Y + BTN_SIZE - 5.5
+	layer.draw_rect(l, ttri_x - 1.5, ttri_y, 5.0, 1.2, tr_col)
+	layer.draw_rect(l, ttri_x - 0.5, ttri_y + 1.2, 3.0, 1.2, tr_col)
+	layer.draw_rect(l, ttri_x + 0.5, ttri_y + 2.4, 1.0, 1.2, tr_col)
 }
