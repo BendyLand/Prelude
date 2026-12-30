@@ -22,6 +22,21 @@ reset_editor_interaction :: proc(s: ^score.Score, drag: ^Drag_State) {
 	drag.scroll_grab_off = 0.0
 }
 
+drag_destroy :: proc(drag: ^Drag_State) {
+	if drag != nil {
+		score.clipboard_destroy(&drag.clipboard)
+	}
+}
+
+reset_drag_preserving_clipboard :: proc(drag: ^Drag_State) {
+	if drag == nil {
+		return
+	}
+	saved_clip := drag.clipboard
+	drag^ = {}
+	drag.clipboard = saved_clip
+}
+
 @(private)
 switch_score_view_mode :: proc(
 	s: ^score.Score,

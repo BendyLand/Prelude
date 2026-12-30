@@ -253,9 +253,118 @@ handle_editor_key_down :: proc(
 			set_editor_mode(s, tool, sel, drag, .Select)
 			sel^ = score.select_all_measures(s)
 			res.redraw = true
+		case .C, .Insert:
+			skip_history^ = true
+			if tool.mode == .Select && sel.active {
+				if score.copy_selection(s, sel^, &drag.clipboard) {
+					res.redraw = true
+				}
+			}
+			else if tool.mode == .Note_Select && tool.sel_note.active {
+				if nsel, ok := score.selection_for_selected_note(s, tool.sel_note);
+				   ok && score.copy_selection(s, nsel, &drag.clipboard) {
+					res.redraw = true
+				}
+			}
+		case .X:
+			if tool.mode == .Select && sel.active {
+				reset_editor_interaction(s, drag)
+				if score.cut_selection(s, sel^, &drag.clipboard) {
+					res.score_dirty = true
+					if is_playing {
+						res.stop_playback = true
+					}
+					res.redraw = true
+				}
+				else {
+					skip_history^ = true
+					res.redraw = true
+				}
+			}
+			else if tool.mode == .Note_Select && tool.sel_note.active {
+				reset_editor_interaction(s, drag)
+				if nsel, ok := score.selection_for_selected_note(s, tool.sel_note); ok {
+					score.copy_selection(s, nsel, &drag.clipboard)
+				}
+				if score.delete_selected_note(s, &tool.sel_note) {
+					res.score_dirty = true
+					if is_playing {
+						res.stop_playback = true
+					}
+				}
+				else {
+					skip_history^ = true
+				}
+				set_editor_mode(s, tool, sel, drag, .Note_Entry)
+				res.redraw = true
+			}
+			else {
+				skip_history^ = true
+			}
+		case .V:
+			if score.clipboard_has_content(&drag.clipboard) {
+				reset_editor_interaction(s, drag)
+				pasted := false
+				if tool.mode == .Note_Select && tool.sel_note.active {
+					if nsel, ok := score.selection_for_selected_note(s, tool.sel_note); ok {
+						set_editor_mode(s, tool, sel, drag, .Select)
+						sel^ = nsel
+						pasted = score.paste_selection(s, sel, &drag.clipboard)
+					}
+				}
+				else if tool.mode == .Select && sel.active {
+					pasted = score.paste_selection(s, sel, &drag.clipboard)
+				}
+				else {
+					mouse := win.mouse_pos()
+					if mouse.y > layer.TOOLBAR_H && mouse.y < win_h - layer.STATUS_H {
+						layout := score.compute_score_layout(s, &fonts.music)
+						world := layer.screen_to_world(cam^, win_w, win_h, mouse)
+						dt := score.resolve_dynamic_target(s, &layout, &fonts.music, world, false)
+						if dt.valid {
+							set_editor_mode(s, tool, sel, drag, .Select)
+							pasted = score.paste_selection_at(
+								s,
+								dt.flat_staff,
+								dt.measure_idx,
+								dt.beat,
+								&drag.clipboard,
+								sel,
+							)
+						}
+					}
+				}
+				if pasted {
+					res.score_dirty = true
+					if is_playing {
+						res.stop_playback = true
+					}
+					res.redraw = true
+				}
+				else {
+					skip_history^ = true
+				}
+			}
+			else {
+				skip_history^ = true
+			}
+		case .Left:
+			skip_history^ = true
+			if tool.mode == .Select &&
+			   sel.active &&
+			   score.step_selection_beat_grid(s, sel, -1, e.shift) {
+				res.redraw = true
+			}
+		case .Right:
+			skip_history^ = true
+			if tool.mode == .Select &&
+			   sel.active &&
+			   score.step_selection_beat_grid(s, sel, 1, e.shift) {
+				res.redraw = true
+			}
 		case .N:
 			reset_editor_interaction(s, drag)
-			drag^ = {}
+			reset_drag_preserving_clipboard(drag)
 			res.open_wizard = true
 			res.redraw = true
 		case .S:

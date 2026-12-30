@@ -23,7 +23,7 @@ handle_toolbar_click :: proc(
 	case .None:
 	case .New_Score:
 		reset_editor_interaction(s, drag)
-		drag^ = {}
+		reset_drag_preserving_clipboard(drag)
 		res.open_wizard = true
 		res.redraw = true
 	case .Undo:

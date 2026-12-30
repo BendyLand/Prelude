@@ -254,6 +254,7 @@ main :: proc() {
 		rehearsal_kind = .Measure_Number,
 	}
 	drag := visuals.Drag_State{}
+	defer visuals.drag_destroy(&drag)
 	running := true
 	visuals.draw_scene_with_layout(
 		&scene,

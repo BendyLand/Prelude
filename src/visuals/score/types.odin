@@ -841,3 +841,72 @@ History :: struct {
 	stroke_active:  bool,
 	stroke_mutated: bool,
 }
+
+// ---------------------------------------------------------------------------
+// Measure / Beat-Range Clipboard Timeline
+// ---------------------------------------------------------------------------
+
+Clip_Span :: struct {
+	rel_onset:    theory.Rational,
+	duration:     theory.Rational,
+	src_key_sig:  i8,
+	articulation: theory.Articulation_Kind,
+	tremolo:      u8,
+	notes:        [dynamic]theory.Note,
+	lyrics:       [dynamic]theory.Lyric_Syllable,
+}
+
+Clip_Grace :: struct {
+	rel_beat:     theory.Rational,
+	duration:     theory.Rational,
+	grace_anchor: theory.Grace_Anchor,
+	articulation: theory.Articulation_Kind,
+	src_key_sig:  i8,
+	notes:        [dynamic]theory.Note,
+}
+
+Clip_Voice :: struct {
+	spans:  [dynamic]Clip_Span,
+	graces: [dynamic]Clip_Grace,
+}
+
+Clip_Dynamic :: struct {
+	kind:      theory.Dynamic_Kind,
+	rel_start: theory.Rational,
+	rel_end:   theory.Rational,
+	start_dx:  f32,
+	end_dx:    f32,
+	dy:        f32,
+}
+
+Clip_Phrase :: struct {
+	kind:      theory.Phrase_Kind,
+	rel_start: theory.Rational,
+	rel_end:   theory.Rational,
+	start_dx:  f32,
+	end_dx:    f32,
+	dy:        f32,
+	arch:      f32,
+}
+
+Clip_Staff_Text :: struct {
+	rel_beat: theory.Rational,
+	text:     string,
+	offset:   [2]f32,
+	style:    theory.Text_Style,
+}
+
+Clip_Staff :: struct {
+	src_transpose: theory.Transposition,
+	src_clef:      theory.Clef,
+	voices:        [dynamic]Clip_Voice,
+	dynamics:      [dynamic]Clip_Dynamic,
+	phrases:       [dynamic]Clip_Phrase,
+	texts:         [dynamic]Clip_Staff_Text,
+}
+
+Score_Clipboard :: struct {
+	active:     bool,
+	total_span: theory.Rational,
+	staves:     [dynamic]Clip_Staff,
+}

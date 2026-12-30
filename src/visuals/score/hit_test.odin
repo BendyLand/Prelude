@@ -97,6 +97,74 @@ hit_test_measure :: proc(
 	}
 }
 
+hit_test_measure_beat_grid :: proc(
+	s: ^Score,
+	layout: ^Score_Layout,
+	world_pos: [2]f32,
+	atlas: ^layer.Glyph_Atlas = nil,
+	subdivide_half_beat: bool = false,
+) -> Selection {
+	base := hit_test_measure(s, layout, world_pos, atlas)
+	if !base.active {
+		return {}
+	}
+	m_idx := base.start_measure
+	flat_s := base.start_staff
+	sys_idx, sys_ok := find_system_index_for_measure(layout, m_idx)
+	if !sys_ok {
+		return base
+	}
+	p_idx, st_idx, p_ok := staff_at_flat_index(s, flat_s)
+	if !p_ok || m_idx >= len(s.parts[p_idx].staves[st_idx].measures) {
+		return base
+	}
+	cap := measure_effective_capacity(s, m_idx, flat_s, flat_s)
+	ts := measure_meta_at(s, m_idx).time_sig
+	if ts.num <= 0 || ts.den <= 0 {
+		ts = {4, 4}
+	}
+	step_den := subdivide_half_beat ? max(i32(2), ts.den * 2) : max(i32(1), ts.den)
+	step := theory.rational_reduce({1, step_den})
+	if ts.den == 8 && ts.num >= 6 && ts.num % 3 == 0 && !subdivide_half_beat {
+		step = {3, 8}
+	}
+
+	grid: [MAX_MEASURE_DIVISIONS]theory.Rational
+	g_cnt := 0
+	cur := theory.Rational{0, 1}
+	for theory.rational_cmp(cur, cap) < 0 && g_cnt + 1 < len(grid) {
+		grid[g_cnt] = cur
+		g_cnt += 1
+		cur = theory.rational_add(cur, step)
+	}
+	grid[g_cnt] = cap
+	if g_cnt <= 1 {
+		return base
+	}
+
+	chosen := g_cnt - 1
+	for i in 0 ..< g_cnt {
+		x_left := staff_beat_to_world_x(s, layout, atlas, p_idx, st_idx, sys_idx, m_idx, grid[i], false)
+		x_right :=
+			(i + 1 == g_cnt) ? staff_beat_to_world_x(s, layout, atlas, p_idx, st_idx, sys_idx, m_idx, cap, true) : staff_beat_to_world_x(s, layout, atlas, p_idx, st_idx, sys_idx, m_idx, grid[i + 1], false)
+		mid_x := (i + 1 == g_cnt) ? x_right : (x_left + (x_right - x_left) * 0.72)
+		if world_pos.x <= mid_x {
+			chosen = i
+			break
+		}
+	}
+
+	return Selection {
+		active        = true,
+		start_staff   = flat_s,
+		end_staff     = flat_s,
+		start_measure = m_idx,
+		end_measure   = m_idx,
+		start_beat    = grid[chosen],
+		end_beat      = grid[chosen + 1],
+	}
+}
+
 select_measures_in_rect :: proc(
 	s: ^Score,
 	layout: ^Score_Layout,

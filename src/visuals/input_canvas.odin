@@ -113,8 +113,11 @@ handle_canvas_mouse_down :: proc(
 		drag.marquee = false
 		drag.press_pos = {e.x, e.y}
 		drag.cur_pos = {e.x, e.y}
-		next_sel := score.hit_test_measure(s, &layout, world, &fonts.music)
-		if win.shift_held() && sel.active && next_sel.active {
+		ctrl_down := win.ctrl_held()
+		shift_down := win.shift_held()
+		next_sel :=
+			ctrl_down ? score.hit_test_measure_beat_grid(s, &layout, world, &fonts.music, shift_down) : score.hit_test_measure(s, &layout, world, &fonts.music)
+		if !ctrl_down && shift_down && sel.active && next_sel.active {
 			next_sel = score.union_selections(s, sel^, next_sel)
 		}
 		if next_sel != sel^ {

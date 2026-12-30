@@ -332,6 +332,7 @@ Drag_State :: struct {
 	last_transpose_interval:      theory.Transpose_Interval,
 	last_transpose_diatonic_step: int,
 	last_transpose_octaves:       int,
+	clipboard:                    score.Score_Clipboard,
 	scroll_drag:                  Scrollbar_Axis,
 	scroll_grab_off:    f32,
 }
