@@ -13,6 +13,7 @@ draw_layout_overlay :: proc(
 	popup_target: Layout_Target = {},
 	text_atlas: ^layer.Glyph_Atlas = nil,
 	sync_mod: bool = false,
+	hover_world: [2]f32 = {-1e9, -1e9},
 ) {
 	space := layout.space
 	spans: [MAX_VOICE_ENTRIES]Entry_Span
@@ -438,7 +439,7 @@ draw_layout_overlay :: proc(
 							atlas,
 							spans[:],
 						)
-						compute_voice_beams(
+						beam_seg_n := compute_voice_beams(
 							voice.entries[:span_n],
 							spans[:span_n],
 							sm.meta.time_sig,
@@ -688,6 +689,24 @@ draw_layout_overlay :: proc(
 									)
 								}
 							}
+						}
+
+						// Primary beam flip handles for this voice in this measure
+						for b_i in 0 ..< beam_seg_n {
+							seg := beam_segs[b_i]
+							if !seg.is_primary {
+								continue
+							}
+							hp := primary_beam_handle_pos(seg, space)
+							b_hov :=
+								!drag.active &&
+								hovered.kind == .None &&
+								abs(hover_world.x - hp.x) <= space * 0.72 &&
+								abs(hover_world.y - hp.y) <= space * 0.72
+							bh_sz := b_hov ? space * 0.42 : space * 0.32
+							b_fill := b_hov ? hot_fill : (seg.is_custom ? custom_fill : idle_fill)
+							b_bord := b_hov ? hot_border : (seg.is_custom ? custom_border : idle_border)
+							draw_handle_box(l, hp.x, hp.y, bh_sz, border_thick, b_fill, b_bord)
 						}
 
 						// Tie curve peak handles for this voice in this measure

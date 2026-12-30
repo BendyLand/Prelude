@@ -3,6 +3,7 @@ package visuals
 import "layer"
 import "score"
 import "theory"
+import win "window"
 
 reset_editor_interaction :: proc(s: ^score.Score, drag: ^Drag_State) {
 	score.cancel_layout_drag(s, &drag.layout)
@@ -201,6 +202,52 @@ execute_grace_action :: proc(
 	score.toggle_grace(tool, shift_mod)
 	set_editor_mode(s, tool, sel, drag, tool.mode)
 	res.redraw = true
+}
+
+@(private)
+execute_flip_beam_action :: proc(
+	s: ^score.Score,
+	fonts: ^layer.Fonts,
+	cam: ^layer.Camera,
+	sel: ^score.Selection,
+	tool: ^score.Editor_Tool,
+	drag: ^Drag_State,
+	reset_auto: bool,
+	win_w, win_h: f32,
+	res: ^Editor_Event_Result,
+) {
+	reset_editor_interaction(s, drag)
+	if tool.mode == .Note_Select && tool.sel_note.active {
+		if score.flip_selected_note_beam(s, tool.sel_note, reset_auto) {
+			res.score_dirty = true
+			res.redraw = true
+		}
+		return
+	}
+	if tool.mode == .Select && sel.active {
+		if score.flip_selection_beams(s, sel^, reset_auto) {
+			res.score_dirty = true
+			res.redraw = true
+		}
+		return
+	}
+	if fonts != nil && cam != nil {
+		mouse := win.mouse_pos()
+		if mouse.y > layer.TOOLBAR_H && mouse.y < win_h - layer.STATUS_H {
+			layout := score.compute_score_layout(s, &fonts.music)
+			world := layer.screen_to_world(cam^, win_w, win_h, mouse)
+			if p_i, st_i, m_i, v_i, e_i, ok := score.hit_test_beam_at_world(
+				s,
+				&layout,
+				&fonts.music,
+				world,
+				tool.mode == .Layout,
+			); ok && score.flip_beam_group_at(s, p_i, st_i, m_i, v_i, e_i, reset_auto) {
+				res.score_dirty = true
+				res.redraw = true
+			}
+		}
+	}
 }
 
 @(private)

@@ -116,12 +116,15 @@ draw_status_bar :: proc(
 			)
 		}
 		else {
+			sn_beamed, _, _ := score.selected_note_beam_state(s, tool.sel_note)
+			beam_hint := sn_beamed ? "  |  F: Beam" : ""
 			status_str = fmt.bprintf(
 				status_buf[:],
-				"Note [%s%s, Bar %d]  |  Up/Down: Pitch (Shift: Oct)  |  -/N/=: Acc  |  T: Tie  |  A: Artic  |  Del: Erase",
+				"Note [%s%s, Bar %d]  |  Up/Down: Pitch  |  -/N/=: Acc  |  T: Tie%s  |  A: Artic  |  Del: Erase",
 				pname,
 				tie_tag,
 				tool.sel_note.measure_idx + 1,
+				beam_hint,
 			)
 		}
 	}

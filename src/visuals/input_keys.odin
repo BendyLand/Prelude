@@ -493,6 +493,24 @@ handle_editor_key_down :: proc(
 		if !e.repeat {
 			execute_grace_action(s, sel, tool, drag, e.shift, &res)
 		}
+	case .F:
+		if !e.repeat {
+			execute_flip_beam_action(
+				s,
+				fonts,
+				cam,
+				sel,
+				tool,
+				drag,
+				e.shift,
+				win_w,
+				win_h,
+				&res,
+			)
+			if !res.score_dirty {
+				skip_history^ = true
+			}
+		}
 	case .D:
 		if !e.repeat && open_dynamics_picker_menu(drag, s, sel, tool) {
 			res.redraw = true
@@ -750,6 +768,18 @@ handle_editor_key_down :: proc(
 				if score.reset_layout_target(s, &layout, ltarget, e.shift || e.ctrl) {
 					res.score_dirty = true
 					res.redraw = true
+				}
+				else if ltarget.kind == .None {
+					if bp, bst, bm, bv, be, b_ok := score.hit_test_beam_at_world(
+						s,
+						&layout,
+						&fonts.music,
+						world,
+						true,
+					); b_ok && score.flip_beam_group_at(s, bp, bst, bm, bv, be, true) {
+						res.score_dirty = true
+						res.redraw = true
+					}
 				}
 			}
 		}

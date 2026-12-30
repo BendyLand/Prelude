@@ -267,8 +267,14 @@ compute_beam_group_stem_dirs :: proc(
 			up_dist = max(up_dist, 4 - min_st)
 			down_dist = max(down_dist, max_st - 4)
 		}
-		stem_up :=
-			group_is_grace ? true : ((down_dist != up_dist) ? (down_dist > up_dist) : (step_sum > 0))
+		stem_up, _ := resolve_beam_group_stem_up(
+			entries[:n],
+			members[:m],
+			group_is_grace,
+			up_dist,
+			down_dist,
+			step_sum,
+		)
 		for k in 0 ..< m {
 			idx := members[k]
 			out_beamed[idx] = true
@@ -682,8 +688,14 @@ compute_voice_beams :: proc(
 			low_y[k] = top_center_y + f32(max_st) * (space * 0.5)
 		}
 
-		stem_up :=
-			group_is_grace ? true : ((down_dist != up_dist) ? (down_dist > up_dist) : (step_sum > 0))
+		stem_up, is_overridden := resolve_beam_group_stem_up(
+			entries[:n],
+			members[:m],
+			group_is_grace,
+			up_dist,
+			down_dist,
+			step_sum,
+		)
 
 		for k in 0 ..< m {
 			i := members[k]
@@ -718,6 +730,7 @@ compute_voice_beams :: proc(
 		min_outer_len :=
 			group_is_grace ? max(space * 2.15, stack_h + space * 1.25) : max(space * 3.35, stack_h + space * 1.85)
 		stem_reach_y := group_is_grace ? (top_center_y + 2.35 * space) : mid_y
+		stem_reach_down_y := group_is_grace ? (top_center_y + 1.65 * space) : mid_y
 
 		y0_outer: f32
 		if stem_up {
@@ -730,7 +743,7 @@ compute_voice_beams :: proc(
 		else {
 			y0_outer = -max(f32)
 			for k in 0 ..< m {
-				req_bot := max(low_y[k] + min_outer_len, mid_y)
+				req_bot := max(low_y[k] + min_outer_len, stem_reach_down_y)
 				y0_outer = max(y0_outer, req_bot - (stem_x[k] - stem_x[0]) * slope_per_pt)
 			}
 		}
@@ -774,12 +787,13 @@ compute_voice_beams :: proc(
 		}
 
 		// Primary beam (Level 1) spans outer left edge of first stem to outer right edge of last stem
+		first_e_i16 := i16(members[0])
 		p_x0 := stem_x[0]
 		p_x1 := stem_x[m - 1] + stem_thick
 		if p_x1 > p_x0 + 0.1 && seg_cnt < len(out_segments) {
 			out_segments[seg_cnt] = Beam_Segment {
-				x0    = p_x0,
-				y0    = level_top_y(
+				x0         = p_x0,
+				y0         = level_top_y(
 					p_x0,
 					stem_x[0],
 					y0_outer,
@@ -789,8 +803,8 @@ compute_voice_beams :: proc(
 					beam_thick,
 					beam_stride,
 				),
-				x1    = p_x1,
-				y1    = level_top_y(
+				x1         = p_x1,
+				y1         = level_top_y(
 					p_x1,
 					stem_x[0],
 					y0_outer,
@@ -800,7 +814,11 @@ compute_voice_beams :: proc(
 					beam_thick,
 					beam_stride,
 				),
-				thick = beam_thick,
+				thick      = beam_thick,
+				entry_idx  = first_e_i16,
+				is_primary = true,
+				is_custom  = is_overridden,
+				stem_up    = stem_up,
 			}
 			seg_cnt += 1
 		}
@@ -825,8 +843,8 @@ compute_voice_beams :: proc(
 					bx1 := stem_x[r_end] + stem_thick
 					if bx1 > bx0 + 0.1 && seg_cnt < len(out_segments) {
 						out_segments[seg_cnt] = Beam_Segment {
-							x0    = bx0,
-							y0    = level_top_y(
+							x0        = bx0,
+							y0        = level_top_y(
 								bx0,
 								stem_x[0],
 								y0_outer,
@@ -836,8 +854,8 @@ compute_voice_beams :: proc(
 								beam_thick,
 								beam_stride,
 							),
-							x1    = bx1,
-							y1    = level_top_y(
+							x1        = bx1,
+							y1        = level_top_y(
 								bx1,
 								stem_x[0],
 								y0_outer,
@@ -847,7 +865,10 @@ compute_voice_beams :: proc(
 								beam_thick,
 								beam_stride,
 							),
-							thick = beam_thick,
+							thick     = beam_thick,
+							entry_idx = first_e_i16,
+							is_custom = is_overridden,
+							stem_up   = stem_up,
 						}
 						seg_cnt += 1
 					}
@@ -877,8 +898,8 @@ compute_voice_beams :: proc(
 					}
 					if bx1 > bx0 + 0.1 && seg_cnt < len(out_segments) {
 						out_segments[seg_cnt] = Beam_Segment {
-							x0    = bx0,
-							y0    = level_top_y(
+							x0        = bx0,
+							y0        = level_top_y(
 								bx0,
 								stem_x[0],
 								y0_outer,
@@ -888,8 +909,8 @@ compute_voice_beams :: proc(
 								beam_thick,
 								beam_stride,
 							),
-							x1    = bx1,
-							y1    = level_top_y(
+							x1        = bx1,
+							y1        = level_top_y(
 								bx1,
 								stem_x[0],
 								y0_outer,
@@ -899,7 +920,10 @@ compute_voice_beams :: proc(
 								beam_thick,
 								beam_stride,
 							),
-							thick = beam_thick,
+							thick     = beam_thick,
+							entry_idx = first_e_i16,
+							is_custom = is_overridden,
+							stem_up   = stem_up,
 						}
 						seg_cnt += 1
 					}

@@ -625,6 +625,12 @@ export_musicxml :: proc(s: ^Score, path: string) -> bool {
 								for _ in 0 ..< dots {
 									strings.write_string(&b, "        <dot/>\n")
 								}
+								if entry.stem_dir == .Up {
+									strings.write_string(&b, "        <stem>up</stem>\n")
+								}
+								else if entry.stem_dir == .Down {
+									strings.write_string(&b, "        <stem>down</stem>\n")
+								}
 								if note.harmonic {
 									strings.write_string(&b, "        <notehead filled=\"no\">diamond</notehead>\n")
 								}

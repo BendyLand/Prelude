@@ -93,7 +93,8 @@ can_coalesce_tied_spans :: proc(
 	   len(prev.notes) != len(cur.notes) ||
 	   len(cur.lyrics) > 0 ||
 	   cur.articulation != .None ||
-	   cur.tremolo != prev.tremolo {
+	   cur.tremolo != prev.tremolo ||
+	   cur.stem_dir != prev.stem_dir {
 		return false
 	}
 	for g in graces {
@@ -215,6 +216,7 @@ copy_selection :: proc(s: ^Score, sel: Selection, clip: ^Score_Clipboard) -> boo
 										duration     = entry.duration,
 										grace_anchor = entry.grace_anchor,
 										articulation = entry.articulation,
+										stem_dir     = entry.stem_dir,
 										src_key_sig  = sm.meta.key_sig,
 										notes        = notes_cp,
 									},
@@ -266,6 +268,7 @@ copy_selection :: proc(s: ^Score, sel: Selection, clip: ^Score_Clipboard) -> boo
 										src_key_sig  = sm.meta.key_sig,
 										articulation = clipped_left ? .None : entry.articulation,
 										tremolo      = entry.tremolo,
+										stem_dir     = entry.stem_dir,
 										notes        = notes_cp,
 										lyrics       = clipped_left ? nil : theory.clone_entry_lyrics(entry.lyrics[:]),
 									}
@@ -458,6 +461,7 @@ splice_measure_voice :: proc(
 						oe.tremolo,
 						false,
 						false,
+						oe.stem_dir,
 					)
 				}
 				used_prefix = win_lo
@@ -490,6 +494,7 @@ splice_measure_voice :: proc(
 			ge := theory.Entry {
 				duration     = g.duration,
 				articulation = g.articulation,
+				stem_dir     = src_clef == dst_clef ? g.stem_dir : .Auto,
 				is_grace     = true,
 				grace_anchor = g.grace_anchor,
 				grace_beat   = mapped_beat,
@@ -615,6 +620,7 @@ splice_measure_voice :: proc(
 				sp.tremolo,
 				!is_span_onset,
 				!is_span_end,
+				src_clef == dst_clef ? sp.stem_dir : .Auto,
 			)
 			delete(adapted)
 

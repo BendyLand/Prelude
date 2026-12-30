@@ -125,9 +125,29 @@ draw_toolbar_row2 :: proc(
 		grace_col,
 		show_grace_anchor,
 	)
+
+	// Flip Beam Direction button
+	sn_beamed, sn_beam_up, sn_beam_ov := score.selected_note_beam_state(s, tool.sel_note)
+	sel_has_beam, sel_beam_up, sel_beam_ov := score.selection_beam_state(s, sel)
+	beam_active := note_sel_active && sn_beamed && sn_beam_ov
+	beam_armed :=
+		!beam_active &&
+		((note_sel_active && sn_beamed) || (tool.mode == .Select && sel.active && sel_beam_ov))
+	shown_beam_up :=
+		(note_sel_active && sn_beamed) ? sn_beam_up : ((tool.mode == .Select && sel_has_beam) ? sel_beam_up : true)
+	beam_bg := beam_active ? bg_active : (beam_armed ? bg_armed : bg_idle)
+	beam_col := (beam_active || beam_armed) ? fg_active : fg_idle
+	layer.draw_rect(l, BTN_FLIP_BEAM_X, BTN_ROW2_Y, BTN_SIZE, BTN_SIZE, beam_bg)
+	layer.draw_flip_beam_icon(
+		l,
+		atlas,
+		{BTN_FLIP_BEAM_X, BTN_ROW2_Y, BTN_SIZE, BTN_SIZE},
+		beam_col,
+		shown_beam_up,
+	)
 	layer.draw_rect(
 		l,
-		BTN_GRACE_X + BTN_SIZE + BTN_DIVIDER_DX,
+		BTN_FLIP_BEAM_X + BTN_SIZE + BTN_DIVIDER_DX,
 		BTN_ROW2_Y + 4.0,
 		1.0,
 		BTN_SIZE - 8.0,

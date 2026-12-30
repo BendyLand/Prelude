@@ -29,7 +29,23 @@ staff_dynamic_y :: proc(
 			display_transposed,
 		)
 		for &voice in sm.voices {
-			for &entry in voice.entries {
+			vn := min(len(voice.entries), MAX_VOICE_ENTRIES)
+			beam_groups: [MAX_VOICE_ENTRIES]int
+			beam_beamed: [MAX_VOICE_ENTRIES]bool
+			beam_up: [MAX_VOICE_ENTRIES]bool
+			if vn > 1 {
+				theory.compute_entry_beam_groups(voice.entries[:vn], sm.meta.time_sig, beam_groups[:vn])
+				compute_beam_group_stem_dirs(
+					voice.entries[:vn],
+					beam_groups[:vn],
+					staff.clef,
+					d_to_w,
+					c_to_w,
+					beam_beamed[:vn],
+					beam_up[:vn],
+				)
+			}
+			for &entry, e_i in voice.entries[:vn] {
 				if len(entry.notes) == 0 {
 					continue
 				}
@@ -42,23 +58,33 @@ staff_dynamic_y :: proc(
 					max_step = max(max_step, st)
 				}
 				eff_sp := space * layer.entry_scale(entry.is_grace)
-				low_note_y := top_center_y + f32(max_step) * (space * 0.5) + eff_sp * 0.55
-				low_obstruction = max(low_obstruction, low_note_y)
+				low_y := top_center_y + f32(max_step) * (space * 0.5)
+				low_obstruction = max(low_obstruction, low_y + eff_sp * 0.55)
 				kind, _ := theory.classify_duration(entry.duration)
 				stem_up := entry.is_grace ? true : ((max_step - 4) > (4 - min_step))
 				if kind != .Whole {
-					s_up, _, _, stem_bot, _ := layer.stem_geometry(
-						min_step,
-						max_step,
-						0.0,
-						eff_sp,
-						top_center_y,
-						space,
-						entry.is_grace,
-					)
-					stem_up = s_up
-					if !stem_up {
-						low_obstruction = max(low_obstruction, stem_bot)
+					if beam_beamed[e_i] {
+						stem_up = beam_up[e_i]
+						if !stem_up {
+							reach_y := top_center_y + (entry.is_grace ? 1.65 : 2.0) * space
+							min_len := entry.is_grace ? space * 2.15 : space * 3.35
+							low_obstruction = max(low_obstruction, max(low_y + min_len, reach_y))
+						}
+					}
+					else {
+						s_up, _, _, stem_bot, _ := layer.stem_geometry(
+							min_step,
+							max_step,
+							0.0,
+							eff_sp,
+							top_center_y,
+							space,
+							entry.is_grace,
+						)
+						stem_up = s_up
+						if !stem_up {
+							low_obstruction = max(low_obstruction, stem_bot)
+						}
 					}
 				}
 				if entry.articulation != .None && stem_up {

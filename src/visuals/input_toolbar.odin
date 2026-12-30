@@ -84,6 +84,22 @@ handle_toolbar_click :: proc(
 		execute_tie_action(s, sel, tool, drag, &res)
 	case .Toggle_Grace:
 		execute_grace_action(s, sel, tool, drag, win.shift_held(), &res)
+	case .Flip_Beam:
+		execute_flip_beam_action(
+			s,
+			fonts,
+			cam,
+			sel,
+			tool,
+			drag,
+			win.shift_held(),
+			win_w,
+			win_h,
+			&res,
+		)
+		if !res.score_dirty {
+			skip_history^ = true
+		}
 	case .Click_Accidental:
 		if tool.mode == .Note_Select && tool.sel_note.active {
 			reset_editor_interaction(s, drag)

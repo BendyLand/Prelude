@@ -49,13 +49,14 @@ draw_scene_with_layout :: proc(
 	score.draw_playhead(overlay, s, layout, &fonts.music, playhead)
 	if !wiz_open && tool.mode == .Layout {
 		hovered := score.Layout_Target{}
+		world_mouse := [2]f32{-1e9, -1e9}
 		if !drag.panning &&
 		   !on_scrollbar &&
 		   !drag.layout.active &&
 		   !drag.popup.active &&
 		   mouse.y > layer.TOOLBAR_H &&
 		   mouse.y < win_h - layer.STATUS_H {
-			world_mouse := layer.screen_to_world(cam, win_w, win_h, mouse)
+			world_mouse = layer.screen_to_world(cam, win_w, win_h, mouse)
 			hovered = score.resolve_layout_target(s, layout, &fonts.music, world_mouse, &fonts.text)
 		}
 		popup_target := drag.popup.active ? drag.popup_target : score.Layout_Target{}
@@ -70,6 +71,7 @@ draw_scene_with_layout :: proc(
 			popup_target,
 			&fonts.text,
 			sync_mod,
+			world_mouse,
 		)
 	}
 	else if !wiz_open && tool.mode == .Text {

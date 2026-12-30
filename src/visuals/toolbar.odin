@@ -93,6 +93,9 @@ toolbar_hit_test :: proc(mx, my: f32) -> (hit_res: Toolbar_Hit, rect: layer.Rect
 		if r, ok := hit(mx, BTN_GRACE_X, BTN_ROW2_Y); ok {
 			return {action = .Toggle_Grace}, r
 		}
+		if r, ok := hit(mx, BTN_FLIP_BEAM_X, BTN_ROW2_Y); ok {
+			return {action = .Flip_Beam}, r
+		}
 		acc_modes := [3]theory.Accidental_Override{.Flat, .Natural, .Sharp}
 		for mode, i in acc_modes {
 			if r, ok := hit(mx, BTN_ACC_X0 + f32(i) * BTN_STEP_X, BTN_ROW2_Y); ok {
@@ -199,6 +202,8 @@ toolbar_hit_label :: proc(thit: Toolbar_Hit, is_playing: bool = false) -> string
 		return "Tie Note (T)"
 	case .Toggle_Grace:
 		return "Grace Note (G) / Shift: Free"
+	case .Flip_Beam:
+		return "Flip Beam Direction (F) / Shift: Auto"
 	case .Click_Accidental:
 		switch thit.accidental {
 		case .None:

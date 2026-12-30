@@ -271,6 +271,12 @@ Grace_Anchor :: enum u8 {
 	Prev,
 }
 
+Stem_Dir :: enum u8 {
+	Auto,
+	Up,
+	Down,
+}
+
 Lyric_Link :: enum u8 {
 	None,
 	Hyphen,
@@ -294,6 +300,7 @@ Entry :: struct {
 	articulation: Articulation_Kind,
 	artic_offset: [2]f32,
 	tremolo:      u8,
+	stem_dir:     Stem_Dir,
 	is_grace:     bool,
 	grace_anchor: Grace_Anchor,
 	grace_beat:   Rational,

@@ -131,6 +131,7 @@ clone_score :: proc(src: ^Score) -> Score {
 												articulation = se.articulation,
 												artic_offset = se.artic_offset,
 												tremolo      = se.tremolo,
+												stem_dir     = se.stem_dir,
 												is_grace     = se.is_grace,
 												grace_anchor = se.grace_anchor,
 												grace_beat   = se.grace_beat,

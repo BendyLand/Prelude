@@ -232,9 +232,13 @@ Entry_Beam_Stem :: struct {
 }
 
 Beam_Segment :: struct {
-	x0, y0: f32,
-	x1, y1: f32,
-	thick:  f32,
+	x0, y0:     f32,
+	x1, y1:     f32,
+	thick:      f32,
+	entry_idx:  i16,
+	is_primary: bool,
+	is_custom:  bool,
+	stem_up:    bool,
 }
 
 Layout_Target :: struct {
@@ -853,6 +857,7 @@ Clip_Span :: struct {
 	src_key_sig:  i8,
 	articulation: theory.Articulation_Kind,
 	tremolo:      u8,
+	stem_dir:     theory.Stem_Dir,
 	notes:        [dynamic]theory.Note,
 	lyrics:       [dynamic]theory.Lyric_Syllable,
 }
@@ -862,6 +867,7 @@ Clip_Grace :: struct {
 	duration:     theory.Rational,
 	grace_anchor: theory.Grace_Anchor,
 	articulation: theory.Articulation_Kind,
+	stem_dir:     theory.Stem_Dir,
 	src_key_sig:  i8,
 	notes:        [dynamic]theory.Note,
 }

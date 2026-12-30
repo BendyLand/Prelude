@@ -300,3 +300,55 @@ draw_phrase_icon :: proc(
 		color,
 	)
 }
+
+draw_flip_beam_icon :: proc(
+	l: ^Layer,
+	music_atlas: ^Glyph_Atlas,
+	r: Rect,
+	color: [4]f32,
+	stem_up: bool = true,
+) {
+	head_em: f32 = 10.6
+	head_w := max(3.6, glyph_advance(music_atlas, theory.SMUFL_NOTEHEAD_BLACK, head_em))
+	x0 := r.x + 6.4
+	x1 := r.x + 14.4
+	note_col := [4]f32{color.r, color.g, color.b, color.a * 0.90}
+
+	if stem_up {
+		ny0 := r.y + 19.6
+		ny1 := r.y + 18.0
+		draw_glyph_centered(l, music_atlas, theory.SMUFL_NOTEHEAD_BLACK, x0, ny0, head_em, note_col)
+		draw_glyph_centered(l, music_atlas, theory.SMUFL_NOTEHEAD_BLACK, x1, ny1, head_em, note_col)
+		sx0 := x0 + head_w * 0.5 - 1.15
+		sx1 := x1 + head_w * 0.5 - 1.15
+		by0 := r.y + 8.6
+		by1 := r.y + 7.2
+		draw_rect(l, sx0, by0, 1.15, ny0 - by0, note_col)
+		draw_rect(l, sx1, by1, 1.15, ny1 - by1, note_col)
+		draw_beam_segment(l, sx0, by0, sx1 + 1.15, by1, 2.3, color)
+	}
+	else {
+		ny0 := r.y + 9.2
+		ny1 := r.y + 10.8
+		draw_glyph_centered(l, music_atlas, theory.SMUFL_NOTEHEAD_BLACK, x0, ny0, head_em, note_col)
+		draw_glyph_centered(l, music_atlas, theory.SMUFL_NOTEHEAD_BLACK, x1, ny1, head_em, note_col)
+		sx0 := x0 - head_w * 0.5
+		sx1 := x1 - head_w * 0.5
+		by0 := r.y + 18.8
+		by1 := r.y + 20.2
+		draw_rect(l, sx0, ny0, 1.15, by0 + 2.1 - ny0, note_col)
+		draw_rect(l, sx1, ny1, 1.15, by1 + 2.1 - ny1, note_col)
+		draw_beam_segment(l, sx0, by0, sx1 + 1.15, by1, 2.3, color)
+	}
+
+	// Vertical flip arrow on the right
+	ax := r.x + r.w - 5.4
+	ay0 := r.y + 8.0
+	ay1 := r.y + r.h - 8.0
+	arr_col := [4]f32{color.r, color.g, color.b, color.a * 0.86}
+	draw_rect(l, ax - 0.6, ay0 + 0.8, 1.2, ay1 - ay0 - 1.6, arr_col)
+	draw_line(l, ax, ay0, ax - 2.3, ay0 + 2.6, 1.25, arr_col)
+	draw_line(l, ax, ay0, ax + 2.3, ay0 + 2.6, 1.25, arr_col)
+	draw_line(l, ax, ay1, ax - 2.3, ay1 - 2.6, 1.25, arr_col)
+	draw_line(l, ax, ay1, ax + 2.3, ay1 - 2.6, 1.25, arr_col)
+}

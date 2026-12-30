@@ -130,6 +130,19 @@ handle_canvas_mouse_down :: proc(
 					return res
 				}
 			}
+			if bp, bst, bm, bv, be, b_hit := score.hit_test_beam_at_world(
+				s,
+				&layout,
+				&fonts.music,
+				world,
+				false,
+			); b_hit && score.flip_beam_group_at(s, bp, bst, bm, bv, be, win.shift_held()) {
+				drag.left_down = false
+				drag.marquee = false
+				res.score_dirty = true
+				res.redraw = true
+				return res
+			}
 		}
 		drag.left_down = true
 		drag.marquee = false
@@ -216,6 +229,25 @@ handle_canvas_mouse_down :: proc(
 				tool.sel_note = clicked_sn
 				populate_selected_note_preview(s, clicked_sn, &res)
 			}
+			res.redraw = true
+		}
+		else if bp, bst, bm, bv, be, b_hit := score.hit_test_beam_at_world(
+			s,
+			&layout,
+			&fonts.music,
+			world,
+			false,
+		); b_hit && score.flip_beam_group_at(s, bp, bst, bm, bv, be, win.shift_held()) {
+			tool.sel_note = score.Selected_Note {
+				active      = true,
+				part_idx    = bp,
+				staff_idx   = bst,
+				measure_idx = bm,
+				voice_idx   = bv,
+				entry_idx   = be,
+				note_idx    = 0,
+			}
+			res.score_dirty = true
 			res.redraw = true
 		}
 		else {
@@ -317,6 +349,16 @@ handle_canvas_mouse_down :: proc(
 			}
 			drag.layout = score.begin_layout_drag(s, target)
 			drag.layout.sync_all = win.shift_held() || win.ctrl_held()
+			res.redraw = true
+		}
+		else if bp, bst, bm, bv, be, b_hit := score.hit_test_beam_at_world(
+			s,
+			&layout,
+			&fonts.music,
+			world,
+			true,
+		); b_hit && score.flip_beam_group_at(s, bp, bst, bm, bv, be, win.shift_held()) {
+			res.score_dirty = true
 			res.redraw = true
 		}
 	}

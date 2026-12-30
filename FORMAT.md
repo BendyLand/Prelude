@@ -48,6 +48,7 @@ Because several punctuation characters and letters carry different meanings depe
 | `[<dx>,<dy>]` | After `<Octave>`/`<>` in a `<note>` (`voices.v<N>`) | Manual 2D offset in staff spaces for that note's accidental glyph | `F#4[-0.3,0.1]:1/4` |
 | `*` | Prefix on entry body in `voices.v<N>` | **Grace note** — zero-beat miniature entry (`*` = anchored to next note, `*<` = anchored to previous note, `*[<beat>]` = free-standing at `<beat>`) | `*D5:1/16`, `*<E5:1/8`, `*[1/2]C5:1/8` |
 | `^<1..3>` | After `<body_or_rest>[:<num>/<den>]` in `voices.v<N>` | **Stem tremolo** — draws `1`, `2`, or `3` unmeasured/subdivision slashes across the stem (or above/below whole notes) | `G4:1/2^2`, `C4+G4:1/1^3` |
+| `&<up\|down>` | After `[:duration][^tremolo]` in `voices.v<N>` | **Beam / stem direction override** — forces a beamed group's stems and beams upward (`&up`) or downward (`&down`) | `C5:1/8&up D5&up` |
 | `!` | Suffix on note/chord entry in `voices.v<N>` | Attaches an articulation (with optional `(dx,dy)` offset) to the entry | `C5:1/4!staccato`, `G4:1/4!down_bow` |
 | `@` | Suffix on entry in `voices.v<N>` | Manual horizontal X offset within the measure (normalized span units) | `D#4:1/8@0.0383` |
 | `@` | Inside anchor in `dynamics`, `slurs`, `texts` | Intra-measure beat offset `<measure>@<num>/<den>` from bar start | `0@1/4:p`, `2@1/2..3:<` |
@@ -363,10 +364,10 @@ Each key other than `meta` in `voices` defines a polyphonic voice stream on that
 Every entry token follows this strict left-to-right component order (no internal spaces):
 
 ```text
-<body_or_rest>[:<num>/<den>][^<1..3>][!<articulation>[(<dx>,<dy>)]][@<x_offset>]
+<body_or_rest>[:<num>/<den>][^<1..3>][&<up|down>][!<articulation>[(<dx>,<dy>)]][@<x_offset>]
 ```
 
-> **Suffix Ordering Rule:** Because the parser strips `@<x_offset>` from the right first, then `!<articulation>`, then `^<tremolo>`, and finally splits `<body_or_rest>` from `:<num>/<den>`, any present suffixes **must** appear in the order `:duration` → `^tremolo` → `!articulation` → `@x_offset`. Each suffix is independently optional.
+> **Suffix Ordering Rule:** Because the parser strips `@<x_offset>` from the right first, then `!<articulation>`, then `&<stem_dir>`, then `^<tremolo>`, and finally splits `<body_or_rest>` from `:<num>/<den>`, any present suffixes **must** appear in the order `:duration` → `^tremolo` → `&stem_dir` → `!articulation` → `@x_offset`. Each suffix is independently optional.
 
 ---
 
@@ -430,6 +431,10 @@ Durations are rational fractions of a whole note:
 #### 4. Stem Tremolo (`^<1..3>`)
 
 Appending `^1`, `^2`, or `^3` to a pitched entry draws `1`, `2`, or `3` slanted tremolo strokes across the entry's stem (or centered above/below stemless whole notes), representing 8th-, 16th-, or 32nd-note single-note/chord subdivision tremolos (e.g., `G4:1/2^2`, `C4:1/1^3`). Omitted on save when `0`.
+
+#### 4b. Beam / Stem Direction Override (`&<up|down>`)
+
+Appending `&up` or `&down` (loader aliases: `&u`, `&d`, `&dn`) to entries in a beamed group overrides automatic middle-line stem/beam direction so the entire beam group faces upward or downward (e.g., `C5:1/8&up D5&up E5&up F5&up`). Omitted on save when automatic (`Auto`).
 
 #### 5. Articulation (`!<articulation>[(<dx>,<dy>)]`)
 

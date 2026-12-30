@@ -26,6 +26,7 @@ clone_existing_entry :: proc(src: ^theory.Entry) -> theory.Entry {
 		articulation = src.articulation,
 		artic_offset = src.artic_offset,
 		tremolo      = src.tremolo,
+		stem_dir     = src.stem_dir,
 		is_grace     = src.is_grace,
 		grace_anchor = src.grace_anchor,
 		grace_beat   = src.grace_beat,
@@ -391,6 +392,7 @@ emit_metric_note_entries :: proc(
 	tremolo: u8,
 	force_tie_in: bool,
 	force_tie_out: bool,
+	stem_dir: theory.Stem_Dir = .Auto,
 ) {
 	if theory.rational_cmp(b1, b0) <= 0 || len(base_notes) == 0 {
 		return
@@ -410,6 +412,7 @@ emit_metric_note_entries :: proc(
 			duration     = pieces[k],
 			articulation = is_first ? artic : .None,
 			tremolo      = tremolo,
+			stem_dir     = stem_dir,
 			lyrics       = is_first ? theory.clone_entry_lyrics(lyrics) : nil,
 		}
 		e.notes = make([dynamic]theory.Note, len(base_notes))
@@ -423,5 +426,121 @@ emit_metric_note_entries :: proc(
 		}
 		theory.sort_chord_notes(e.notes[:])
 		append(dst, e)
+	}
+}
+
+@(private = "package")
+resolve_beam_group_stem_up :: proc(
+	entries: []theory.Entry,
+	members: []int,
+	group_is_grace: bool,
+	up_dist, down_dist, step_sum: int,
+) -> (
+	stem_up: bool,
+	is_overridden: bool,
+) {
+	auto_up :=
+		group_is_grace ? true : ((down_dist != up_dist) ? (down_dist > up_dist) : (step_sum > 0))
+	up_cnt := 0
+	down_cnt := 0
+	first_dir := theory.Stem_Dir.Auto
+	for idx in members {
+		if idx < 0 || idx >= len(entries) {
+			continue
+		}
+		switch entries[idx].stem_dir {
+		case .Auto:
+		case .Up:
+			if first_dir == .Auto {
+				first_dir = .Up
+			}
+			up_cnt += 1
+		case .Down:
+			if first_dir == .Auto {
+				first_dir = .Down
+			}
+			down_cnt += 1
+		}
+	}
+	if up_cnt == 0 && down_cnt == 0 {
+		return auto_up, false
+	}
+	if up_cnt > down_cnt {
+		return true, true
+	}
+	if down_cnt > up_cnt {
+		return false, true
+	}
+	return first_dir == .Up, true
+}
+
+@(private = "package")
+normalize_voice_beam_overrides :: proc(
+	entries: []theory.Entry,
+	time_sig: theory.Rational,
+	clef: theory.Clef,
+	d_to_written, c_to_written: int,
+) {
+	n := min(len(entries), MAX_VOICE_ENTRIES)
+	if n <= 0 {
+		return
+	}
+	group_ids: [MAX_VOICE_ENTRIES]int
+	theory.compute_entry_beam_groups(entries[:n], time_sig, group_ids[:n])
+	visited: [MAX_VOICE_ENTRIES]bool
+	members: [MAX_VOICE_ENTRIES]int
+	for i in 0 ..< n {
+		gid := group_ids[i]
+		if gid < 0 {
+			entries[i].stem_dir = .Auto
+			continue
+		}
+		if gid >= MAX_VOICE_ENTRIES || visited[gid] {
+			continue
+		}
+		visited[gid] = true
+		m := 0
+		for j in i ..< n {
+			if group_ids[j] == gid && m < len(members) {
+				members[m] = j
+				m += 1
+			}
+		}
+		if m < 2 {
+			entries[i].stem_dir = .Auto
+			continue
+		}
+		group_is_grace := entries[members[0]].is_grace
+		up_dist := min(int)
+		down_dist := min(int)
+		step_sum := 0
+		for k in 0 ..< m {
+			e := &entries[members[k]]
+			min_st := max(int)
+			max_st := min(int)
+			for note in e.notes {
+				wp := theory.transpose_pitch(note.pitch, d_to_written, c_to_written)
+				st := theory.pitch_to_staff_step(wp, clef)
+				min_st = min(min_st, st)
+				max_st = max(max_st, st)
+				step_sum += (st - 4)
+			}
+			up_dist = max(up_dist, 4 - min_st)
+			down_dist = max(down_dist, max_st - 4)
+		}
+		auto_up :=
+			group_is_grace ? true : ((down_dist != up_dist) ? (down_dist > up_dist) : (step_sum > 0))
+		eff_up, has_ov := resolve_beam_group_stem_up(
+			entries[:n],
+			members[:m],
+			group_is_grace,
+			up_dist,
+			down_dist,
+			step_sum,
+		)
+		keep_dir: theory.Stem_Dir = (has_ov && eff_up != auto_up) ? (eff_up ? .Up : .Down) : .Auto
+		for k in 0 ..< m {
+			entries[members[k]].stem_dir = keep_dir
+		}
 	}
 }

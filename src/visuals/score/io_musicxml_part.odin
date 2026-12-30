@@ -592,6 +592,10 @@ import_musicxml_part :: proc(
 
 					entry_artic := theory.Articulation_Kind.None
 					entry_tremolo: u8 = 0
+					entry_stem_dir := theory.Stem_Dir.Auto
+					if stem_txt, has_st := xml_child_text(doc, cid, "stem"); has_st {
+						entry_stem_dir, _ = theory.string_to_stem_dir(stem_txt)
+					}
 					note_onset_beat := cursor
 					if is_chord && last_entry[st_i][v_idx].valid {
 						for len(sm.voices) <= v_idx {
@@ -742,6 +746,7 @@ import_musicxml_part :: proc(
 							ge := theory.Entry {
 								duration     = dur,
 								articulation = entry_artic,
+								stem_dir     = entry_stem_dir,
 								is_grace     = true,
 								grace_anchor = .Next,
 								grace_beat   = cursor,
@@ -820,6 +825,7 @@ import_musicxml_part :: proc(
 							duration     = dur,
 							articulation = has_pitch ? entry_artic : .None,
 							tremolo      = has_pitch ? entry_tremolo : 0,
+							stem_dir     = has_pitch ? entry_stem_dir : .Auto,
 						}
 						if has_pitch {
 							append(&ne.notes, note_val)
@@ -841,9 +847,11 @@ import_musicxml_part :: proc(
 				}
 			}
 
-			// Fix trailing `.Next` grace notes at end of bar (after the final regular note -> `.Prev`)
+			// Fix trailing `.Next` grace notes at end of bar and normalize beam direction overrides
 			for st_i in 0 ..< num_staves {
-				sm := &part.staves[st_i].measures[m_idx]
+				staff_ptr := &part.staves[st_i]
+				sm := &staff_ptr.measures[m_idx]
+				d_to_w, c_to_w, _ := theory.effective_transposition(cur_tr, sm.meta.key_sig, true)
 				for &v in sm.voices {
 					for e_i := len(v.entries) - 1; e_i >= 0; e_i -= 1 {
 						if !v.entries[e_i].is_grace {
@@ -862,6 +870,7 @@ import_musicxml_part :: proc(
 							}
 						}
 					}
+					normalize_voice_beam_overrides(v.entries[:], sm.meta.time_sig, staff_ptr.clef, d_to_w, c_to_w)
 				}
 			}
 		}
